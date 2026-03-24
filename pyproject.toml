@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "batteryclaw"
+version = "0.1.0"
+description = "BatteryClaw v1 minimal runtime and skill pack for Liu-style SOH audit workflows."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["pandas>=2.0", "scikit-learn>=1.3"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4"]
+dl = ["torch>=2.0"]
+
+[project.scripts]
+batteryclaw = "batteryclaw.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]

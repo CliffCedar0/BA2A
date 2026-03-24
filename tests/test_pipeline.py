@@ -1,0 +1,108 @@
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+from batteryclaw.ingest import load_liu_csv
+from batteryclaw.pipeline import AuditRequest, run_audit_pipeline
+from batteryclaw.segments import find_candidate_segments
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def test_load_liu_csv_parses_sequence_columns():
+    frame = load_liu_csv(FIXTURES / "liu_vehicle_valid.csv")
+
+    assert "batteryvoltage" in frame.columns
+    assert "probetemperatures" in frame.columns
+    assert frame.loc[1, "batteryvoltage"] == [3.89, 3.90, 3.91, 3.92]
+    assert frame.loc[1, "probetemperatures"] == [24.0, 26.0]
+    assert frame.loc[0, "totalodometer"] == pytest.approx(52340.0)
+
+
+def test_find_candidate_segments_returns_one_valid_charging_segment():
+    frame = load_liu_csv(FIXTURES / "liu_vehicle_valid.csv")
+
+    segments = find_candidate_segments(frame)
+
+    assert len(segments) == 1
+    segment = segments[0]
+    assert segment.start_index == 1
+    assert segment.end_index == 7
+    assert segment.soc_start == pytest.approx(72.0)
+    assert segment.soc_end == pytest.approx(100.0)
+
+
+def test_run_audit_pipeline_writes_evidence_and_report(tmp_path: Path):
+    request = AuditRequest(
+        dataset_root=FIXTURES,
+        vehicle_file=FIXTURES / "liu_vehicle_valid.csv",
+        task_type="audit",
+        report_mode="audit",
+        model_checkpoint=None,
+        ocv_table_path=None,
+        language="en",
+        output_dir=tmp_path,
+    )
+
+    result = run_audit_pipeline(request)
+
+    assert result.status == "ok"
+    assert result.evidence_path.exists()
+    assert result.report_path.exists()
+
+    evidence = result.evidence
+    assert evidence["vehicle_id"] == "liu_vehicle_valid"
+    assert evidence["ocv_status"] == "fallback_bms_soc"
+    assert evidence["soh_estimate"]["value"] > 0
+    assert evidence["artifact_hashes"]["evidence_sha256"]
+    assert evidence["claim_trace"]
+
+    report = result.report_path.read_text(encoding="utf-8")
+    assert "# Battery Audit Report" in report
+    assert "Applicability Boundary" in report
+    assert "fallback_bms_soc" in report
+
+
+def test_run_audit_pipeline_prefers_insufficient_evidence_for_bad_voltage_window(tmp_path: Path):
+    request = AuditRequest(
+        dataset_root=FIXTURES,
+        vehicle_file=FIXTURES / "liu_vehicle_bad_window.csv",
+        task_type="audit",
+        report_mode="audit",
+        model_checkpoint=None,
+        ocv_table_path=None,
+        language="en",
+        output_dir=tmp_path,
+    )
+
+    result = run_audit_pipeline(request)
+
+    assert result.status == "insufficient_evidence"
+    assert result.evidence["quality_flags"]
+    assert "voltage_window_missing" in result.evidence["quality_flags"]
+    assert "insufficient evidence" in result.report_path.read_text(encoding="utf-8").lower()
+
+
+def test_cli_runs_end_to_end(tmp_path: Path):
+    command = [
+        sys.executable,
+        "-m",
+        "batteryclaw.cli",
+        str(FIXTURES / "liu_vehicle_valid.csv"),
+        "--output-dir",
+        str(tmp_path),
+    ]
+
+    completed = subprocess.run(
+        command,
+        check=False,
+        capture_output=True,
+        text=True,
+        cwd=FIXTURES.parent.parent,
+    )
+
+    assert completed.returncode == 0
+    assert "ok" in completed.stdout
