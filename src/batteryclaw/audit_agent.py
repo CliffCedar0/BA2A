@@ -338,25 +338,46 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
             f"- Rate: `{fade_rate} %/10,000 km`\n"
         )
 
-    # ── FIX v3-3: Extract dominant feature name from attribution list ──
-    attributions = ep.get("physical_attribution", [])
-    dominant_feature_name = "N/A"
-    dominant_feature_interp = "not available"
-    if attributions and isinstance(attributions, list) and len(attributions) > 0:
-        dominant_feature_name = attributions[0].get("feature", "N/A")
-        # Provide interpretation: statistical proxy, not physical mechanism
-        _feature_interp_map = {
-            "odometer_end_km": "proxy for cumulative usage rather than a resolved physical degradation mechanism",
-            "max_cell_imbalance_v": "indicator of uneven aging or balancing-related dispersion under comparable protocol conditions",
-            "mean_probe_temp_c": "proxy for thermal stress exposure; not a direct measure of internal degradation rate",
-            "resistance_proxy": "statistical proxy for internal resistance derived from voltage/current ratio",
-            "capacity_decay_rate": "fleet-level linear approximation of capacity fade per unit mileage",
-            "charge_curve_slope": "proxy for charge acceptance rate derived from dV/dSOC during CC phase",
-            "soc_start": "initial SOC of the charging segment; may reflect usage pattern rather than degradation",
-            "mean_totalcurrent_a": "average charging current; proxy for C-rate exposure during this segment",
-            "max_totalcurrent_a": "peak charging current; may indicate fast-charging stress",
-            "voltage_trend_slope": "linear trend of pack voltage across the segment; proxy for voltage stability",
-        }
+    # ── FIX v3-3: Extract dominant feature name from counterfactual attribution ──
+    _feature_interp_map = {
+        "odometer_end_km": "proxy for cumulative usage rather than a resolved physical degradation mechanism",
+        "max_cell_imbalance_v": "indicator of uneven aging or balancing-related dispersion under comparable protocol conditions",
+        "mean_probe_temp_c": "proxy for thermal stress exposure; not a direct measure of internal degradation rate",
+        "resistance_proxy": "statistical proxy for internal resistance derived from voltage/current ratio",
+        "capacity_decay_rate": "fleet-level linear approximation of capacity fade per unit mileage",
+        "charge_curve_slope": "proxy for charge acceptance rate derived from dV/dSOC during CC phase",
+        "soc_start": "initial SOC of the charging segment; may reflect usage pattern rather than degradation",
+        "mean_totalcurrent_a": "average charging current; proxy for C-rate exposure during this segment",
+        "max_totalcurrent_a": "peak charging current; may indicate fast-charging stress",
+        "voltage_trend_slope": "linear trend of pack voltage across the segment; proxy for voltage stability",
+    }
+
+    # Primary source: counterfactual dominant_drivers in dominant_attributed_feature
+    daf = ep.get("dominant_attributed_feature", {})
+    dominant_drivers = daf.get("dominant_drivers", [])
+    dominant_feature_name = None
+    dominant_feature_effect = None
+    if dominant_drivers and isinstance(dominant_drivers, list) and len(dominant_drivers) > 0:
+        top = dominant_drivers[0]
+        if isinstance(top, dict):
+            dominant_feature_name = top.get("feature")
+            dominant_feature_effect = top.get("sensitivity_effect_on_soh")
+        elif isinstance(top, str):
+            # Try to extract feature name from description string
+            dominant_feature_name = None
+
+    # Fallback: physical_attribution list
+    if not dominant_feature_name:
+        attributions = ep.get("physical_attribution", [])
+        if attributions and isinstance(attributions, list) and len(attributions) > 0:
+            dominant_feature_name = attributions[0].get("feature")
+
+    # If still no feature name, set to explicit "not identified"
+    feature_identified = dominant_feature_name is not None
+    if not feature_identified:
+        dominant_feature_name = "not identified (insufficient attribution data)"
+        dominant_feature_interp = "no feature could be robustly attributed as dominant"
+    else:
         dominant_feature_interp = _feature_interp_map.get(
             dominant_feature_name,
             "statistical feature from model attribution; physical mechanism not fully resolved"
@@ -387,14 +408,19 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         f"- Triggered Thresholds:\n"
         f"{threshold_lines}"
         f"## SOH Summary\n"
-        f"- Capacity SOH: `{cap_soh}`\n"
-        f"- Capacity SOH Prediction Interval: `[{pi_lo}, {pi_hi}]`\n"
-        f"- Energy SOH: `{eng_display}`\n"
-        f"- Health Grade: `{grade}`\n"
-        f"- Risk Label: `{risk}`\n"
-        f"- Present-State Confidence: `{psc}`\n"
-        f"- Attribution Confidence: `{atc}`\n"
-        f"- Prognosis Confidence: `{prc}`\n"
+        f"- Capacity SOH: `{cap_soh}` (ref: `capacity_soh`)\n"
+        f"- Capacity SOH Prediction Interval: `[{pi_lo}, {pi_hi}]` (ref: `prediction_interval`)\n"
+        f"- Energy SOH: `{eng_display}` (ref: `energy_soh`)\n"
+        # FIX v4-3: Health Grade / Risk Label with explicit mapping rules
+        f"- Health Grade: `{grade}` (mapping: A \u2265 0.95, B \u2265 0.85, C \u2265 0.70, D < 0.70; "
+        f"based on `capacity_soh`)\n"
+        f"- Risk Label: `{risk}` (mapping: HIGH if quality_flags present AND uncertainty > 0.03; "
+        f"MEDIUM if either condition; LOW if neither; "
+        f"based on `quality_flags`, `aleatoric_uncertainty`, `epistemic_uncertainty`)\n"
+        # FIX v4-2: Separate report-level confidence from feature-level
+        f"- Report-Level Present-State Confidence: `{psc}` (ref: `present_state_confidence`)\n"
+        f"- Report-Level Attribution Confidence: `{atc}` (ref: `attribution_confidence`)\n"
+        f"- Report-Level Prognosis Confidence: `{prc}` (ref: `prognosis_confidence`)\n"
         f"{soh_direction_caveat}"
         f"{mmo_section}"
         # FIX v3-2: Rename to Dominant Historical Evidence Window
@@ -403,16 +429,22 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         f"- Historical Time Range: `{daw_start} to {daw_end}`\n"
         f"- Role in Current Assessment: `historical window with the highest attributed "
         f"contribution to the current audit conclusion`\n"
-        # FIX v3-3: Dominant Attributed Feature with explicit feature name
+        # FIX v3-3 + v4: Dominant Attributed Feature with explicit feature name + inline citations
         f"## Dominant Attributed Feature\n"
-        f"- Dominant Feature Name: `{dominant_feature_name}`\n"
+        f"- Dominant Feature Name: `{dominant_feature_name}` "
+        f"(ref: `dominant_attributed_feature.dominant_drivers[0].feature`)\n"
         f"- Feature Interpretation: `{dominant_feature_interp}`\n"
         f"- Sensitivity Effect on SOH: `{daw_contrib}` "
-        f"(counterfactual sensitivity: SOH re-predicted with this feature set to fleet mean; "
+        f"(ref: `dominant_attributed_feature.all_sensitivity_contributions`; "
+        f"counterfactual sensitivity: SOH re-predicted with this feature set to fleet mean; "
         f"the difference measures how much this feature shifts SOH relative to baseline)\n"
-        f"- Attribution Rank: `1`\n"
+        f"- Attribution Rank: `1` (ref: `dominant_attributed_feature.attribution_rank`)\n"
         f"- Ranking Criteria: {rank_criteria}\n"
-        f"- Attribution Confidence: `{daw_conf}`\n"
+        # FIX v4-2: Feature-level confidence clearly distinct from report-level
+        f"- Feature-Level Attribution Confidence: `{daw_conf}` "
+        f"(ref: `dominant_attributed_feature.window_confidence`; "
+        f"this is distinct from Report-Level Attribution Confidence `{atc}` which "
+        f"also accounts for metadata availability and protocol applicability)\n"
     )
 
     # ── LLM generates only the claims section ──
@@ -435,19 +467,25 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         f"  - ALWAYS say it is 'the dominant statistically attributed feature' or 'a proxy for cumulative usage'.\n"
         f"  - For cell imbalance, say 'may indicate uneven aging or balancing-related dispersion' NOT 'indicates uneven aging'.\n"
         f"  - For temperature, say 'proxy for thermal stress exposure' NOT 'accelerating degradation'.\n"
-        f"  - For mileage, say 'proxy for cumulative usage rather than a resolved physical degradation mechanism'.\n\n"
+        f"  - For mileage, say 'proxy for cumulative usage rather than a resolved physical degradation mechanism'.\n"
+        # FIX v4-1: Block LLM from inventing feature when missing
+        f"  - CRITICAL: The dominant feature name is `{dominant_feature_name}`. "
+        f"{'If it says not identified, do NOT invent or guess a feature name. Say: the dominant feature could not be robustly identified from the available attribution data.' if not feature_identified else 'Use EXACTLY this name. Do not substitute a different feature.'}\n"
+        f"  - FIX v4-4: Every key claim MUST include an inline (ref: `field_name`) citation.\n\n"
         f"## Evidence-Traced Claims\n"
         f"### Direct Observations\n"
-        f"- [Evidence Strength: HIGH] <observed sensor value: peak temperature/voltage/current with value and timestamp>\n"
-        f"- [Evidence Strength: HIGH] <observed cell imbalance value if above 0.02 V>\n"
+        f"- [Evidence Strength: HIGH] <observed sensor value with (ref: `field_name`)>\n"
+        f"- [Evidence Strength: HIGH] <observed cell imbalance value if above 0.02 V with (ref: `max_cell_imbalance_v`)>\n"
         f"- [Evidence Strength: MEDIUM] Capacity SOH changed from `{prev_soh}` at `{prev_ts}` "
-        f"to `{cap_soh}` at the current assessment.\n"
+        f"to `{cap_soh}` at the current assessment (ref: `soh_change_event`).\n"
         f"### Model Inferences\n"
         f"- [Confidence: {atc}] `{dominant_feature_name}` is the dominant statistically attributed feature "
-        f"in the current model and is interpreted as {dominant_feature_interp}.\n"
-        f"- [Confidence: {atc}] <second attributed feature using the same 'proxy' language>\n"
+        f"in the current model and is interpreted as {dominant_feature_interp} "
+        f"(ref: `dominant_attributed_feature.dominant_drivers`).\n"
+        f"- [Confidence: {atc}] <second attributed feature using the same 'proxy' language with (ref: `physical_attribution`)>\n"
         f"- [Confidence: {prc}] Under similar operating conditions, near-term capacity SOH is "
-        f"projected into `[{fut_range[0]}, {fut_range[1]}]` over the next `{fut_horizon}`.\n"
+        f"projected into `[{fut_range[0]}, {fut_range[1]}]` over the next `{fut_horizon}` "
+        f"(ref: `future_band`).\n"
         f"### Unresolved Hypotheses\n"
         f"- Balancing-state interference cannot be ruled out because balancing metadata are unavailable.\n"
         f"- BMS/software-version effects cannot be assessed because version metadata are unavailable.\n"
