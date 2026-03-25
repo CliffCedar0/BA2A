@@ -338,13 +338,42 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
             f"- Rate: `{fade_rate} %/10,000 km`\n"
         )
 
+    # ── FIX v3-3: Extract dominant feature name from attribution list ──
+    attributions = ep.get("physical_attribution", [])
+    dominant_feature_name = "N/A"
+    dominant_feature_interp = "not available"
+    if attributions and isinstance(attributions, list) and len(attributions) > 0:
+        dominant_feature_name = attributions[0].get("feature", "N/A")
+        # Provide interpretation: statistical proxy, not physical mechanism
+        _feature_interp_map = {
+            "odometer_end_km": "proxy for cumulative usage rather than a resolved physical degradation mechanism",
+            "max_cell_imbalance_v": "indicator of uneven aging or balancing-related dispersion under comparable protocol conditions",
+            "mean_probe_temp_c": "proxy for thermal stress exposure; not a direct measure of internal degradation rate",
+            "resistance_proxy": "statistical proxy for internal resistance derived from voltage/current ratio",
+            "capacity_decay_rate": "fleet-level linear approximation of capacity fade per unit mileage",
+            "charge_curve_slope": "proxy for charge acceptance rate derived from dV/dSOC during CC phase",
+            "soc_start": "initial SOC of the charging segment; may reflect usage pattern rather than degradation",
+            "mean_totalcurrent_a": "average charging current; proxy for C-rate exposure during this segment",
+            "max_totalcurrent_a": "peak charging current; may indicate fast-charging stress",
+            "voltage_trend_slope": "linear trend of pack voltage across the segment; proxy for voltage stability",
+        }
+        dominant_feature_interp = _feature_interp_map.get(
+            dominant_feature_name,
+            "statistical feature from model attribution; physical mechanism not fully resolved"
+        )
+
     # ── Build deterministic header (zero hallucination) ──
     header = (
         f"# Traceable Battery Health Audit Report\n"
         f"## Vehicle Identification\n"
         f"- Vehicle ID: `{vid}`\n"
         f"- Assessment Timestamp: `{ts}`\n"
-        f"- Audit Model: `{algo}`\n"
+        # FIX v3-1: Audit Configuration (clarify multi-module pipeline)
+        f"## Audit Configuration\n"
+        f"- Audit Pipeline: `{algo}-based audit wrapper`\n"
+        f"- Capacity SOH Estimator: `random_forest`\n"
+        f"- Energy SOH Estimator: `trapezoidal V*I integration`\n"
+        f"- Mechanism-Oriented Auxiliary Models: `R_int estimation`, `fleet fade-rate prior`\n"
         f"## Audit Scope\n"
         f"- Voltage Window: `{vw}`\n"
         f"- Reference Temperature Band: `{ref_temp_band}`\n"
@@ -368,11 +397,18 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         f"- Prognosis Confidence: `{prc}`\n"
         f"{soh_direction_caveat}"
         f"{mmo_section}"
+        # FIX v3-2: Rename to Dominant Historical Evidence Window
+        f"## Dominant Historical Evidence Window\n"
+        f"- Historical Window ID: `{daw_id}`\n"
+        f"- Historical Time Range: `{daw_start} to {daw_end}`\n"
+        f"- Role in Current Assessment: `historical window with the highest attributed "
+        f"contribution to the current audit conclusion`\n"
+        # FIX v3-3: Dominant Attributed Feature with explicit feature name
         f"## Dominant Attributed Feature\n"
-        f"- Evidence Window ID: `{daw_id}`\n"
-        f"- Time Range: `{daw_start} to {daw_end}`\n"
+        f"- Dominant Feature Name: `{dominant_feature_name}`\n"
+        f"- Feature Interpretation: `{dominant_feature_interp}`\n"
         f"- Sensitivity Effect on SOH: `{daw_contrib}` "
-        f"(counterfactual: SOH re-predicted with this feature set to fleet mean; "
+        f"(counterfactual sensitivity: SOH re-predicted with this feature set to fleet mean; "
         f"the difference measures how much this feature shifts SOH relative to baseline)\n"
         f"- Attribution Rank: `1`\n"
         f"- Ranking Criteria: {rank_criteria}\n"
@@ -389,18 +425,27 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         f"Do NOT repeat the header. Do NOT add extra sections or commentary. "
         f"Do NOT generate any Machine-Readable Evidence Links or URLs.\n\n"
         f"IMPORTANT RULES:\n"
-        f"- Direct Observations = ONLY sensor readings, timestamps, and raw measurements.\n"
+        f"- Direct Observations = ONLY sensor readings, timestamps, and raw measurements "
+        f"(temperature, voltage, current, cell imbalance values directly from BMS).\n"
         f"- Model Inferences = ANY claim derived from a model, including mileage-based attribution, "
-        f"feature importance, counterfactual sensitivity, or projected SOH.\n"
-        f"- odometer/mileage is a Model Inference (attribution from feature importance), NOT a Direct Observation.\n\n"
+        f"feature importance, counterfactual sensitivity, projected SOH, or resistance estimation.\n"
+        f"- odometer/mileage is a Model Inference (attribution from feature importance), NOT a Direct Observation.\n"
+        f"- FIX v3-4 LANGUAGE RULES:\n"
+        f"  - NEVER say a feature 'contributes to degradation' or 'causes decline'.\n"
+        f"  - ALWAYS say it is 'the dominant statistically attributed feature' or 'a proxy for cumulative usage'.\n"
+        f"  - For cell imbalance, say 'may indicate uneven aging or balancing-related dispersion' NOT 'indicates uneven aging'.\n"
+        f"  - For temperature, say 'proxy for thermal stress exposure' NOT 'accelerating degradation'.\n"
+        f"  - For mileage, say 'proxy for cumulative usage rather than a resolved physical degradation mechanism'.\n\n"
         f"## Evidence-Traced Claims\n"
         f"### Direct Observations\n"
-        f"- [Evidence Strength: HIGH] <observed sensor anomaly fact: peak temperature/voltage/current with value and timestamp>\n"
+        f"- [Evidence Strength: HIGH] <observed sensor value: peak temperature/voltage/current with value and timestamp>\n"
+        f"- [Evidence Strength: HIGH] <observed cell imbalance value if above 0.02 V>\n"
         f"- [Evidence Strength: MEDIUM] Capacity SOH changed from `{prev_soh}` at `{prev_ts}` "
         f"to `{cap_soh}` at the current assessment.\n"
         f"### Model Inferences\n"
-        f"- [Confidence: {atc}] <dominant attributed feature and its sensitivity effect from counterfactual analysis>\n"
-        f"- [Confidence: {atc}] <second attributed feature if available>\n"
+        f"- [Confidence: {atc}] `{dominant_feature_name}` is the dominant statistically attributed feature "
+        f"in the current model and is interpreted as {dominant_feature_interp}.\n"
+        f"- [Confidence: {atc}] <second attributed feature using the same 'proxy' language>\n"
         f"- [Confidence: {prc}] Under similar operating conditions, near-term capacity SOH is "
         f"projected into `[{fut_range[0]}, {fut_range[1]}]` over the next `{fut_horizon}`.\n"
         f"### Unresolved Hypotheses\n"
@@ -413,9 +458,10 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         f"- LOW_CONFIDENCE_FOR_PROGNOSIS\n"
         f"- DIRECT_OBSERVATIONS_AND_MODEL_INFERENCES_EXPLICITLY_SEPARATED\n"
         f"## Recommended Actions\n"
-        f"- Re-assess within the next `7 days` or `10 charging events`.\n"
-        f"- Reduce repeated elevated-temperature charging exposure.\n"
-        f"- Add balancing-state and software-version metadata before warranty-level decision making.\n"
+        f"- Re-assess within the next `10 charging events`.\n"
+        f"- Track the cell-imbalance trend under matched protocol conditions.\n"
+        f"- Treat prognosis as advisory until another high-quality in-protocol segment is observed.\n"
+        f"- Do not use mechanism-level attribution for warranty decisions until balancing metadata become available.\n"
     )
 
     # Machine-Readable Evidence Links — deterministic, always appended
@@ -425,13 +471,17 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         "- `standardized_health_record.energy_soh`\n"
         "- `standardized_health_record.prediction_interval`\n"
         "- `structured_evidence_pack.soh_change_event.delta_capacity_soh`\n"
-        "- `structured_evidence_pack.dominant_attributed_feature.attribution_confidence`\n"
+        "- `structured_evidence_pack.dominant_historical_evidence_window.window_id`\n"
+        "- `structured_evidence_pack.dominant_attributed_feature.feature_name`\n"
         "- `structured_evidence_pack.dominant_attributed_feature.sensitivity_effect_on_soh`\n"
+        "- `structured_evidence_pack.dominant_attributed_feature.attribution_confidence`\n"
         "- `structured_evidence_pack.triggered_thresholds`\n"
         "- `structured_evidence_pack.future_band`\n"
         "- `mechanism_model_outputs.energy_computed_wh`\n"
         "- `mechanism_model_outputs.internal_resistance_mohm`\n"
         "- `mechanism_model_outputs.capacity_fade_rate_pct_per_10kkm`\n"
+        "- `audit_configuration.capacity_soh_estimator`\n"
+        "- `audit_configuration.energy_soh_estimator`\n"
     )
 
     # Generate claims via LLM, then combine with deterministic header + links
