@@ -224,8 +224,8 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     ep = evidence_package
     meta = ep.get("input_segment_metadata", {})
     proto = ep.get("protocol_binding", {})
-    # FIX #3: renamed from dominant_degradation_window → dominant_anomaly_window
-    daw = ep.get("dominant_anomaly_window", ep.get("dominant_degradation_window", {}))
+    # FIX #3: renamed → dominant_attributed_feature
+    daw = ep.get("dominant_attributed_feature", ep.get("dominant_attributed_feature", ep.get("dominant_degradation_window", {})))
     fut = ep.get("future_band", {})
     ma = ep.get("metadata_availability", {})
     pi = ep.get("prediction_interval", [])
@@ -294,8 +294,8 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     else:
         threshold_lines = "  - No thresholds triggered.\n"
 
-    # ── Anomaly rank criteria ──
-    rank_criteria = ep.get("anomaly_rank_criteria", "ranked by composite feature-importance score")
+    # ── Attribution rank criteria ──
+    rank_criteria = ep.get("attribution_rank_criteria", "ranked by counterfactual sensitivity score")
 
     # ── SOH direction caveat ──
     soh_delta_val = sce.get("delta_capacity_soh", 0)
@@ -368,33 +368,39 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         f"- Prognosis Confidence: `{prc}`\n"
         f"{soh_direction_caveat}"
         f"{mmo_section}"
-        f"## Dominant Anomaly Window\n"
-        f"- Window ID: `{daw_id}`\n"
+        f"## Dominant Attributed Feature\n"
+        f"- Evidence Window ID: `{daw_id}`\n"
         f"- Time Range: `{daw_start} to {daw_end}`\n"
-        f"- Estimated Capacity SOH Contribution: `{daw_contrib}`\n"
-        f"- Anomaly Rank: `1`\n"
+        f"- Sensitivity Effect on SOH: `{daw_contrib}` "
+        f"(counterfactual: SOH re-predicted with this feature set to fleet mean; "
+        f"the difference measures how much this feature shifts SOH relative to baseline)\n"
+        f"- Attribution Rank: `1`\n"
         f"- Ranking Criteria: {rank_criteria}\n"
-        f"- Window Confidence: `{daw_conf}`\n"
+        f"- Attribution Confidence: `{daw_conf}`\n"
     )
 
     # ── LLM generates only the claims section ──
     user_prompt = (
         f"Given this evidence package:\n```json\n{evidence_json}\n```\n\n"
         f"Status: {status}\n\n"
-        f"The deterministic header (Vehicle ID through Dominant Anomaly Window) is already written. "
+        f"The deterministic header (Vehicle ID through Dominant Attributed Feature) is already written. "
         f"The Machine-Readable Evidence Links section is also already written and appended automatically. "
         f"You MUST generate ONLY the following sections. Be concise — one line per bullet. "
         f"Do NOT repeat the header. Do NOT add extra sections or commentary. "
         f"Do NOT generate any Machine-Readable Evidence Links or URLs.\n\n"
+        f"IMPORTANT RULES:\n"
+        f"- Direct Observations = ONLY sensor readings, timestamps, and raw measurements.\n"
+        f"- Model Inferences = ANY claim derived from a model, including mileage-based attribution, "
+        f"feature importance, counterfactual sensitivity, or projected SOH.\n"
+        f"- odometer/mileage is a Model Inference (attribution from feature importance), NOT a Direct Observation.\n\n"
         f"## Evidence-Traced Claims\n"
         f"### Direct Observations\n"
-        f"- [Evidence Strength: HIGH] <observed anomaly fact with peak value and timestamp>\n"
+        f"- [Evidence Strength: HIGH] <observed sensor anomaly fact: peak temperature/voltage/current with value and timestamp>\n"
         f"- [Evidence Strength: MEDIUM] Capacity SOH changed from `{prev_soh}` at `{prev_ts}` "
         f"to `{cap_soh}` at the current assessment.\n"
-        f"- [Evidence Strength: MEDIUM] The dominant anomaly window overlaps with the "
-        f"highest-severity observed anomaly interval.\n"
         f"### Model Inferences\n"
-        f"- [Confidence: {atc}] <most likely driver of the observed anomaly pattern in the dominant window>\n"
+        f"- [Confidence: {atc}] <dominant attributed feature and its sensitivity effect from counterfactual analysis>\n"
+        f"- [Confidence: {atc}] <second attributed feature if available>\n"
         f"- [Confidence: {prc}] Under similar operating conditions, near-term capacity SOH is "
         f"projected into `[{fut_range[0]}, {fut_range[1]}]` over the next `{fut_horizon}`.\n"
         f"### Unresolved Hypotheses\n"
@@ -419,8 +425,8 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         "- `standardized_health_record.energy_soh`\n"
         "- `standardized_health_record.prediction_interval`\n"
         "- `structured_evidence_pack.soh_change_event.delta_capacity_soh`\n"
-        "- `structured_evidence_pack.dominant_anomaly_window.window_confidence`\n"
-        "- `structured_evidence_pack.timestamped_cause_chain.dominant_drivers`\n"
+        "- `structured_evidence_pack.dominant_attributed_feature.attribution_confidence`\n"
+        "- `structured_evidence_pack.dominant_attributed_feature.sensitivity_effect_on_soh`\n"
         "- `structured_evidence_pack.triggered_thresholds`\n"
         "- `structured_evidence_pack.future_band`\n"
         "- `mechanism_model_outputs.energy_computed_wh`\n"
@@ -461,7 +467,7 @@ _EVIDENCE_FIELDS = {
     "capacity_soh", "energy_soh", "aleatoric_uncertainty", "epistemic_uncertainty",
     "data_quality_score", "algorithm_family", "schema_version",
     "physical_attribution", "quality_flags", "input_segment_metadata",
-    "dominant_anomaly_window", "soh_change_event", "future_band",
+    "dominant_attributed_feature", "soh_change_event", "future_band",
     "prediction_interval", "protocol_binding", "applicability_status",
     "present_state_confidence", "attribution_confidence", "prognosis_confidence",
     "health_grade", "risk_label", "metadata_availability",

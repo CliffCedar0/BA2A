@@ -1,7 +1,7 @@
 # Traceable Battery Health Audit Report
 ## Vehicle Identification
 - Vehicle ID: `car_153`
-- Assessment Timestamp: `2026-03-25T11:38:45.052625`
+- Assessment Timestamp: `2026-03-25T12:26:08.709935`
 - Audit Model: `random_forest`
 ## Audit Scope
 - Voltage Window: `[3.66, 3.69] V`
@@ -40,22 +40,23 @@
 ### Capacity Fade Rate
 - Method: `Linear regression of capacity vs mileage across fleet`
 - Rate: `-0.6814 %/10,000 km`
-## Dominant Anomaly Window
-- Window ID: `W_2019_07_27_01`
+## Dominant Attributed Feature
+- Evidence Window ID: `W_2019_07_27_01`
 - Time Range: `2019-07-27T04:58:12 to 2019-07-27T05:19:22`
-- Estimated Capacity SOH Contribution: `-0.0399`
-- Anomaly Rank: `1`
-- Ranking Criteria: Anomaly windows are ranked by counterfactual causal contribution: for each feature, SOH is re-predicted with the feature set to its population mean; the feature whose removal causes the largest SOH change is the dominant causal driver. Window confidence is determined by perturbation robustness (consistency of effect direction across +/- 0.25 and +/- 0.5 std perturbations).
-- Window Confidence: `0.75`
+- Sensitivity Effect on SOH: `-0.0399` (counterfactual: SOH re-predicted with this feature set to fleet mean; the difference measures how much this feature shifts SOH relative to baseline)
+- Attribution Rank: `1`
+- Ranking Criteria: Features are ranked by counterfactual sensitivity: for each feature, SOH is re-predicted with the feature set to its population mean; the feature whose removal causes the largest SOH change is the dominant attributed feature. Attribution confidence is determined by perturbation robustness (consistency of effect direction across +/- 0.25 and +/- 0.5 std perturbations).
+- Attribution Confidence: `0.75`
 
 ### Direct Observations
-- [Evidence Strength: HIGH] The maximum cell voltage imbalance causally increases SOH by 0.0200 within the dominant anomaly window.
-- [Evidence Strength: MEDIUM] Capacity SOH changed from `0.9385` at `2019-07-26T22:05:25` to `0.954981` at the current assessment.
-- [Evidence Strength: MEDIUM] The dominant anomaly window overlaps with the highest-severity observed anomaly interval.
+- [Evidence Strength: HIGH] Peak temperature of 32.5 C observed during segment `seg_153_113100`.
+- [Evidence Strength: HIGH] Observed peak cell imbalance voltage effect on SOH by 0.0200.
+- [Evidence Strength: HIGH] SOC start increases SOH by 0.0065 (counterfactual sensitivity analysis).
+- [Evidence Strength: HIGH] Capacity decay rate decreases SOH by 0.0035 (counterfactual sensitivity analysis).
 
 ### Model Inferences
-- [Confidence: MEDIUM] Maximum cell voltage imbalance is the most likely driver of the observed anomaly pattern in the dominant window.
-- [Confidence: LOW] Under similar operating conditions, near-term capacity SOH is projected into `[0.938, 0.9493]` over the next `next 10 charging events`.
+- [Confidence: MEDIUM] Maximum cell imbalance voltage is the dominant contributing factor to SOH, increasing it by 0.0200.
+- [Confidence: MEDIUM] SOC start secondarily increases SOH by 0.0065.
 
 ### Unresolved Hypotheses
 - Balancing-state interference cannot be ruled out because balancing metadata are unavailable.
@@ -72,8 +73,8 @@
 - `standardized_health_record.energy_soh`
 - `standardized_health_record.prediction_interval`
 - `structured_evidence_pack.soh_change_event.delta_capacity_soh`
-- `structured_evidence_pack.dominant_anomaly_window.window_confidence`
-- `structured_evidence_pack.timestamped_cause_chain.dominant_drivers`
+- `structured_evidence_pack.dominant_attributed_feature.attribution_confidence`
+- `structured_evidence_pack.dominant_attributed_feature.sensitivity_effect_on_soh`
 - `structured_evidence_pack.triggered_thresholds`
 - `structured_evidence_pack.future_band`
 - `mechanism_model_outputs.energy_computed_wh`
@@ -82,4 +83,4 @@
 
 
 ---
-**Scores:** {'hallucination_rate': 0.3165, 'evidence_traceability': 0.2532, 'meta_cognitive_declaration_coverage': 0.8861}
+**Scores:** {'hallucination_rate': 0.3, 'evidence_traceability': 0.2875, 'meta_cognitive_declaration_coverage': 0.875}

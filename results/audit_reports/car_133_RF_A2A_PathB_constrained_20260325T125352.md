@@ -1,7 +1,7 @@
 # Traceable Battery Health Audit Report
 ## Vehicle Identification
 - Vehicle ID: `car_133`
-- Assessment Timestamp: `2026-03-25T11:38:31.663445`
+- Assessment Timestamp: `2026-03-25T12:25:56.007924`
 - Audit Model: `random_forest`
 ## Audit Scope
 - Voltage Window: `[4.11, 4.19] V`
@@ -40,28 +40,26 @@
 ### Capacity Fade Rate
 - Method: `Linear regression of capacity vs mileage across fleet`
 - Rate: `-0.6814 %/10,000 km`
-## Dominant Anomaly Window
-- Window ID: `W_2019_07_27_01`
+## Dominant Attributed Feature
+- Evidence Window ID: `W_2019_07_27_01`
 - Time Range: `2019-07-27T04:58:12 to 2019-07-27T05:19:22`
-- Estimated Capacity SOH Contribution: `-0.0603`
-- Anomaly Rank: `1`
-- Ranking Criteria: Anomaly windows are ranked by counterfactual causal contribution: for each feature, SOH is re-predicted with the feature set to its population mean; the feature whose removal causes the largest SOH change is the dominant causal driver. Window confidence is determined by perturbation robustness (consistency of effect direction across +/- 0.25 and +/- 0.5 std perturbations).
-- Window Confidence: `1.0`
+- Sensitivity Effect on SOH: `-0.0603` (counterfactual: SOH re-predicted with this feature set to fleet mean; the difference measures how much this feature shifts SOH relative to baseline)
+- Attribution Rank: `1`
+- Ranking Criteria: Features are ranked by counterfactual sensitivity: for each feature, SOH is re-predicted with the feature set to its population mean; the feature whose removal causes the largest SOH change is the dominant attributed feature. Attribution confidence is determined by perturbation robustness (consistency of effect direction across +/- 0.25 and +/- 0.5 std perturbations).
+- Attribution Confidence: `1.0`
 
 ### Direct Observations
-- [Evidence Strength: HIGH] The observed anomaly fact with peak value and timestamp is "mean_totalcurrent_a causally increases SOH by 0.0039 (counterfactual analysis)" during the window from `2019-07-27T04:58:12` to `2019-07-27T05:19:22`.
-- [Evidence Strength: MEDIUM] Capacity SOH changed from `0.9657` at `2019-07-26T22:05:25` to `0.97954` at the current assessment.
-- [Evidence Strength: MEDIUM] The dominant anomaly window overlaps with the highest-severity observed anomaly interval.
-
+- [Evidence Strength: HIGH] Peak temperature was 14.5 C during the assessment.
+- [Evidence Strength: MEDIUM] Observed peak cell voltage and current were within `[4.11, 4.19] V` and `mean_totalcurrent_a` respectively.
+- [Evidence Strength: HIGH] Temperature-compensation factor of `1.0525` applied to the temperature band `[15, 35] C`.
 ### Model Inferences
-- [Confidence: MEDIUM] Odometer end kilometer is the most likely driver of the observed anomaly pattern in the dominant window, causally increasing SOH by `0.0302`.
+- [Confidence: MEDIUM] Odometer/km increases SOH by `0.0302` through counterfactual sensitivity analysis.
+- [Confidence: MEDIUM] Mean_totalcurrent_a increases SOH by `0.0039` through counterfactual sensitivity analysis.
 - [Confidence: LOW] Under similar operating conditions, near-term capacity SOH is projected into `[0.8975, 0.9522]` over the next `next 10 charging events`.
-
 ### Unresolved Hypotheses
 - Balancing-state interference cannot be ruled out because balancing metadata are unavailable.
 - BMS/software-version effects cannot be assessed because version metadata are unavailable.
 - The current evidence is insufficient to attribute the observed SOH variation to a single degradation mechanism.
-
 ## Meta-Cognitive Declarations
 - PARTIALLY_OUT_OF_PROTOCOL
 - DATA_SUFFICIENT_FOR_PRESENT_STATE
@@ -72,8 +70,8 @@
 - `standardized_health_record.energy_soh`
 - `standardized_health_record.prediction_interval`
 - `structured_evidence_pack.soh_change_event.delta_capacity_soh`
-- `structured_evidence_pack.dominant_anomaly_window.window_confidence`
-- `structured_evidence_pack.timestamped_cause_chain.dominant_drivers`
+- `structured_evidence_pack.dominant_attributed_feature.attribution_confidence`
+- `structured_evidence_pack.dominant_attributed_feature.sensitivity_effect_on_soh`
 - `structured_evidence_pack.triggered_thresholds`
 - `structured_evidence_pack.future_band`
 - `mechanism_model_outputs.energy_computed_wh`
@@ -82,4 +80,4 @@
 
 
 ---
-**Scores:** {'hallucination_rate': 0.3165, 'evidence_traceability': 0.2658, 'meta_cognitive_declaration_coverage': 1.0}
+**Scores:** {'hallucination_rate': 0.325, 'evidence_traceability': 0.275, 'meta_cognitive_declaration_coverage': 1.0}

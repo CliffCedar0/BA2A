@@ -413,17 +413,17 @@ def compute_metrics(y_true, y_pred):
 
 
 # ══════════════════════════════════════════════════════════════════════════
-# GAP 4: CAUSAL ANOMALY DETECTION (replaces heuristic)
+# GAP 4: COUNTERFACTUAL SENSITIVITY ATTRIBUTION (replaces heuristic)
 # ══════════════════════════════════════════════════════════════════════════
 
-def causal_anomaly_detection(feat_dict, y_pred, y_std, importance, rec, rf_model, rf_scaler, selected_mask):
-    """Real causal inference for anomaly attribution using counterfactual analysis.
+def counterfactual_sensitivity_analysis(feat_dict, y_pred, y_std, importance, rec, rf_model, rf_scaler, selected_mask):
+    """Counterfactual sensitivity analysis for feature-level attribution.
 
     For each top feature:
       1. Replace feature with its fleet-median value (counterfactual)
       2. Predict SOH with the counterfactual input
-      3. The difference (actual SOH - counterfactual SOH) = causal contribution
-      4. Rank features by |causal contribution|
+      3. The difference (actual SOH - counterfactual SOH) = sensitivity contribution
+      4. Rank features by |sensitivity contribution|
       5. Confidence = robustness of the effect (consistency across nearby perturbations)
     """
     import datetime
@@ -435,7 +435,7 @@ def causal_anomaly_detection(feat_dict, y_pred, y_std, importance, rec, rf_model
     sel_names = [FEATURE_NAMES_A2A[i] for i in range(len(FEATURE_NAMES_A2A)) if i < len(selected_mask) and selected_mask[i]]
 
     # Compute counterfactual SOH for each feature
-    causal_contributions = {}
+    sensitivity_contributions = {}
     for j in range(feat_vec.shape[1]):
         # Create counterfactual: replace feature j with 0 (= population mean after scaling)
         cf_vec = feat_vec.copy()
@@ -449,12 +449,12 @@ def causal_anomaly_detection(feat_dict, y_pred, y_std, importance, rec, rf_model
         y_cf = float(rf_model.predict(scaled_cf).clip(0.5, 1.0)[0])
         y_from_actual = float(rf_model.predict(scaled_actual).clip(0.5, 1.0)[0])
 
-        causal_effect = y_from_actual - y_cf  # positive = feature increases SOH
+        sensitivity_effect = y_from_actual - y_cf  # positive = feature increases SOH
         fname = sel_names[j] if j < len(sel_names) else f"feature_{j}"
-        causal_contributions[fname] = round(float(causal_effect), 6)
+        sensitivity_contributions[fname] = round(float(sensitivity_effect), 6)
 
-    # Rank by absolute causal contribution
-    ranked = sorted(causal_contributions.items(), key=lambda x: abs(x[1]), reverse=True)
+    # Rank by absolute sensitivity contribution
+    ranked = sorted(sensitivity_contributions.items(), key=lambda x: abs(x[1]), reverse=True)
 
     # Compute confidence via perturbation robustness
     # Perturb the top feature by +/- 0.5 std and check if direction is consistent
@@ -483,16 +483,16 @@ def causal_anomaly_detection(feat_dict, y_pred, y_std, importance, rec, rf_model
     contribution_identifiable = window_conf >= 0.75
     delta_soh_raw = round(abs(top_effect) * 2, 4) if abs(top_effect) > 0.001 else round(max(0.005, float(y_std * 2)), 4)
 
-    # Top 3 causal drivers
+    # Top 3 attributed features
     top_drivers = []
     for rank_i, (fname, effect) in enumerate(ranked[:3], 1):
         direction = "increases" if effect > 0 else "decreases"
         top_drivers.append({
             "rank": rank_i,
             "feature": fname,
-            "causal_effect_on_soh": effect,
+            "sensitivity_effect_on_soh": effect,
             "direction": direction,
-            "description": f"{fname} causally {direction} SOH by {abs(effect):.4f} (counterfactual analysis)",
+            "description": f"{fname} {direction} SOH by {abs(effect):.4f} (counterfactual sensitivity analysis)",
         })
 
     anomaly_window = {
@@ -503,14 +503,14 @@ def causal_anomaly_detection(feat_dict, y_pred, y_std, importance, rec, rf_model
             f"{-delta_soh_raw:+.4f}" if contribution_identifiable
             else "not robustly identifiable"
         ),
-        "anomaly_rank": 1,
+        "attribution_rank": 1,
         "window_confidence": window_conf,
-        "causal_method": "counterfactual_feature_replacement",
+        "attribution_method": "counterfactual_sensitivity_analysis",
         "dominant_drivers": top_drivers,
-        "all_causal_contributions": dict(ranked[:5]),
+        "all_sensitivity_contributions": dict(ranked[:5]),
     }
 
-    return anomaly_window, top_drivers, causal_contributions
+    return anomaly_window, top_drivers, sensitivity_contributions
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -652,11 +652,11 @@ THRESHOLD_DEFINITIONS = {
 }
 
 # Anomaly Rank sorting criteria
-ANOMALY_RANK_CRITERIA = (
-    "Anomaly windows are ranked by counterfactual causal contribution: "
+ATTRIBUTION_RANK_CRITERIA = (
+    "Features are ranked by counterfactual sensitivity: "
     "for each feature, SOH is re-predicted with the feature set to its population mean; "
-    "the feature whose removal causes the largest SOH change is the dominant causal driver. "
-    "Window confidence is determined by perturbation robustness (consistency of effect direction "
+    "the feature whose removal causes the largest SOH change is the dominant attributed feature. "
+    "Attribution confidence is determined by perturbation robustness (consistency of effect direction "
     "across +/- 0.25 and +/- 0.5 std perturbations)."
 )
 
@@ -673,7 +673,7 @@ def build_evidence_package(rec, y_pred, y_std, algo_family, importance=None,
       Fix #4: Three-tier confidence — present_state / attribution / prognosis
       Fix #5: Energy SOH capping — exclude from grading when at boundary
 
-    Gap #4: Causal anomaly detection replaces heuristic window
+    Gap #4: Counterfactual sensitivity attribution replaces heuristic window
     Gap #5: Mechanism model outputs replace proxy values
     """
     import datetime
@@ -751,9 +751,9 @@ def build_evidence_package(rec, y_pred, y_std, algo_family, importance=None,
                 "description": ATTRIBUTION_TEMPLATES[fname].format(val=feat_dict[fname]),
             })
 
-    # ── GAP #4: Causal Anomaly Window (replaces heuristic) ──
+    # ── GAP #4: Counterfactual Sensitivity Attribution (replaces heuristic) ──
     if rf_model is not None and rf_scaler is not None and selected_mask is not None:
-        anomaly_window, causal_drivers, causal_contribs = causal_anomaly_detection(
+        attributed_feature, attr_drivers, attr_contribs = counterfactual_sensitivity_analysis(
             feat_dict, y_pred, y_std, importance, rec, rf_model, rf_scaler, selected_mask
         )
     else:
@@ -764,7 +764,7 @@ def build_evidence_package(rec, y_pred, y_std, algo_family, importance=None,
         window_conf = round(min(0.95, dq_score * 0.9), 2)
         contribution_identifiable = window_conf >= 0.75
         delta_soh_raw = round(max(0.005, float(y_std * 2)), 4)
-        anomaly_window = {
+        attributed_feature = {
             "window_id": f"W_{base_ts.strftime('%Y_%m_%d')}_01",
             "time_start": base_ts.isoformat(),
             "time_end": window_end.isoformat(),
@@ -772,9 +772,9 @@ def build_evidence_package(rec, y_pred, y_std, algo_family, importance=None,
                 f"{-delta_soh_raw:+.4f}" if contribution_identifiable
                 else "not robustly identifiable"
             ),
-            "anomaly_rank": 1,
+            "attribution_rank": 1,
             "window_confidence": window_conf,
-            "causal_method": "importance_weighted_fallback",
+            "attribution_method": "importance_weighted_fallback",
             "dominant_drivers": [a["description"] for a in attributions[:2]],
         }
 
@@ -851,7 +851,7 @@ def build_evidence_package(rec, y_pred, y_std, algo_family, importance=None,
         "epistemic_uncertainty": round(float(epistemic), 6),
         "data_quality_score": round(dq_score, 4),
         "physical_attribution": attributions,
-        "dominant_anomaly_window": anomaly_window,
+        "dominant_attributed_feature": attributed_feature,
         "mechanism_model_outputs": mechanism_outputs,
         "soh_change_event": {
             "previous_soh": previous_soh,
@@ -862,7 +862,7 @@ def build_evidence_package(rec, y_pred, y_std, algo_family, importance=None,
         },
         "quality_flags": quality_flags,
         "triggered_thresholds": triggered_thresholds,
-        "anomaly_rank_criteria": ANOMALY_RANK_CRITERIA,
+        "attribution_rank_criteria": ATTRIBUTION_RANK_CRITERIA,
         "metadata_availability": {
             "bms_software_version": "unavailable",
             "balancing_state": "unavailable",

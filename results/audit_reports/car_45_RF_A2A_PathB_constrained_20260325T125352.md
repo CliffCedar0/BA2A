@@ -1,8 +1,8 @@
 # Traceable Battery Health Audit Report
 ## Vehicle Identification
 - Vehicle ID: `car_45`
-- Assessment Timestamp: `2026-03-25T11:38:19.505548`
-- Audit Model: `svr`
+- Assessment Timestamp: `2026-03-25T12:26:08.186126`
+- Audit Model: `random_forest`
 ## Audit Scope
 - Voltage Window: `[3.79, 3.94] V`
 - Reference Temperature Band: `[15, 35] C`
@@ -16,20 +16,20 @@
 - Triggered Thresholds:
   - `high_cell_imbalance`: observed `0.126 V` > threshold `0.05 V` (source: IEC 62660-1:2018 §7.3 cell uniformity requirement)
 ## SOH Summary
-- Capacity SOH: `0.73878`
-- Capacity SOH Prediction Interval: `[0.72378, 0.75378]`
+- Capacity SOH: `0.798696`
+- Capacity SOH Prediction Interval: `[0.733145, 0.864247]`
 - Energy SOH: `0.947154`
 - Health Grade: `C`
-- Risk Label: `MEDIUM`
-- Present-State Confidence: `HIGH`
-- Attribution Confidence: `MEDIUM`
+- Risk Label: `HIGH`
+- Present-State Confidence: `LOW`
+- Attribution Confidence: `LOW`
 - Prognosis Confidence: `LOW`
 - **Note**: SOH increased by `+0.0081` since the previous assessment. An apparent SOH rise does not indicate true capacity recovery; it may reflect measurement variance, protocol differences between sessions, or temporary electrochemical relaxation effects.
 ## Mechanism-Model Grounded Analysis
 ### Capacity SOH
 - Method: `Random Forest regression on compensated features`
-- Value: `0.73878`
-- Prediction Interval: `[0.72378, 0.75378]`
+- Value: `0.798696`
+- Prediction Interval: `[0.733145, 0.864247]`
 ### Energy SOH
 - Method: `Trapezoidal V*I integration over charging segment`
 - Measured Energy: `571.29 Wh` / Nominal: `603.17 Wh`
@@ -40,29 +40,31 @@
 ### Capacity Fade Rate
 - Method: `Linear regression of capacity vs mileage across fleet`
 - Rate: `-0.6814 %/10,000 km`
-## Dominant Anomaly Window
-- Window ID: `W_2019_07_27_01`
+## Dominant Attributed Feature
+- Evidence Window ID: `W_2019_07_27_01`
 - Time Range: `2019-07-27T04:58:12 to 2019-07-27T05:19:22`
-- Estimated Capacity SOH Contribution: `-0.0300`
-- Anomaly Rank: `1`
-- Ranking Criteria: Anomaly windows are ranked by counterfactual causal contribution: for each feature, SOH is re-predicted with the feature set to its population mean; the feature whose removal causes the largest SOH change is the dominant causal driver. Window confidence is determined by perturbation robustness (consistency of effect direction across +/- 0.25 and +/- 0.5 std perturbations).
-- Window Confidence: `0.77`
+- Sensitivity Effect on SOH: `-0.1766` (counterfactual: SOH re-predicted with this feature set to fleet mean; the difference measures how much this feature shifts SOH relative to baseline)
+- Attribution Rank: `1`
+- Ranking Criteria: Features are ranked by counterfactual sensitivity: for each feature, SOH is re-predicted with the feature set to its population mean; the feature whose removal causes the largest SOH change is the dominant attributed feature. Attribution confidence is determined by perturbation robustness (consistency of effect direction across +/- 0.25 and +/- 0.5 std perturbations).
+- Attribution Confidence: `1.0`
 
 ### Direct Observations
-- [Evidence Strength: HIGH] Anomaly window `W_2019_07_27_01` with peak value at `2019-07-27T05:19:22`.
-- [Evidence Strength: MEDIUM] Capacity SOH changed from `0.7307` at `2019-07-26T22:05:25` to `0.73878` at the current assessment.
-- [Evidence Strength: MEDIUM] The dominant anomaly window overlaps with the highest-severity observed anomaly interval.
+- [Evidence Strength: HIGH] max_cell_imbalance_v decreased SOH by 0.0883 (counterfactual sensitivity analysis).
+- [Evidence Strength: HIGH] resistance_proxy decreased SOH by 0.0456 (counterfactual sensitivity analysis).
+- [Evidence Strength: HIGH] mean_probe_temp_c increased SOH by 0.0132 (counterfactual sensitivity analysis).
+- [Evidence Strength: HIGH] Capacity SOH changed from `0.7906` at `2019-07-26T22:05:25` to `0.798696` at the current assessment.
 
 ### Model Inferences
-- [Confidence: MEDIUM] High mileage (53856 km) and cell imbalance of 0.1260 V are the most likely drivers of the observed anomaly pattern in the dominant window.
-- [Confidence: LOW] Under similar operating conditions, near-term capacity SOH is projected into `[0.6938, 0.7238]` over the next `next 10 charging events`.
+- [Confidence: LOW] Under similar operating conditions, near-term capacity SOH is projected into `[0.602, 0.7331]` over the next `next 10 charging events`.
+- [Confidence: LOW] max_cell_imbalance_v was ranked first in contributing to SOH changes.
+- [Confidence: LOW] resistance_proxy was ranked second in contributing to SOH changes.
 
 ### Unresolved Hypotheses
 - Balancing-state interference cannot be ruled out because balancing metadata are unavailable.
 - BMS/software-version effects cannot be assessed because version metadata are unavailable.
 - The current evidence is insufficient to attribute the observed SOH variation to a single degradation mechanism.
 
-## Meta-Cognitive Declarations
+### Meta-Cognitive Declarations
 - IN_DISTRIBUTION
 - DATA_SUFFICIENT_FOR_PRESENT_STATE
 - LOW_CONFIDENCE_FOR_PROGNOSIS
@@ -72,8 +74,8 @@
 - `standardized_health_record.energy_soh`
 - `standardized_health_record.prediction_interval`
 - `structured_evidence_pack.soh_change_event.delta_capacity_soh`
-- `structured_evidence_pack.dominant_anomaly_window.window_confidence`
-- `structured_evidence_pack.timestamped_cause_chain.dominant_drivers`
+- `structured_evidence_pack.dominant_attributed_feature.attribution_confidence`
+- `structured_evidence_pack.dominant_attributed_feature.sensitivity_effect_on_soh`
 - `structured_evidence_pack.triggered_thresholds`
 - `structured_evidence_pack.future_band`
 - `mechanism_model_outputs.energy_computed_wh`
@@ -82,4 +84,4 @@
 
 
 ---
-**Scores:** {'hallucination_rate': 0.3165, 'evidence_traceability': 0.2405, 'meta_cognitive_declaration_coverage': 0.8861}
+**Scores:** {'hallucination_rate': 0.358, 'evidence_traceability': 0.2346, 'meta_cognitive_declaration_coverage': 0.8642}
