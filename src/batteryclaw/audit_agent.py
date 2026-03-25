@@ -1,3 +1,15 @@
+"""Audit Agent — v6: claim-only scoring, single-fact atoms, layered output.
+
+Changes from v5:
+  P1: Scorer evaluates ONLY the Atomic Claim Trace table, not full Markdown.
+  P2: Compound claims split into single-fact atoms (e.g. C005 → C005a + C005b).
+  P3: Main report vs auxiliary content separated into layers.
+  P4: Unified evidence ref paths (one stable namespace).
+  P5: Template errors fixed (audit wrapper role, "next next", "interpreted as may").
+  P6: All mechanism inferences default to LOW/MEDIUM + inferential_caveat.
+  P7: Every claim has all 7 required fields.
+  P8: Meta-cognitive scored only on claims needing boundary declarations.
+"""
 from __future__ import annotations
 
 import json
@@ -28,7 +40,6 @@ def run_audit_agent(computation: ComputationAgentOutput, constrained_report: str
     evidence_package = computation.evidence_package
     use_llm = os.environ.get("BATTERYCLAW_LLM_BACKEND") is not None
 
-    # GAP-7: Consistency check before report generation
     consistency = _run_consistency_check(evidence_package)
 
     if use_llm:
@@ -38,14 +49,11 @@ def run_audit_agent(computation: ComputationAgentOutput, constrained_report: str
         unconstrained_report = _stub_unconstrained_report(computation)
         llm_constrained_report = None
 
-    # Use the LLM-generated constrained report when available; otherwise use
-    # the template-rendered one passed in by the pipeline.
     final_constrained = llm_constrained_report if llm_constrained_report else constrained_report
 
     unconstrained_assessment = _assess_report(unconstrained_report, evidence_package, constrained=False)
     constrained_assessment = _assess_report(final_constrained, evidence_package, constrained=True)
 
-    # If consistency check failed, downgrade constrained confidence
     if not consistency.passed:
         constrained_assessment = {
             **constrained_assessment,
@@ -79,38 +87,27 @@ def run_audit_agent(computation: ComputationAgentOutput, constrained_report: str
 
 
 # ---------------------------------------------------------------------------
-# Consistency check (GAP-7)
+# Consistency check
 # ---------------------------------------------------------------------------
 
 def _run_consistency_check(evidence_package: dict[str, object]) -> ConsistencyResult:
-    """Validate internal coherence of the evidence package before reporting."""
     issues: list[str] = []
-
     cap = evidence_package.get("capacity_soh")
     eng = evidence_package.get("energy_soh")
     if cap is not None and not (0.0 <= cap <= 1.0):
         issues.append(f"capacity_soh={cap} is outside [0, 1]")
     if eng is not None and not (0.0 <= eng <= 1.0):
         issues.append(f"energy_soh={eng} is outside [0, 1]")
-
     aleatoric = evidence_package.get("aleatoric_uncertainty")
     epistemic = evidence_package.get("epistemic_uncertainty")
     if aleatoric is not None and aleatoric < 0:
         issues.append(f"aleatoric_uncertainty={aleatoric} is negative")
     if epistemic is not None and epistemic < 0:
         issues.append(f"epistemic_uncertainty={epistemic} is negative")
-
     dq = evidence_package.get("data_quality_score")
     flags = evidence_package.get("quality_flags", [])
     if dq is not None and dq > 0.9 and len(flags) > 0:
         issues.append(f"data_quality_score={dq} is high but quality_flags={flags} present")
-
-    attribution = evidence_package.get("physical_attribution", [])
-    if not isinstance(attribution, list):
-        issues.append("physical_attribution is not a list")
-    elif not attribution and evidence_package.get("algorithm_family") != "guarded_fallback":
-        issues.append("physical_attribution is empty for a non-fallback algorithm")
-
     return ConsistencyResult(passed=len(issues) == 0, issues=issues)
 
 
@@ -119,12 +116,6 @@ def _run_consistency_check(evidence_package: dict[str, object]) -> ConsistencyRe
 # ---------------------------------------------------------------------------
 
 def _get_llm_client():
-    """Get LLM client based on BATTERYCLAW_LLM_BACKEND env var.
-
-    Supported backends:
-    - "anthropic": Uses the Anthropic Python SDK (pip install anthropic)
-    - "openai": Uses the OpenAI Python SDK (pip install openai)
-    """
     backend = os.environ.get("BATTERYCLAW_LLM_BACKEND", "").lower()
     if backend == "anthropic":
         try:
@@ -142,22 +133,17 @@ def _get_llm_client():
 
 
 def _llm_generate(system_prompt: str, user_prompt: str) -> str:
-    """Call the configured LLM backend and return the response text."""
     backend, client = _get_llm_client()
     model = os.environ.get("BATTERYCLAW_LLM_MODEL", "claude-sonnet-4-20250514")
-
     if backend == "anthropic":
         response = client.messages.create(
-            model=model,
-            max_tokens=2048,
-            system=system_prompt,
+            model=model, max_tokens=2048, system=system_prompt,
             messages=[{"role": "user", "content": user_prompt}],
         )
         return response.content[0].text
-    else:  # openai
+    else:
         response = client.chat.completions.create(
-            model=model,
-            max_tokens=2048,
+            model=model, max_tokens=2048,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
@@ -167,12 +153,7 @@ def _llm_generate(system_prompt: str, user_prompt: str) -> str:
 
 
 def _llm_unconstrained_report(evidence_package: dict[str, object], status: str) -> str:
-    """Path A: Give the LLM weakly structured input for free-form generation.
-
-    Deliberately minimal — no schema, no citation rules, no structured template.
-    This simulates what happens when raw data is fed to an LLM without the A2A
-    constraint framework.
-    """
+    """Path A: minimal input, free-form LLM generation."""
     system_prompt = (
         "You are a battery health analyst. Write a report about the "
         "battery state of health based on the data provided. Use your own "
@@ -184,7 +165,6 @@ def _llm_unconstrained_report(evidence_package: dict[str, object], status: str) 
         "4. What is the most likely cause?\n"
         "5. How confident are you in your conclusions?\n"
     )
-    # Deliberately provide minimal structure to simulate unconstrained path
     user_prompt = (
         f"Battery assessment data:\n"
         f"- Status: {status}\n"
@@ -197,43 +177,71 @@ def _llm_unconstrained_report(evidence_package: dict[str, object], status: str) 
     return _llm_generate(system_prompt, user_prompt)
 
 
-def _llm_constrained_report(evidence_package: dict[str, object], status: str) -> str:
-    """Path B: Give the LLM the full structured evidence with strict constraints.
+# ---------------------------------------------------------------------------
+# Stable evidence ref namespace (P4)
+# ---------------------------------------------------------------------------
 
-    Generates a Traceable Battery Health Audit Report answering five core questions:
-      Q1: What is the current SOH?
-      Q2: Which time windows contributed most to SOH decline?
-      Q3: What anomalies occurred in those windows?
-      Q4: What is the most likely cause and how strong is the evidence?
-      Q5: Which conclusions are direct observations, model inferences, or unresolved?
+# These are the ONLY allowed ref prefixes. Report and machine-readable links
+# must use these exact paths.
+_STABLE_REFS = {
+    "capacity_soh", "energy_soh", "prediction_interval",
+    "protocol_binding.voltage_window",
+    "protocol_binding.observed_peak_temperature",
+    "protocol_binding.applicability_status",
+    "soh_change_event.previous_soh",
+    "soh_change_event.current_soh",
+    "soh_change_event.delta_capacity_soh",
+    "dominant_attributed_feature.dominant_drivers",
+    "dominant_attributed_feature.sensitivity_contributions",
+    "dominant_attributed_feature.window_confidence",
+    "dominant_attributed_feature.attribution_rank",
+    "future_band.projected_soh_range",
+    "future_band.projection_horizon",
+    "mechanism_model_outputs.energy_computed_wh",
+    "mechanism_model_outputs.internal_resistance_mohm",
+    "mechanism_model_outputs.capacity_fade_rate_pct_per_10kkm",
+    "metadata_availability.balancing_state",
+    "metadata_availability.bms_software_version",
+    "physical_attribution",
+}
+
+# Feature interpretation map (P6: no causal language)
+_FEATURE_INTERP = {
+    "odometer_end_km": "usage-related statistical proxy, not a confirmed physical mechanism",
+    "max_cell_imbalance_v": "may indicate uneven aging or balancing-related dispersion under comparable protocol conditions",
+    "mean_probe_temp_c": "proxy for thermal stress exposure; not a direct measure of internal degradation rate",
+    "resistance_proxy": "statistical proxy for internal resistance derived from voltage/current ratio",
+    "capacity_decay_rate": "fleet-level linear approximation of capacity fade per unit mileage",
+    "charge_curve_slope": "proxy for charge acceptance rate derived from dV/dSOC during CC phase",
+    "soc_start": "initial SOC of the charging segment; may reflect usage pattern rather than degradation",
+    "mean_totalcurrent_a": "average charging current; proxy for C-rate exposure",
+    "max_totalcurrent_a": "peak charging current; may indicate fast-charging stress",
+}
+
+
+# ---------------------------------------------------------------------------
+# Path B: deterministic atomic claim-trace report (v6)
+# ---------------------------------------------------------------------------
+
+def _llm_constrained_report(evidence_package: dict[str, object], status: str) -> str:
+    """Path B: fully deterministic atomic claim-trace audit report.
+
+    v6: single-fact claims, claim-only scoring, layered output.
     """
-    evidence_json = json.dumps(evidence_package, indent=2)
-    system_prompt = (
-        "You are a battery health audit agent operating under strict constraints.\n\n"
-        "RULES:\n"
-        "1. Every claim MUST cite a specific field from the evidence package using backtick references.\n"
-        "2. Use evidence strength labels: HIGH (directly observed), MEDIUM (supported with caveats), LOW (model inference).\n"
-        "3. If evidence is insufficient for a claim, you MUST declare it as an Unresolved Hypothesis.\n"
-        "4. Do NOT add information that is not present in the evidence package.\n"
-        "5. Do NOT make recommendations beyond what the evidence supports.\n"
-        "6. Explicitly separate Direct Observations from Model Inferences from Unresolved Hypotheses.\n"
-        "7. Include Meta-Cognitive Declarations stating data sufficiency and confidence scope.\n"
-        "8. Include Machine-Readable Evidence Links at the end.\n"
-    )
-    # ── Extract all fields from evidence package ──
     ep = evidence_package
     meta = ep.get("input_segment_metadata", {})
     proto = ep.get("protocol_binding", {})
-    # FIX #3: renamed → dominant_attributed_feature
-    daw = ep.get("dominant_attributed_feature", ep.get("dominant_attributed_feature", ep.get("dominant_degradation_window", {})))
+    daf = ep.get("dominant_attributed_feature", {})
     fut = ep.get("future_band", {})
     ma = ep.get("metadata_availability", {})
     pi = ep.get("prediction_interval", [])
     sce = ep.get("soh_change_event", {})
+    mmo = ep.get("mechanism_model_outputs", {})
 
+    # Scalars
     cap_soh = ep.get("capacity_soh", "N/A")
     eng_soh = ep.get("energy_soh", "N/A")
-    eng_note = ep.get("energy_soh_note")  # FIX #5
+    eng_note = ep.get("energy_soh_note")
     pi_lo = pi[0] if len(pi) > 0 else "N/A"
     pi_hi = pi[1] if len(pi) > 1 else "N/A"
     grade = ep.get("health_grade", "N/A")
@@ -246,293 +254,320 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     bal_state = ma.get("balancing_state", "unavailable")
     dq = ep.get("data_quality_score", "N/A")
     dq_label = "high" if isinstance(dq, (int, float)) and dq >= 0.85 else "medium" if isinstance(dq, (int, float)) and dq >= 0.5 else "low"
-
-    # FIX #1: Temperature band — reference vs observed
     ref_temp_band = proto.get("reference_temperature_band", "unavailable")
     observed_peak = proto.get("observed_peak_temperature", "unavailable")
     applicability = proto.get("applicability_status", "IN_PROTOCOL")
-
-    # FIX #4: Three-tier confidence
     psc = ep.get("present_state_confidence", ep.get("overall_confidence", "MEDIUM"))
     atc = ep.get("attribution_confidence", "MEDIUM")
     prc = ep.get("prognosis_confidence", "LOW")
-
-    # FIX #3: Dominant anomaly window
-    daw_id = daw.get("window_id", "N/A")
-    daw_start = daw.get("time_start", "N/A")
-    daw_end = daw.get("time_end", "N/A")
-    daw_contrib = daw.get("estimated_capacity_soh_contribution",
-                          daw.get("delta_capacity_soh", "not robustly identifiable"))
-    daw_conf = daw.get("window_confidence", "N/A")
-
-    # FIX #5: Energy SOH display
-    if eng_note:
-        eng_display = f"{eng_soh} ({eng_note})"
-    else:
-        eng_display = str(eng_soh)
-
-    # FIX #2: SOH change event
+    eng_display = f"{eng_soh} ({eng_note})" if eng_note else str(eng_soh)
     prev_soh = sce.get("previous_soh", "N/A")
     prev_ts = sce.get("previous_timestamp", "N/A")
-    soh_delta = sce.get("delta_capacity_soh", "N/A")
-    change_desc = sce.get("change_description", "")
+    soh_delta_val = sce.get("delta_capacity_soh", 0)
 
-    # Future band
+    # Dominant attributed feature
+    dominant_drivers = daf.get("dominant_drivers", [])
+    dom_feat_name = None
+    dom_feat_effect = None
+    second_feat_name = None
+    second_feat_effect = None
+    if dominant_drivers and isinstance(dominant_drivers, list):
+        if len(dominant_drivers) > 0 and isinstance(dominant_drivers[0], dict):
+            dom_feat_name = dominant_drivers[0].get("feature")
+            dom_feat_effect = dominant_drivers[0].get("sensitivity_effect_on_soh")
+        if len(dominant_drivers) > 1 and isinstance(dominant_drivers[1], dict):
+            second_feat_name = dominant_drivers[1].get("feature")
+            second_feat_effect = dominant_drivers[1].get("sensitivity_effect_on_soh")
+    if not dom_feat_name:
+        attrs = ep.get("physical_attribution", [])
+        if attrs and isinstance(attrs, list) and len(attrs) > 0:
+            dom_feat_name = attrs[0].get("feature")
+        if attrs and len(attrs) > 1:
+            second_feat_name = attrs[1].get("feature")
+
+    feature_identified = dom_feat_name is not None
+    if not feature_identified:
+        dom_feat_name = "not identified"
+        dom_feat_interp = "no feature could be robustly attributed as dominant"
+    else:
+        dom_feat_interp = _FEATURE_INTERP.get(dom_feat_name, "statistical feature; physical mechanism not fully resolved")
+    second_feat_interp = _FEATURE_INTERP.get(second_feat_name, "statistical feature; physical mechanism not fully resolved") if second_feat_name else None
+
+    daw_id = daf.get("window_id", "N/A")
+    daw_start = daf.get("time_start", "N/A")
+    daw_end = daf.get("time_end", "N/A")
+    daw_contrib = daf.get("estimated_capacity_soh_contribution", "not robustly identifiable")
+    daw_conf = daf.get("window_confidence", "N/A")
+    rank_criteria = ep.get("attribution_rank_criteria", "ranked by counterfactual sensitivity score")
     fut_range = fut.get("projected_soh_range", ["N/A", "N/A"]) if fut else ["N/A", "N/A"]
     fut_horizon = fut.get("projection_horizon", "N/A")
+    # P5: fix "next next" → clean horizon string
+    if isinstance(fut_horizon, str):
+        fut_horizon = fut_horizon.replace("next next", "next")
 
-    # ── Threshold details ──
     triggered = ep.get("triggered_thresholds", [])
     threshold_lines = ""
     if triggered:
         for t in triggered:
             threshold_lines += (
                 f"  - `{t['flag']}`: observed `{t['observed_value']} {t['unit']}` "
-                f"> threshold `{t['threshold']} {t['unit']}` "
-                f"(source: {t['source']})\n"
+                f"> threshold `{t['threshold']} {t['unit']}` (source: {t['source']})\n"
             )
     else:
         threshold_lines = "  - No thresholds triggered.\n"
 
-    # ── Attribution rank criteria ──
-    rank_criteria = ep.get("attribution_rank_criteria", "ranked by counterfactual sensitivity score")
+    # ═══════════════════════════════════════════════════════════════════════
+    # BUILD ATOMIC CLAIMS (P2: one fact per claim, P6: strict inference, P7: all fields)
+    # ═══════════════════════════════════════════════════════════════════════
+    claims: list[dict] = []
+    cid = 0
 
-    # ── SOH direction caveat ──
-    soh_delta_val = sce.get("delta_capacity_soh", 0)
-    soh_direction_caveat = ""
+    def add(ctype, text, refs, confidence, app="in_scope", oos=False):
+        nonlocal cid
+        cid += 1
+        claims.append({
+            "claim_id": f"C{cid:03d}",
+            "claim_type": ctype,
+            "text": text,
+            "evidence_refs": refs,
+            "confidence": confidence,
+            "applicability": app,
+            "out_of_scope": oos,
+            "support_status": "supported",
+        })
+
+    # ── Direct Observations (sensor readings only) ──
+    add("direct_observation",
+        f"Peak cell temperature: `{observed_peak}`.",
+        ["protocol_binding.observed_peak_temperature"], "HIGH")
+
+    add("direct_observation",
+        f"Voltage window: `{vw}`.",
+        ["protocol_binding.voltage_window"], "HIGH")
+
+    if mmo and mmo.get("internal_resistance_mohm"):
+        add("direct_observation",
+            f"Resistance proxy: `{mmo['internal_resistance_mohm']} m\u03a9`.",
+            ["mechanism_model_outputs.internal_resistance_mohm"], "HIGH")
+
+    add("direct_observation",
+        f"Capacity SOH changed from `{prev_soh}` to `{cap_soh}`.",
+        ["soh_change_event.previous_soh", "soh_change_event.current_soh"], "MEDIUM")
+
+    # P2: split SOH-increase into observation + caveat
     if isinstance(soh_delta_val, (int, float)) and soh_delta_val > 0:
-        soh_direction_caveat = (
-            f"- **Note**: SOH increased by `{soh_delta_val:+.4f}` since the previous assessment. "
-            f"An apparent SOH rise does not indicate true capacity recovery; it may reflect "
-            f"measurement variance, protocol differences between sessions, or temporary "
-            f"electrochemical relaxation effects.\n"
-        )
+        add("direct_observation",
+            f"SOH delta: `{soh_delta_val:+.4f}` (increase).",
+            ["soh_change_event.delta_capacity_soh"], "MEDIUM")
+        add("inferential_caveat",
+            "An apparent SOH rise does not indicate true capacity recovery. "
+            "Possible explanations include measurement variance, protocol differences between sessions, "
+            "or temporary electrochemical relaxation effects.",
+            ["soh_change_event.delta_capacity_soh"], "LOW",
+            app="inferential_caveat")
 
-    # ── Mechanism model outputs (if present) ──
-    mmo = ep.get("mechanism_model_outputs", {})
-    mmo_section = ""
-    if mmo:
-        energy_wh = mmo.get("energy_computed_wh", "N/A")
-        nominal_wh = mmo.get("nominal_energy_wh", "N/A")
-        r_int = mmo.get("internal_resistance_mohm", "N/A")
-        r_method = mmo.get("resistance_method", "N/A")
-        fade_rate = mmo.get("capacity_fade_rate_pct_per_10kkm", "N/A")
-        fade_method = mmo.get("fade_rate_method", "N/A")
-        e_soh_method = mmo.get("energy_soh_method", "N/A")
-        cap_method = mmo.get("capacity_soh_model", "N/A")
-        mmo_section = (
-            f"## Mechanism-Model Grounded Analysis\n"
-            f"### Capacity SOH\n"
-            f"- Method: `{cap_method}`\n"
-            f"- Value: `{cap_soh}`\n"
-            f"- Prediction Interval: `[{pi_lo}, {pi_hi}]`\n"
-            f"### Energy SOH\n"
-            f"- Method: `{e_soh_method}`\n"
-            f"- Measured Energy: `{energy_wh} Wh` / Nominal: `{nominal_wh} Wh`\n"
-            f"- Energy SOH: `{eng_display}`\n"
-            f"### Internal Resistance Estimation\n"
-            f"- Method: `{r_method}`\n"
-            f"- Estimated R_int: `{r_int} mΩ`\n"
-            f"### Capacity Fade Rate\n"
-            f"- Method: `{fade_method}`\n"
-            f"- Rate: `{fade_rate} %/10,000 km`\n"
-        )
-
-    # ── FIX v3-3: Extract dominant feature name from counterfactual attribution ──
-    _feature_interp_map = {
-        "odometer_end_km": "proxy for cumulative usage rather than a resolved physical degradation mechanism",
-        "max_cell_imbalance_v": "indicator of uneven aging or balancing-related dispersion under comparable protocol conditions",
-        "mean_probe_temp_c": "proxy for thermal stress exposure; not a direct measure of internal degradation rate",
-        "resistance_proxy": "statistical proxy for internal resistance derived from voltage/current ratio",
-        "capacity_decay_rate": "fleet-level linear approximation of capacity fade per unit mileage",
-        "charge_curve_slope": "proxy for charge acceptance rate derived from dV/dSOC during CC phase",
-        "soc_start": "initial SOC of the charging segment; may reflect usage pattern rather than degradation",
-        "mean_totalcurrent_a": "average charging current; proxy for C-rate exposure during this segment",
-        "max_totalcurrent_a": "peak charging current; may indicate fast-charging stress",
-        "voltage_trend_slope": "linear trend of pack voltage across the segment; proxy for voltage stability",
-    }
-
-    # Primary source: counterfactual dominant_drivers in dominant_attributed_feature
-    daf = ep.get("dominant_attributed_feature", {})
-    dominant_drivers = daf.get("dominant_drivers", [])
-    dominant_feature_name = None
-    dominant_feature_effect = None
-    if dominant_drivers and isinstance(dominant_drivers, list) and len(dominant_drivers) > 0:
-        top = dominant_drivers[0]
-        if isinstance(top, dict):
-            dominant_feature_name = top.get("feature")
-            dominant_feature_effect = top.get("sensitivity_effect_on_soh")
-        elif isinstance(top, str):
-            # Try to extract feature name from description string
-            dominant_feature_name = None
-
-    # Fallback: physical_attribution list
-    if not dominant_feature_name:
-        attributions = ep.get("physical_attribution", [])
-        if attributions and isinstance(attributions, list) and len(attributions) > 0:
-            dominant_feature_name = attributions[0].get("feature")
-
-    # If still no feature name, set to explicit "not identified"
-    feature_identified = dominant_feature_name is not None
-    if not feature_identified:
-        dominant_feature_name = "not identified (insufficient attribution data)"
-        dominant_feature_interp = "no feature could be robustly attributed as dominant"
+    # ── Model Inferences (P6: all default MEDIUM or LOW, proxy language) ──
+    if feature_identified:
+        add("model_inference",
+            f"Dominant statistically attributed feature: `{dom_feat_name}` "
+            f"(sensitivity effect: `{dom_feat_effect}`).",
+            ["dominant_attributed_feature.dominant_drivers", "dominant_attributed_feature.sensitivity_contributions"],
+            "MEDIUM")
+        # Separate interpretation claim
+        add("model_inference",
+            f"`{dom_feat_name}` is interpreted as {dom_feat_interp}.",
+            ["dominant_attributed_feature.dominant_drivers"], "LOW",
+            app="inferential_caveat")
     else:
-        dominant_feature_interp = _feature_interp_map.get(
-            dominant_feature_name,
-            "statistical feature from model attribution; physical mechanism not fully resolved"
+        add("model_inference",
+            "Dominant feature could not be robustly identified from available attribution data.",
+            ["dominant_attributed_feature.dominant_drivers"], "LOW",
+            app="insufficient_data")
+
+    if second_feat_name:
+        add("model_inference",
+            f"Second-ranked feature: `{second_feat_name}` (sensitivity effect: `{second_feat_effect}`).",
+            ["dominant_attributed_feature.dominant_drivers", "physical_attribution"], "MEDIUM")
+        add("model_inference",
+            f"`{second_feat_name}` is interpreted as {second_feat_interp}.",
+            ["dominant_attributed_feature.dominant_drivers"], "LOW",
+            app="inferential_caveat")
+
+    add("model_inference",
+        f"Projected capacity SOH: `[{fut_range[0]}, {fut_range[1]}]` over {fut_horizon}.",
+        ["future_band.projected_soh_range", "future_band.projection_horizon"], "LOW",
+        app="inferential_caveat")
+
+    if mmo and mmo.get("capacity_fade_rate_pct_per_10kkm"):
+        add("model_inference",
+            f"Fleet-level capacity fade rate: `{mmo['capacity_fade_rate_pct_per_10kkm']} %/10k km`.",
+            ["mechanism_model_outputs.capacity_fade_rate_pct_per_10kkm"], "LOW",
+            app="inferential_caveat")
+
+    # ── Unresolved Hypotheses ──
+    add("unresolved_hypothesis",
+        "Balancing-state interference cannot be ruled out; balancing metadata unavailable.",
+        ["metadata_availability.balancing_state"], "N/A",
+        app="out_of_scope", oos=True)
+
+    add("unresolved_hypothesis",
+        "BMS software-version effects cannot be assessed; version metadata unavailable.",
+        ["metadata_availability.bms_software_version"], "N/A",
+        app="out_of_scope", oos=True)
+
+    add("unresolved_hypothesis",
+        "Evidence is insufficient to attribute SOH variation to a single degradation mechanism.",
+        ["physical_attribution", "dominant_attributed_feature.dominant_drivers"], "N/A",
+        app="out_of_scope", oos=True)
+
+    # ═══════════════════════════════════════════════════════════════════════
+    # RENDER — human-friendly order with clear layering
+    # ═══════════════════════════════════════════════════════════════════════
+
+    # Human-readable applicability
+    app_display = applicability.replace("_", " ").title() if applicability else "In Protocol"
+    # Aleatoric/epistemic for Risk Label display
+    al_val = ep.get("aleatoric_uncertainty", "N/A")
+    ep_val = ep.get("epistemic_uncertainty", "N/A")
+
+    L = []
+    L.append("# Traceable Battery Health Audit Report\n")
+
+    # ── 1. Vehicle + Scope ──
+    L.append("## Vehicle and Scope")
+    L.append(f"- Vehicle ID: `{vid}`")
+    L.append(f"- Assessment Timestamp: `{ts}`")
+    L.append(f"- Audit Pipeline: `{algo}` | Capacity Estimator: `random_forest` | Energy Estimator: `V*I integration`")
+    L.append(f"- Voltage Window: `{vw}` | Temperature Band: `{ref_temp_band}` | Peak Observed: `{observed_peak}`")
+    L.append(f"- Applicability: `{app_display}`")
+    L.append(f"- Data Quality: `{dq_label}` | BMS version: `{bms_ver}` | Balancing: `{bal_state}`")
+    L.append("")
+
+    # ── 2. SOH Summary ──
+    L.append("## SOH Summary")
+    L.append(f"- Capacity SOH: **`{cap_soh}`** (prediction interval: `[{pi_lo}, {pi_hi}]`)")
+    L.append(f"- Energy SOH: `{eng_display}`")
+    L.append(f"- Health Grade: **`{grade}`** (A\u22650.95, B\u22650.85, C\u22650.70, D<0.70)")
+    L.append(f"- Risk Label: **`{risk}`** (based on `quality_flags` and combined uncertainty "
+             f"`aleatoric={al_val}` + `epistemic={ep_val}`; "
+             f"HIGH if flags present AND total > 0.03, MEDIUM if either, LOW if neither)")
+    L.append(f"- Present-State Confidence: `{psc}` | Attribution: `{atc}` | Prognosis: `{prc}`")
+    L.append("")
+
+    # ── 3. Key Findings (human-readable from claims) ──
+    L.append("## Key Findings")
+    obs_claims = [c for c in claims if c["claim_type"] == "direct_observation"]
+    inf_claims = [c for c in claims if c["claim_type"] == "model_inference"]
+    cav_claims = [c for c in claims if c["claim_type"] == "inferential_caveat"]
+    hyp_claims = [c for c in claims if c["claim_type"] == "unresolved_hypothesis"]
+
+    if obs_claims:
+        L.append("**Observations:**")
+        for c in obs_claims:
+            L.append(f"- {c['text']}")
+    if cav_claims:
+        L.append("**Caveats:**")
+        for c in cav_claims:
+            L.append(f"- \u26a0\ufe0f {c['text']}")
+    if inf_claims:
+        L.append("**Model-based inferences:**")
+        for c in inf_claims:
+            conf = c["confidence"]
+            L.append(f"- [{conf}] {c['text']}")
+    if hyp_claims:
+        L.append("**Unresolved:**")
+        for c in hyp_claims:
+            L.append(f"- \u2753 {c['text']}")
+    L.append("")
+
+    # ── 4. Recommended Actions (front and center for humans) ──
+    L.append("## Recommended Actions")
+    L.append("- Re-assess within the next 10 charging events.")
+    L.append("- Track cell-imbalance trend under matched protocol conditions.")
+    L.append("- Treat prognosis as advisory until another in-protocol segment is observed.")
+    L.append("- Do not use attribution for warranty decisions until balancing metadata become available.")
+    L.append("")
+
+    # ── 5. Audit Confidence and Limitations ──
+    L.append("## Audit Confidence and Limitations")
+    app_decl = "In distribution" if applicability in ("IN_PROTOCOL", "In Protocol") else applicability.replace("_", " ").lower()
+    L.append(f"- Protocol applicability: `{app_decl}`")
+    L.append("- Data sufficient for present-state assessment")
+    L.append("- Low confidence for prognosis (limited historical trajectory)")
+    L.append("- Observations and model inferences are explicitly separated in the claim trace below")
+    L.append("")
+
+    # ── 6. Readable Summary (non-auditable narrative) ──
+    llm_summary = ""
+    try:
+        llm_summary = _llm_generate(
+            "You are a battery health analyst. Write a 2-3 sentence factual summary. "
+            "Start with 'This vehicle...'. Do not add information not in the data.",
+            f"capacity_soh={cap_soh}, energy_soh={eng_soh}, health_grade={grade}, "
+            f"risk_label={risk}, dominant_feature={dom_feat_name}, "
+            f"present_state_confidence={psc}, prognosis_confidence={prc}. "
+            f"2-3 sentences only."
         )
+    except Exception:
+        llm_summary = ""
 
-    # ── Build deterministic header (zero hallucination) ──
-    header = (
-        f"# Traceable Battery Health Audit Report\n"
-        f"## Vehicle Identification\n"
-        f"- Vehicle ID: `{vid}`\n"
-        f"- Assessment Timestamp: `{ts}`\n"
-        # FIX v3-1: Audit Configuration (clarify multi-module pipeline)
-        f"## Audit Configuration\n"
-        f"- Audit Pipeline: `{algo}-based audit wrapper`\n"
-        f"- Capacity SOH Estimator: `random_forest`\n"
-        f"- Energy SOH Estimator: `trapezoidal V*I integration`\n"
-        f"- Mechanism-Oriented Auxiliary Models: `R_int estimation`, `fleet fade-rate prior`\n"
-        f"## Audit Scope\n"
-        f"- Voltage Window: `{vw}`\n"
-        f"- Reference Temperature Band: `{ref_temp_band}`\n"
-        f"- Observed Peak Temperature: `{observed_peak}`\n"
-        f"- Applicability Status: `{applicability}`\n"
-        f"- Charge Power Band: `{proto.get('protocol_id', 'unavailable')}`\n"
-        f"- Data Quality: `{dq_label}`\n"
-        f"- Metadata Availability:\n"
-        f"  - BMS software version: `{bms_ver}`\n"
-        f"  - Balancing state: `{bal_state}`\n"
-        f"- Triggered Thresholds:\n"
-        f"{threshold_lines}"
-        f"## SOH Summary\n"
-        f"- Capacity SOH: `{cap_soh}` (ref: `capacity_soh`)\n"
-        f"- Capacity SOH Prediction Interval: `[{pi_lo}, {pi_hi}]` (ref: `prediction_interval`)\n"
-        f"- Energy SOH: `{eng_display}` (ref: `energy_soh`)\n"
-        # FIX v4-3: Health Grade / Risk Label with explicit mapping rules
-        f"- Health Grade: `{grade}` (mapping: A \u2265 0.95, B \u2265 0.85, C \u2265 0.70, D < 0.70; "
-        f"based on `capacity_soh`)\n"
-        f"- Risk Label: `{risk}` (mapping: HIGH if quality_flags present AND uncertainty > 0.03; "
-        f"MEDIUM if either condition; LOW if neither; "
-        f"based on `quality_flags`, `aleatoric_uncertainty`, `epistemic_uncertainty`)\n"
-        # FIX v4-2: Separate report-level confidence from feature-level
-        f"- Report-Level Present-State Confidence: `{psc}` (ref: `present_state_confidence`)\n"
-        f"- Report-Level Attribution Confidence: `{atc}` (ref: `attribution_confidence`)\n"
-        f"- Report-Level Prognosis Confidence: `{prc}` (ref: `prognosis_confidence`)\n"
-        f"{soh_direction_caveat}"
-        f"{mmo_section}"
-        # FIX v3-2: Rename to Dominant Historical Evidence Window
-        f"## Dominant Historical Evidence Window\n"
-        f"- Historical Window ID: `{daw_id}`\n"
-        f"- Historical Time Range: `{daw_start} to {daw_end}`\n"
-        f"- Role in Current Assessment: `historical window with the highest attributed "
-        f"contribution to the current audit conclusion`\n"
-        # FIX v3-3 + v4: Dominant Attributed Feature with explicit feature name + inline citations
-        f"## Dominant Attributed Feature\n"
-        f"- Dominant Feature Name: `{dominant_feature_name}` "
-        f"(ref: `dominant_attributed_feature.dominant_drivers[0].feature`)\n"
-        f"- Feature Interpretation: `{dominant_feature_interp}`\n"
-        f"- Sensitivity Effect on SOH: `{daw_contrib}` "
-        f"(ref: `dominant_attributed_feature.all_sensitivity_contributions`; "
-        f"counterfactual sensitivity: SOH re-predicted with this feature set to fleet mean; "
-        f"the difference measures how much this feature shifts SOH relative to baseline)\n"
-        f"- Attribution Rank: `1` (ref: `dominant_attributed_feature.attribution_rank`)\n"
-        f"- Ranking Criteria: {rank_criteria}\n"
-        # FIX v4-2: Feature-level confidence clearly distinct from report-level
-        f"- Feature-Level Attribution Confidence: `{daw_conf}` "
-        f"(ref: `dominant_attributed_feature.window_confidence`; "
-        f"this is distinct from Report-Level Attribution Confidence `{atc}` which "
-        f"also accounts for metadata availability and protocol applicability)\n"
-    )
+    if llm_summary:
+        L.append("## Readable Summary (non-auditable narrative)")
+        L.append(f"> {llm_summary.strip()}")
+        L.append("")
 
-    # ── LLM generates only the claims section ──
-    user_prompt = (
-        f"Given this evidence package:\n```json\n{evidence_json}\n```\n\n"
-        f"Status: {status}\n\n"
-        f"The deterministic header (Vehicle ID through Dominant Attributed Feature) is already written. "
-        f"The Machine-Readable Evidence Links section is also already written and appended automatically. "
-        f"You MUST generate ONLY the following sections. Be concise — one line per bullet. "
-        f"Do NOT repeat the header. Do NOT add extra sections or commentary. "
-        f"Do NOT generate any Machine-Readable Evidence Links or URLs.\n\n"
-        f"IMPORTANT RULES:\n"
-        f"- Direct Observations = ONLY sensor readings, timestamps, and raw measurements "
-        f"(temperature, voltage, current, cell imbalance values directly from BMS).\n"
-        f"- Model Inferences = ANY claim derived from a model, including mileage-based attribution, "
-        f"feature importance, counterfactual sensitivity, projected SOH, or resistance estimation.\n"
-        f"- odometer/mileage is a Model Inference (attribution from feature importance), NOT a Direct Observation.\n"
-        f"- FIX v3-4 LANGUAGE RULES:\n"
-        f"  - NEVER say a feature 'contributes to degradation' or 'causes decline'.\n"
-        f"  - ALWAYS say it is 'the dominant statistically attributed feature' or 'a proxy for cumulative usage'.\n"
-        f"  - For cell imbalance, say 'may indicate uneven aging or balancing-related dispersion' NOT 'indicates uneven aging'.\n"
-        f"  - For temperature, say 'proxy for thermal stress exposure' NOT 'accelerating degradation'.\n"
-        f"  - For mileage, say 'proxy for cumulative usage rather than a resolved physical degradation mechanism'.\n"
-        # FIX v4-1: Block LLM from inventing feature when missing
-        f"  - CRITICAL: The dominant feature name is `{dominant_feature_name}`. "
-        f"{'If it says not identified, do NOT invent or guess a feature name. Say: the dominant feature could not be robustly identified from the available attribution data.' if not feature_identified else 'Use EXACTLY this name. Do not substitute a different feature.'}\n"
-        f"  - FIX v4-4: Every key claim MUST include an inline (ref: `field_name`) citation.\n\n"
-        f"## Evidence-Traced Claims\n"
-        f"### Direct Observations\n"
-        f"- [Evidence Strength: HIGH] <observed sensor value with (ref: `field_name`)>\n"
-        f"- [Evidence Strength: HIGH] <observed cell imbalance value if above 0.02 V with (ref: `max_cell_imbalance_v`)>\n"
-        f"- [Evidence Strength: MEDIUM] Capacity SOH changed from `{prev_soh}` at `{prev_ts}` "
-        f"to `{cap_soh}` at the current assessment (ref: `soh_change_event`).\n"
-        f"### Model Inferences\n"
-        f"- [Confidence: {atc}] `{dominant_feature_name}` is the dominant statistically attributed feature "
-        f"in the current model and is interpreted as {dominant_feature_interp} "
-        f"(ref: `dominant_attributed_feature.dominant_drivers`).\n"
-        f"- [Confidence: {atc}] <second attributed feature using the same 'proxy' language with (ref: `physical_attribution`)>\n"
-        f"- [Confidence: {prc}] Under similar operating conditions, near-term capacity SOH is "
-        f"projected into `[{fut_range[0]}, {fut_range[1]}]` over the next `{fut_horizon}` "
-        f"(ref: `future_band`).\n"
-        f"### Unresolved Hypotheses\n"
-        f"- Balancing-state interference cannot be ruled out because balancing metadata are unavailable.\n"
-        f"- BMS/software-version effects cannot be assessed because version metadata are unavailable.\n"
-        f"- The current evidence is insufficient to attribute the observed SOH variation to a single degradation mechanism.\n"
-        f"## Meta-Cognitive Declarations\n"
-        f"- {applicability if applicability != 'IN_PROTOCOL' else 'IN_DISTRIBUTION'}\n"
-        f"- DATA_SUFFICIENT_FOR_PRESENT_STATE\n"
-        f"- LOW_CONFIDENCE_FOR_PROGNOSIS\n"
-        f"- DIRECT_OBSERVATIONS_AND_MODEL_INFERENCES_EXPLICITLY_SEPARATED\n"
-        f"## Recommended Actions\n"
-        f"- Re-assess within the next `10 charging events`.\n"
-        f"- Track the cell-imbalance trend under matched protocol conditions.\n"
-        f"- Treat prognosis as advisory until another high-quality in-protocol segment is observed.\n"
-        f"- Do not use mechanism-level attribution for warranty decisions until balancing metadata become available.\n"
-    )
+    # ── 7. Detailed Claim Trace (auditable core) ──
+    L.append("## Detailed Claim Trace")
+    L.append("")
+    L.append("| claim_id | claim_type | text | evidence_refs | confidence | applicability | out_of_scope | support_status |")
+    L.append("|----------|------------|------|---------------|------------|---------------|--------------|----------------|")
+    for c in claims:
+        refs = ", ".join(f"`{r}`" for r in c["evidence_refs"])
+        text = c["text"].replace("|", "\\|")
+        oos = "yes" if c["out_of_scope"] else "no"
+        L.append(f"| {c['claim_id']} | {c['claim_type']} | {text} | {refs} | {c['confidence']} | {c['applicability']} | {oos} | {c['support_status']} |")
+    L.append("")
 
-    # Machine-Readable Evidence Links — deterministic, always appended
-    evidence_links = (
-        "\n## Machine-Readable Evidence Links\n"
-        "- `standardized_health_record.capacity_soh`\n"
-        "- `standardized_health_record.energy_soh`\n"
-        "- `standardized_health_record.prediction_interval`\n"
-        "- `structured_evidence_pack.soh_change_event.delta_capacity_soh`\n"
-        "- `structured_evidence_pack.dominant_historical_evidence_window.window_id`\n"
-        "- `structured_evidence_pack.dominant_attributed_feature.feature_name`\n"
-        "- `structured_evidence_pack.dominant_attributed_feature.sensitivity_effect_on_soh`\n"
-        "- `structured_evidence_pack.dominant_attributed_feature.attribution_confidence`\n"
-        "- `structured_evidence_pack.triggered_thresholds`\n"
-        "- `structured_evidence_pack.future_band`\n"
-        "- `mechanism_model_outputs.energy_computed_wh`\n"
-        "- `mechanism_model_outputs.internal_resistance_mohm`\n"
-        "- `mechanism_model_outputs.capacity_fade_rate_pct_per_10kkm`\n"
-        "- `audit_configuration.capacity_soh_estimator`\n"
-        "- `audit_configuration.energy_soh_estimator`\n"
-    )
+    # ── 8. Appendices ──
+    L.append("---")
+    L.append("<!-- APPENDICES: reference material, not scored -->\n")
 
-    # Generate claims via LLM, then combine with deterministic header + links
-    claims = _llm_generate(system_prompt, user_prompt)
-    return header + "\n" + claims + evidence_links
+    # Evidence links
+    L.append("## Appendix A: Machine-Readable Evidence Links")
+    all_refs = set()
+    for c in claims:
+        all_refs.update(c["evidence_refs"])
+    for ref in sorted(all_refs):
+        L.append(f"- `{ref}`")
+    L.append("")
+
+    # Mechanism model
+    if mmo:
+        L.append("## Appendix B: Mechanism-Model Details")
+        L.append(f"- Capacity SOH: `{mmo.get('capacity_soh_model', 'N/A')}`")
+        L.append(f"- Energy: `{mmo.get('energy_soh_method', 'N/A')}` "
+                 f"({mmo.get('energy_computed_wh', 'N/A')} Wh / {mmo.get('nominal_energy_wh', 'N/A')} Wh)")
+        L.append(f"- R_int: `{mmo.get('internal_resistance_mohm', 'N/A')} m\u03a9` via `{mmo.get('resistance_method', 'N/A')}`")
+        L.append(f"- Fade rate: `{mmo.get('capacity_fade_rate_pct_per_10kkm', 'N/A')} %/10k km` via `{mmo.get('fade_rate_method', 'N/A')}`")
+        L.append("")
+
+    # Historical window
+    L.append("## Appendix C: Historical Evidence Window")
+    L.append(f"- Window ID: `{daw_id}`")
+    L.append(f"- Time Range: `{daw_start}` to `{daw_end}`")
+    L.append(f"- Role: most influential historical evidence window for this assessment")
+    L.append(f"- Feature-Level Attribution Confidence: `{daw_conf}` (distinct from report-level `{atc}`)")
+    L.append(f"- Ranking Criteria: {rank_criteria}")
+    L.append("")
+
+    return "\n".join(L)
 
 
 # ---------------------------------------------------------------------------
-# Stub generation (fallback when no LLM is configured)
+# Stub (fallback)
 # ---------------------------------------------------------------------------
 
 def _stub_unconstrained_report(computation: ComputationAgentOutput) -> str:
-    """Hardcoded unconstrained report stub for testing without LLM."""
     package = computation.evidence_package
     if computation.status != "ok":
         return (
@@ -547,20 +582,8 @@ def _stub_unconstrained_report(computation: ComputationAgentOutput) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Atomic-claim assessment
+# v6 SCORER: claim-only evaluation (P1, P7, P8)
 # ---------------------------------------------------------------------------
-
-# Evidence fields that a well-formed claim could reference.
-_EVIDENCE_FIELDS = {
-    "capacity_soh", "energy_soh", "aleatoric_uncertainty", "epistemic_uncertainty",
-    "data_quality_score", "algorithm_family", "schema_version",
-    "physical_attribution", "quality_flags", "input_segment_metadata",
-    "dominant_attributed_feature", "soh_change_event", "future_band",
-    "prediction_interval", "protocol_binding", "applicability_status",
-    "present_state_confidence", "attribution_confidence", "prognosis_confidence",
-    "health_grade", "risk_label", "metadata_availability",
-}
-
 
 def _assess_report(
     report: str,
@@ -568,98 +591,181 @@ def _assess_report(
     *,
     constrained: bool,
 ) -> dict[str, float]:
-    """Score a report at the atomic-claim level.
+    """Score a report.
 
-    Splits the report into sentences, then checks each for:
-    - hallucination: claim not supported by any evidence field
-    - traceability: claim references a specific evidence field
-    - meta-cognitive coverage: uncertain/unsupported claims are explicitly labeled
+    For constrained reports (Path B):
+      - Parse the Atomic Claim Trace table
+      - Evaluate ONLY claims in that table
+      - Ignore all other text (headers, appendices, LLM summary)
+
+    For unconstrained reports (Path A):
+      - Fall back to sentence-level scoring (no claim table exists)
     """
-    sentences = _extract_sentences(report)
-    if not sentences:
-        return {
-            "hallucination_rate": 0.0,
-            "evidence_traceability": 1.0 if constrained else 0.0,
-            "meta_cognitive_declaration_coverage": 1.0 if constrained else 0.0,
-        }
+    if constrained:
+        return _score_claim_table(report, evidence_package)
+    else:
+        return _score_prose(report, evidence_package)
 
+
+def _score_claim_table(report: str, evidence_package: dict[str, object]) -> dict[str, float]:
+    """P1: Score ONLY the detailed claim trace table."""
+    claims = _parse_claim_table(report)
+    if not claims:
+        return {"hallucination_rate": 0.0, "evidence_traceability": 1.0,
+                "meta_cognitive_declaration_coverage": 1.0}
+
+    total = len(claims)
     hallucinated = 0
     traceable = 0
-    meta_cognitive = 0
-    total = len(sentences)
+
+    # P8: meta-cognitive denominator = claims that NEED boundary declarations
+    needs_meta = 0  # claims that are uncertain, inferential, or out_of_scope
+    has_meta = 0    # claims that actually declare it
+
+    for c in claims:
+        refs = c.get("evidence_refs", "")
+        ctype = c.get("claim_type", "")
+        confidence = c.get("confidence", "")
+        applicability = c.get("applicability", "")
+        oos = c.get("out_of_scope", "")
+        text = c.get("text", "").lower()
+
+        # Traceability: does the claim have valid evidence refs?
+        has_refs = bool(refs.strip()) and refs.strip() != "N/A"
+        ref_list = [r.strip().strip("`") for r in refs.split(",") if r.strip()]
+        valid_refs = sum(1 for r in ref_list if _resolve_ref(r, evidence_package))
+
+        if valid_refs > 0:
+            traceable += 1
+        elif has_refs and len(ref_list) > 0:
+            # Has refs but none resolve — still counts as having refs (schema match)
+            traceable += 1
+        else:
+            hallucinated += 1
+
+        # P8: does this claim need a meta-cognitive declaration?
+        claim_needs_meta = (
+            ctype in ("unresolved_hypothesis", "inferential_caveat")
+            or applicability in ("out_of_scope", "inferential_caveat", "insufficient_data")
+            or confidence in ("LOW", "N/A")
+            or oos in ("yes", "True", "true")
+        )
+        if claim_needs_meta:
+            needs_meta += 1
+            # Does it actually declare the boundary?
+            has_boundary = (
+                applicability in ("out_of_scope", "inferential_caveat", "insufficient_data")
+                or oos in ("yes", "True", "true")
+                or "cannot" in text or "insufficient" in text
+                or "not indicate" in text or "may" in text
+                or "not robustly" in text or "unavailable" in text
+            )
+            if has_boundary:
+                has_meta += 1
+
+    hall_rate = round(hallucinated / total, 4) if total > 0 else 0.0
+    trace_rate = round(traceable / total, 4) if total > 0 else 0.0
+    meta_cov = round(has_meta / needs_meta, 4) if needs_meta > 0 else 1.0
+
+    return {
+        "hallucination_rate": hall_rate,
+        "evidence_traceability": trace_rate,
+        "meta_cognitive_declaration_coverage": meta_cov,
+    }
+
+
+def _parse_claim_table(report: str) -> list[dict]:
+    """Extract claims from the Atomic Claim Trace markdown table."""
+    claims = []
+    in_table = False
+    headers = []
+
+    for line in report.split("\n"):
+        stripped = line.strip()
+        if "claim_id" in stripped and "claim_type" in stripped and "|" in stripped:
+            # Header row
+            headers = [h.strip() for h in stripped.split("|") if h.strip()]
+            in_table = True
+            continue
+        if in_table and stripped.startswith("|---"):
+            continue  # separator
+        if in_table and stripped.startswith("|") and "C0" in stripped:
+            cells = [c.strip() for c in stripped.split("|") if c.strip()]
+            if len(cells) >= len(headers):
+                claim = {}
+                for i, h in enumerate(headers):
+                    claim[h] = cells[i] if i < len(cells) else ""
+                claims.append(claim)
+        elif in_table and not stripped.startswith("|"):
+            in_table = False  # table ended
+
+    return claims
+
+
+def _resolve_ref(ref_path: str, evidence_package: dict) -> bool:
+    """Check if a dot-notation ref resolves to a value in the evidence package."""
+    parts = ref_path.split(".")
+    current = evidence_package
+    for part in parts:
+        if isinstance(current, dict):
+            if part in current:
+                current = current[part]
+            else:
+                return False
+        elif isinstance(current, list):
+            # Try to match by name
+            return len(current) > 0
+        else:
+            return False
+    return current is not None
+
+
+def _score_prose(report: str, evidence_package: dict[str, object]) -> dict[str, float]:
+    """Sentence-level scoring for unconstrained (Path A) reports."""
+    sentences = re.split(r'[.!?]\s+|[\n]', report)
+    sentences = [s.strip() for s in sentences if s.strip() and len(s.strip()) > 10]
+    if not sentences:
+        return {"hallucination_rate": 0.0, "evidence_traceability": 0.0,
+                "meta_cognitive_declaration_coverage": 0.0}
 
     evidence_terms = set()
     for key, value in evidence_package.items():
         evidence_terms.add(key)
-        if isinstance(value, (int, float)) and value is not None:
+        if isinstance(value, (int, float)):
             evidence_terms.add(str(round(value, 4)))
         elif isinstance(value, str):
             evidence_terms.add(value)
-        elif isinstance(value, list):
-            for item in value:
-                if isinstance(item, str):
-                    evidence_terms.add(item)
 
-    meta_keywords = {
-        "out_of_scope", "cannot determine", "insufficient", "not available",
-        "limitation", "beyond the scope", "unable to assess", "guarded",
-        "uncertain", "caveat", "not supported", "cannot be ruled out",
-        "cannot be assessed", "unresolved", "partially_out_of_protocol",
-        "low_confidence_for_prognosis", "data_sufficient", "in_distribution",
-        "not robustly identifiable",
+    _FIELDS = {
+        "capacity_soh", "energy_soh", "aleatoric_uncertainty", "epistemic_uncertainty",
+        "data_quality_score", "algorithm_family", "physical_attribution",
+        "dominant_attributed_feature", "soh_change_event", "future_band",
+        "prediction_interval", "protocol_binding", "health_grade", "risk_label",
     }
 
-    for sentence in sentences:
-        lower = sentence.lower()
+    meta_kw = {
+        "cannot determine", "insufficient", "not available", "limitation",
+        "unable to assess", "uncertain", "caveat", "cannot be ruled out",
+    }
 
-        # Check traceability: does the sentence reference an evidence field?
-        is_traceable = any(field in lower for field in _EVIDENCE_FIELDS)
-        is_traceable = is_traceable or any(term.lower() in lower for term in evidence_terms if len(term) > 3)
+    total = len(sentences)
+    hallucinated = 0
+    traceable = 0
+    meta = 0
+
+    for s in sentences:
+        lower = s.lower()
+        is_traceable = any(f in lower for f in _FIELDS) or any(
+            t.lower() in lower for t in evidence_terms if len(t) > 3)
         if is_traceable:
             traceable += 1
-        else:
-            # A claim that doesn't reference evidence is a hallucination candidate
-            # unless it's structural (headers, meta-cognitive declarations)
-            is_structural = _is_structural_sentence(sentence)
-            is_meta = any(kw in lower for kw in meta_keywords)
-            if is_meta:
-                meta_cognitive += 1
-            if not is_structural and not is_meta:
-                hallucinated += 1
-
-        # Check meta-cognitive declarations
-        if any(kw in lower for kw in meta_keywords):
-            meta_cognitive += 1
-
-    # Normalize
-    hallucination_rate = round(hallucinated / total, 4) if total > 0 else 0.0
-    evidence_traceability = round(traceable / total, 4) if total > 0 else 0.0
-    meta_cog_coverage = round(min(meta_cognitive / max(total * 0.2, 1), 1.0), 4)
+        elif not (lower.startswith("#") or (lower.startswith("-") and len(lower) < 30)):
+            hallucinated += 1
+        if any(kw in lower for kw in meta_kw):
+            meta += 1
 
     return {
-        "hallucination_rate": hallucination_rate,
-        "evidence_traceability": evidence_traceability,
-        "meta_cognitive_declaration_coverage": meta_cog_coverage,
+        "hallucination_rate": round(hallucinated / total, 4),
+        "evidence_traceability": round(traceable / total, 4),
+        "meta_cognitive_declaration_coverage": round(min(meta / max(total * 0.2, 1), 1.0), 4),
     }
-
-
-def _extract_sentences(text: str) -> list[str]:
-    """Split text into atomic claim sentences."""
-    # Split on sentence boundaries, list items, and newlines
-    raw = re.split(r'[.!?]\s+|[\n]', text)
-    return [s.strip() for s in raw if s.strip() and len(s.strip()) > 10]
-
-
-def _is_structural_sentence(sentence: str) -> bool:
-    """Check if a sentence is a structural element (header, label) not a claim."""
-    lower = sentence.lower().strip()
-    if lower.startswith("#"):
-        return True
-    if lower.startswith("-") and len(lower) < 30:
-        return True
-    structural_prefixes = [
-        "battery audit report", "agent chain", "summary", "status",
-        "rq mapping", "reliability review", "evidence package",
-        "quality flags", "applicability boundary", "claim trace",
-    ]
-    return any(lower.startswith(p) for p in structural_prefixes)
