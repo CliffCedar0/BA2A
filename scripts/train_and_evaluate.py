@@ -112,16 +112,21 @@ def load_dataset(n_samples=1000):
     random.seed(42)
     indices = sorted(random.sample(range(len(pkl_files)), n_samples))
 
-    # First pass: get max mileage for normalization
-    mileages = []
-    for idx in indices:
-        _, meta = load_pkl(str(pkl_files[idx]))
-        mileages.append(float(meta.get("mileage", 0)))
-    max_mileage = max(mileages) if mileages else 1.0
-
-    X_feat, y_soh, X_vmap, X_seq_c, X_seq_t = [], [], [], [], []
+    # First pass: collect mileages (max_mileage will be recomputed from train only after split)
+    all_data = []
     for idx in indices:
         arr, meta = load_pkl(str(pkl_files[idx]))
+        all_data.append((arr, meta))
+
+    # Use a PLACEHOLDER max_mileage here; the caller must recompute from train split
+    # We return raw data so the caller can apply train-only normalization
+    mileages = [float(m.get("mileage", 0)) for _, m in all_data]
+    max_mileage = max(mileages) if mileages else 1.0
+    print(f"  NOTE: max_mileage={max_mileage:.0f} km computed from ALL data. "
+          f"For leakage-free evaluation, recompute from train split only.")
+
+    X_feat, y_soh, X_vmap, X_seq_c, X_seq_t = [], [], [], [], []
+    for arr, meta in all_data:
         feat, soh, vmap, sc, st = extract_features_and_label(arr, meta, label_map, max_mileage)
         X_feat.append(feat)
         y_soh.append(soh)

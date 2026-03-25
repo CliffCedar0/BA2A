@@ -296,13 +296,13 @@ def load_dataset():
     return records, label_map
 
 
-def compute_soh_proxy(records):
-    max_m = max(r["mileage"] for r in records)
+def compute_soh_proxy(records, max_mileage):
+    """Compute SOH proxy using a GIVEN max_mileage (must come from train set only)."""
     for r in records:
         imb = r["raw_features"][13]
         cap = r["raw_features"][14]
         r["soh_proxy"] = max(0.5, min(1.0,
-            1.0 - (r["mileage"] / max_m) * 0.15
+            1.0 - (r["mileage"] / max_mileage) * 0.15
             - min(imb, 0.2) * 1.5
             - r["label"] * 0.10
             + min(cap, 5) / 5 * 0.05
@@ -310,15 +310,30 @@ def compute_soh_proxy(records):
 
 
 def split_records(records):
+    """Split records, then compute SOH proxy using train-only statistics.
+
+    This avoids data leakage: max_mileage is derived from train set only,
+    then applied to val and test sets.
+    """
     n = len(records)
     idx = np.random.RandomState(42).permutation(n)
     n_train = int(n * 0.7)
     n_val = int(n * 0.15)
-    return (
-        [records[i] for i in idx[:n_train]],
-        [records[i] for i in idx[n_train:n_train + n_val]],
-        [records[i] for i in idx[n_train + n_val:]],
-    )
+
+    train = [records[i] for i in idx[:n_train]]
+    val = [records[i] for i in idx[n_train:n_train + n_val]]
+    test = [records[i] for i in idx[n_train + n_val:]]
+
+    # Compute max_mileage from TRAIN ONLY (no leakage)
+    train_max_mileage = max(r["mileage"] for r in train) if train else 1.0
+    print(f"  Train max_mileage: {train_max_mileage:.0f} km (used for all SOH proxy computation)")
+
+    # Apply to all splits using train-only statistic
+    compute_soh_proxy(train, train_max_mileage)
+    compute_soh_proxy(val, train_max_mileage)
+    compute_soh_proxy(test, train_max_mileage)
+
+    return train, val, test
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -1006,7 +1021,7 @@ def main():
     # ── Load ──
     print("\n[1/7] Loading 1000 segments...")
     records, label_map = load_dataset()
-    compute_soh_proxy(records)
+    # SOH proxy is now computed INSIDE split_records using train-only max_mileage (no leakage)
     train, val, test = split_records(records)
 
     X_raw_train = np.array([r["raw_features"] for r in train])
