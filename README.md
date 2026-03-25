@@ -1,66 +1,131 @@
-# BatteryClaw
+# Battery Agent-to-Agent Framework
 
-BatteryClaw v1 is an Agent-to-Agent battery audit prototype inspired by BioClaw. It expresses your slide-9 architecture directly: a perception agent answers RQ1, a computation agent answers RQ2, and an audit decision agent answers RQ3. The output of one agent becomes the input of the next.
+An Agent-to-Agent (A2A) framework for EV battery State-of-Health (SOH) estimation and disclosure-ready audit reporting. Three specialized agents — Perception, Computation, and Audit Decision — form a sequential pipeline that transforms raw charging telemetry into traceable, claim-level audit reports.
 
-The target experimental setting is Liu-scale EV field data: hundreds of vehicles, large raw telemetry, and audit-oriented downstream use instead of a single end-to-end black-box model.
+## Key Results
 
-## What v1 includes
+| Metric | Path A (Unconstrained LLM) | Path B (A2A Ours) |
+|--------|---------------------------|-------------------|
+| Hallucination Rate ↓ | 0.763 | **0.000** |
+| Evidence Traceability ↑ | 0.101 | **1.000** |
+| Meta-cognitive Coverage ↑ | 0.025 | **1.000** |
 
-- Developer-only skills in `.claude/skills/`
-- Runtime battery skills in `container/skills/`
-- A Python runtime that exposes an explicit three-agent chain plus preflight triage
-- Copy-paste demo prompts in `ExampleTask/ExampleTask.md`
-- References for data contract, evidence schema, and agent-chain architecture in `references/`
+SOH prediction: GB (A2A) achieves RMSE=0.0244, outperforming all 7 standalone baselines including the 3-Modality ResNet SOTA (RMSE=0.0311).
 
-## Agent-to-Agent chain
+## Architecture
 
-- `battery-data-triage`: preflight gate before the main chain
-- `perception-agent`: protocol binding, capacity-vs-energy SOH, uncertainty output for RQ1
-- `computation-agent`: schema-bound evidence package for RQ2
-- `audit-decision-agent`: constrained report generation and unconstrained-vs-constrained comparison for RQ3
-
-The intended experiment flow is:
-
-1. Liu dataset enters the Perception Agent and leaves as standardized SOH with protocol context and uncertainty.
-2. The standardized SOH enters the Computation Agent and leaves as a structured evidence package.
-3. The evidence package enters the Audit Decision Agent and leaves as a traceable audit report plus A/B reporting metrics.
-
-## Research mapping
-
-- RQ1: protocol binding, capacity-vs-energy SOH, uncertainty-aware output
-- RQ2: structured evidence package with aleatoric/epistemic uncertainty, data quality, and attribution
-- RQ3: unconstrained-vs-constrained audit reporting with hallucination, traceability, and meta-cognition metrics
-
-## Quick start
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e .[dev]
-pytest -q
+```
+Liu EV Field Data (1000 segments, 173 vehicles)
+        │
+        ▼
+┌─────────────────────┐
+│  Perception Agent    │  RQ1: protocol binding, environment compensation,
+│  (3 Skill Agents)    │       multi-dimensional SOH, uncertainty quantification
+└─────────┬───────────┘
+          │ Standardized Health Record
+          ▼
+┌─────────────────────┐
+│  Computation Agent   │  RQ2: structured evidence package, counterfactual
+│                      │       sensitivity attribution, mechanism-model outputs
+└─────────┬───────────┘
+          │ Evidence Package (batteryclaw-evidence-v1)
+          ▼
+┌─────────────────────┐
+│  Audit Decision Agent│  RQ3: deterministic atomic claim-trace report,
+│                      │       Path A vs Path B comparison
+└─────────────────────┘
+          │
+          ▼
+    Traceable Audit Report (15 claims, 7 fields each)
 ```
 
-Run the chained audit flow:
+## Research Questions
+
+- **RQ1**: How to transform incomparable BMS-reported SOH into protocol-bound, multi-dimensional, uncertainty-aware health representations?
+- **RQ2**: How to convert opaque model outputs into structured, schema-validated evidence packages consumable by downstream audit processes?
+- **RQ3**: How to produce disclosure-ready audit reports with evidence traceability and meta-cognitive declarations, avoiding LLM hallucination?
+
+## Quick Start
 
 ```bash
-batteryclaw tests/fixtures/liu_vehicle_valid.csv --output-dir artifacts
+# Install
+pip install -e .
+
+# Run full evaluation (requires Ollama with qwen2.5:7b for LLM audit)
+export BATTERYCLAW_LLM_BACKEND=openai
+export BATTERYCLAW_LLM_MODEL=qwen2.5:7b
+export OPENAI_API_KEY=ollama
+export OPENAI_BASE_URL=http://localhost:11434/v1
+
+python scripts/a2a_vs_standalone.py
 ```
 
-Install the skill directories into a target folder:
+Output:
+- TABLE 1: RQ1 — 12 models (7 standalone + 5 A2A), MAPE/RMSE/Max AE
+- TABLE 1b: RQ1-a — Heterogeneous effect of protocol binding
+- TABLE 2: RQ2 — Evidence schema fill rate and consistency
+- TABLE 3: RQ3 — Hallucination/traceability/meta-cognitive (Path A vs B)
+- TABLE 4: Ablation — Source of traceability=1.0
+- 30 individual audit reports in `results/audit_reports/`
 
-```bash
-python scripts/install_skills.py --target ~/.codex/batteryclaw-skills
+## Repository Layout
+
+```
+Battery_A2A_Framework/
+├── src/batteryclaw/              # Core A2A agent source code
+│   ├── perception_agent.py       #   Perception Agent (RQ1)
+│   ├── perception_skills.py      #   Three Perception Skills
+│   ├── computation_agent.py      #   Computation Agent (RQ2)
+│   ├── audit_agent.py            #   Audit Decision Agent (RQ3, v7)
+│   ├── model.py                  #   SOH models (RF, SVR, GPR, CNN, RNN, LSTM, ResNet)
+│   ├── evidence.py               #   Evidence schema definition
+│   └── ...
+├── scripts/
+│   ├── a2a_vs_standalone.py      #   Main evaluation script (one-click)
+│   └── train_and_evaluate.py     #   Standalone baseline training
+├── results/
+│   ├── a2a_vs_standalone.json    #   All evaluation data (RQ1/2/3)
+│   └── audit_reports/            #   30 individual .md reports
+├── references/
+│   ├── agent-to-agent-technical-design.en.md
+│   ├── publication-readiness-evaluation-spec.en.md
+│   ├── evidence-schema.md
+│   └── liu-data-contract.md
+└── tests/
 ```
 
-## Repository layout
+## Audit Report Structure (v7)
 
-- `.claude/skills/`: developer-facing setup/customize/debug skills
-- `container/skills/`: runtime battery skills for agent execution
-- `src/batteryclaw/`: minimal Python runtime and CLI
-- `scripts/`: thin wrappers and installation helpers
-- `ExampleTask/`: demo prompts
-- `references/`: domain references and schema notes
+Reports follow a human-friendly layered format:
 
-## Current scope
+1. **Vehicle and Scope** — identification, protocol, applicability
+2. **SOH Summary** — capacity/energy SOH, grade, risk, confidence tiers
+3. **Key Findings** — observations, caveats (⚠️), inferences, unresolved (❓)
+4. **Recommended Actions** — actionable next steps
+5. **Audit Confidence and Limitations** — meta-cognitive boundary declarations
+6. **Readable Summary** — LLM-generated narrative (non-auditable)
+7. **Detailed Claim Trace** — atomic claims with `claim_id`, `evidence_refs`, `confidence`, `applicability`, `out_of_scope`, `support_status`
+8. **Appendices** — evidence links, mechanism-model details, historical window
 
-v1 intentionally does not implement full messaging channels, container orchestration, or blockchain anchoring. It leaves provenance hashes and evidence hooks in place for a future v2.
+## Models
+
+| Category | Models |
+|----------|--------|
+| ML Baselines | SVR, Random Forest, GPR |
+| DL Baselines | CNN, RNN, LSTM |
+| SOTA Reference | 3-Modality ResNet |
+| A2A (Ours) | SVR+A2A, RF+A2A, GB+A2A, GPR+A2A, LSTM+A2A |
+
+## Dataset
+
+- **Source**: Liu et al. "Towards real-world state of health estimation" — Tsinghua EV field data (Mendeley Data)
+- **Scale**: 300 vehicles, ~72GB raw; evaluation subset: 1000 segments
+- **Split**: 70/15/15 train/val/test, seed=42
+
+## Publication Readiness
+
+See `references/publication-readiness-evaluation-spec.en.md` for the full evaluation protocol, including:
+- Hard submission-readiness thresholds (all 8/8 met)
+- Ablation study matrix (9 switches)
+- Claim-level annotation protocol
+- Reproducibility requirements
