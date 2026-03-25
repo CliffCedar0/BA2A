@@ -150,7 +150,7 @@ def _dedupe(values: list[str]) -> list[str]:
 def _reasons_from_flags(flags: list[str]) -> list[str]:
     mapping = {
         "charging_segment_missing": "No charging segment with positive current was found.",
-        "voltage_window_missing": "The charging data do not span the Liu voltage window [3.90 V, 4.05 V].",
+        "voltage_window_missing": "The charging data do not span the Lu voltage window [3.90 V, 4.05 V].",
         "full_charge_missing": "The charging data do not end near a full-charge state.",
         "battery_sequence_length_mismatch": "Cell-voltage sequence lengths are inconsistent across rows.",
         "probe_sequence_length_mismatch": "Probe-temperature sequence lengths are inconsistent across rows.",

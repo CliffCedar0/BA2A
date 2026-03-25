@@ -27,7 +27,7 @@ It is written for paper-facing use first, but binds the repo's evaluation script
 |----------|------|----------|
 | `agent-to-agent-technical-design.en.md` | Upstream architectural spec: three-agent pipeline, evidence schema, RQ definitions | `references/` |
 | `evidence-schema.md` | Evidence package field definitions (schema version: `batteryclaw-evidence-v1`) | `references/` |
-| `liu-data-contract.md` | Dataset contract for Liu et al. Tsinghua EV field data | `references/` |
+| `liu-data-contract.md` | Dataset contract for Lu et al. Tsinghua EV field data | `references/` |
 | **This document** | Submission-readiness evaluation protocol binding the above to runnable experiments | `references/` |
 
 This document does not merge or rewrite the upstream references. It adds evaluation protocol, thresholds, and artifact contracts.
@@ -38,7 +38,7 @@ This document does not merge or rewrite the upstream references. It adds evaluat
 
 ### 3.1 Dataset
 
-- **Source:** Liu et al. "Towards real-world state of health estimation" — Tsinghua EV field data (Mendeley Data)
+- **Source:** Lu et al. "Towards real-world state of health estimation" — Tsinghua EV field data (Mendeley Data)
 - **Location:** `/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/`
 - **Scale:** 300 vehicles, ~72 GB raw; evaluation subset: 1000 segments from 173 vehicles
 - **Labels:** Binary (0=normal, 1=abnormal) from `label/label.csv`; continuous SOH proxy constructed from mileage + voltage imbalance + label + capacity

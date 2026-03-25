@@ -689,5 +689,5 @@ Audit Decision Agent 直接回答 `RQ3`。它把 schema 约束的证据包转化
 ## 18. 参考链接
 
 - BatICM 开放充电数据仓库：<https://github.com/BatICM/battery-charging-data-of-on-road-electric-vehicles>
-- Liu et al. 2025 Nature Communications：<https://www.nature.com/articles/s41467-025-56485-7>
+- Lu et al. 2025 Nature Communications：<https://www.nature.com/articles/s41467-025-56485-7>
 - BioClaw 仓库：<https://github.com/Runchuan-BU/BioClaw>

@@ -392,7 +392,7 @@ def _build_dl_model(model_family: str, features: FeatureBundle):
 
     if model_family == "resnet_3modal":
         class ResNet3Modal(nn.Module):
-            """Simplified 3-modality ResNet inspired by Liu et al. 2025."""
+            """Simplified 3-modality ResNet inspired by Lu et al. 2025."""
             def __init__(self):
                 super().__init__()
                 # Branch A: point features (voltage-like)

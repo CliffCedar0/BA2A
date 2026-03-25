@@ -4,7 +4,7 @@ BatteryClaw v1 encodes a three-agent serial workflow plus a preflight gate.
 
 Canonical experimental story:
 
-- Input: Liu-style EV fleet data
+- Input: Lu-style EV fleet data
 - Scale context: roughly 300 vehicles and large raw telemetry volume
 - Chain rule: output of agent N becomes input of agent N+1
 - Goal: replace a single opaque SOH number with an auditable multi-stage evidence flow

@@ -1,9 +1,9 @@
-"""Convert BatICM pkl dataset to Liu-format CSV files for BatteryClaw.
+"""Convert BatICM pkl dataset to Lu-format CSV files for BatteryClaw.
 
 Usage:
     python scripts/convert_pkl_to_liu.py <pkl_data_dir> <label_csv> <output_dir> [--max-segments N]
 
-Each pkl → one Liu-format CSV with columns matching the BatteryClaw input contract.
+Each pkl → one Lu-format CSV with columns matching the BatteryClaw input contract.
 """
 from __future__ import annotations
 

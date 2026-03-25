@@ -8,7 +8,7 @@ from .pipeline import AuditRequest, run_audit_pipeline
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="BatteryClaw minimal audit runtime.")
-    parser.add_argument("vehicle_file", type=Path, help="Path to a Liu-format EV CSV file.")
+    parser.add_argument("vehicle_file", type=Path, help="Path to a Lu-format EV CSV file.")
     parser.add_argument("--dataset-root", type=Path, default=None, help="Dataset root directory.")
     parser.add_argument("--task-type", default="audit")
     parser.add_argument("--report-mode", default="audit")

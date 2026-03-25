@@ -550,7 +550,7 @@ def compute_mechanism_outputs(rec, y_pred, fleet_records=None):
     # ── (b) Energy SOH: trapezoidal V×I integration ──
     # energy_wh = ∫(V_pack × I)dt / 3600
     # V_pack is per-cell avg voltage (~3.8V), multiply by n_cells for pack voltage
-    n_cells = 22  # Liu dataset: 22 cells in series
+    n_cells = 22  # Lu dataset: 22 cells in series
     v_pack_full = v_pack * n_cells  # pack-level voltage (V)
     power = v_pack_full * i_charge  # instantaneous power (W)
     if len(dt) > 0 and len(power) > 1:

@@ -41,7 +41,7 @@ The key constraint is therefore embedded in the dataflow itself, not merely in p
 
 ## 4.1 Liu-Style Open EV Setting
 
-The experimental setting is aligned with a Liu-style open EV field-data scenario characterized by:
+The experimental setting is aligned with a Lu-style open EV field-data scenario characterized by:
 
 - large-scale historical charging and driving telemetry
 - strong cross-vehicle and cross-condition heterogeneity
@@ -51,7 +51,7 @@ The experimental setting is aligned with a Liu-style open EV field-data scenario
 Two related public references should be distinguished.
 
 - The GitHub repository you provided, `BatICM/battery-charging-data-of-on-road-electric-vehicles`, exposes a public charging dataset for `20` commercial EVs over roughly `29` months.
-- The later Liu et al. 2025 Nature Communications paper describes a larger-scale open field-data setting with `300` EVs monitored over `3` years.
+- The later Lu et al. 2025 Nature Communications paper describes a larger-scale open field-data setting with `300` EVs monitored over `3` years.
 
 Accordingly, this design uses two levels of alignment:
 
@@ -98,7 +98,7 @@ while replacing the bioinformatics toolbox with battery-domain sensing, computat
 
 ```mermaid
 flowchart LR
-    A["Liu-style EV raw telemetry<br/>charging and driving data"] --> T["Data Triage Gate<br/>format and segment validation"]
+    A["Lu-style EV raw telemetry<br/>charging and driving data"] --> T["Data Triage Gate<br/>format and segment validation"]
     T --> P["Perception Agent<br/>RQ1: comparable, multi-dimensional, uncertainty-aware SOH"]
     P --> S["standardized_soh.json"]
     S --> C["Computation Agent<br/>RQ2: structured evidence package"]
@@ -162,7 +162,7 @@ The evaluation layer is responsible for:
 
 ## 8. Input Data Contract
 
-The minimum Liu-style input contract should include:
+The minimum Lu-style input contract should include:
 
 - `terminaltime`
 - `soc`
@@ -213,7 +213,7 @@ The Perception Agent answers `RQ1`. Its job is to convert protocol-free, single-
 
 ### Input
 
-- raw Liu-style telemetry for one vehicle
+- raw Lu-style telemetry for one vehicle
 - optional model checkpoint
 - optional OCV lookup or calibration asset
 
@@ -689,5 +689,5 @@ The system should therefore be understood as an `A2A evidence pipeline`, not as 
 ## 18. References
 
 - BatICM public charging dataset repository: <https://github.com/BatICM/battery-charging-data-of-on-road-electric-vehicles>
-- Liu et al. 2025 Nature Communications paper: <https://www.nature.com/articles/s41467-025-56485-7>
+- Lu et al. 2025 Nature Communications paper: <https://www.nature.com/articles/s41467-025-56485-7>
 - BioClaw repository: <https://github.com/Runchuan-BU/BioClaw>

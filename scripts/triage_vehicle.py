@@ -15,7 +15,7 @@ from batteryclaw.triage import triage_vehicle_file
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run BatteryClaw data triage on a Liu-format EV CSV.")
+    parser = argparse.ArgumentParser(description="Run BatteryClaw data triage on a Lu-format EV CSV.")
     parser.add_argument("vehicle_file", type=Path)
     args = parser.parse_args()
     print(json.dumps(triage_vehicle_file(args.vehicle_file), indent=2))

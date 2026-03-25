@@ -168,9 +168,9 @@ def _build_metrics(
 def _build_boundary(ocv_status: str, quality_flags: list[str], status: str) -> dict[str, object]:
     notes = []
     if ocv_status != "ocv_table_present":
-        notes.append("OCV lookup table is unavailable; BMS-SOC fallback reduces comparability to the original Liu labeling workflow.")
+        notes.append("OCV lookup table is unavailable; BMS-SOC fallback reduces comparability to the original Lu labeling workflow.")
     if "voltage_window_missing" in quality_flags:
-        notes.append("The charging data do not fully span the required Liu voltage window [3.90 V, 4.05 V].")
+        notes.append("The charging data do not fully span the required Lu voltage window [3.90 V, 4.05 V].")
     if status != "ok":
         notes.append("This artifact is not disclosure-grade and should not be used as a final SOH claim.")
     return {"notes": notes}

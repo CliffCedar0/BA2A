@@ -133,7 +133,7 @@ Key insight: Traceability=1.000 comes from **deterministic code-generated claims
 
 ## Dataset
 
-- **Source**: Liu et al. "Towards real-world state of health estimation: Part 2, system level method using electric vehicle field data"
+- **Source**: Lu et al. "Towards real-world state of health estimation: Part 2, system level method using electric vehicle field data"
 - **Repository**: EV field datasets Tsinghua — Mendeley Data
 - **Scale**: 300 vehicles, ~72GB raw data
 - **Evaluation subset**: 1000 segments from 173 vehicles
@@ -176,7 +176,7 @@ Output:
 | `features.py` | Agent 1 internal | Feature engineering: decay rate, resistance proxy, IC curve, sliding window |
 | `agent_chain.py` | Orchestration | Agent 1 → 2 → 3 sequential dispatch |
 | `pipeline.py` | Entry point | Full pipeline: load → perceive → compute → audit |
-| `ingest.py` | Data layer | Read Liu pkl files into standard format |
+| `ingest.py` | Data layer | Read Lu pkl files into standard format |
 | `segments.py` | Data layer | Charging segment extraction |
 | `metrics.py` | Evaluation | MAPE, RMSE, Max AE computation |
 | `fleet_metrics.py` | Evaluation | Fleet-level statistics (protocol binding before/after) |
@@ -192,7 +192,7 @@ Output:
 | `train_and_evaluate.py` | Early version: 7-model training (superseded by a2a_vs_standalone.py) |
 | `full_a2a_evaluation.py` | Early version: full pipeline evaluation (superseded) |
 | `batch_test.py` | Batch test on 1000 segments (quick validation) |
-| `convert_pkl_to_liu.py` | Data conversion: Liu pkl → CSV |
+| `convert_pkl_to_liu.py` | Data conversion: Lu pkl → CSV |
 | `evaluate_vehicle.py` | Single-vehicle evaluation |
 | `render_audit_report.py` | Render audit report to Markdown |
 | `review_metrics.py` | Review saved metrics |
@@ -238,7 +238,7 @@ Reports follow a human-friendly layered format:
 |----------|--------|
 | ML Baselines | SVR, Random Forest, GPR |
 | DL Baselines | CNN, RNN, LSTM |
-| SOTA Reference | 3-Modality ResNet (Liu et al.) |
+| SOTA Reference | 3-Modality ResNet (Lu et al.) |
 | **A2A (Ours)** | SVR+A2A, RF+A2A, **GB+A2A**, GPR+A2A, LSTM+A2A |
 
 ## Publication Readiness
