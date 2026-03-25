@@ -308,6 +308,36 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
             f"electrochemical relaxation effects.\n"
         )
 
+    # ── Mechanism model outputs (if present) ──
+    mmo = ep.get("mechanism_model_outputs", {})
+    mmo_section = ""
+    if mmo:
+        energy_wh = mmo.get("energy_computed_wh", "N/A")
+        nominal_wh = mmo.get("nominal_energy_wh", "N/A")
+        r_int = mmo.get("internal_resistance_mohm", "N/A")
+        r_method = mmo.get("resistance_method", "N/A")
+        fade_rate = mmo.get("capacity_fade_rate_pct_per_10kkm", "N/A")
+        fade_method = mmo.get("fade_rate_method", "N/A")
+        e_soh_method = mmo.get("energy_soh_method", "N/A")
+        cap_method = mmo.get("capacity_soh_model", "N/A")
+        mmo_section = (
+            f"## Mechanism-Model Grounded Analysis\n"
+            f"### Capacity SOH\n"
+            f"- Method: `{cap_method}`\n"
+            f"- Value: `{cap_soh}`\n"
+            f"- Prediction Interval: `[{pi_lo}, {pi_hi}]`\n"
+            f"### Energy SOH\n"
+            f"- Method: `{e_soh_method}`\n"
+            f"- Measured Energy: `{energy_wh} Wh` / Nominal: `{nominal_wh} Wh`\n"
+            f"- Energy SOH: `{eng_display}`\n"
+            f"### Internal Resistance Estimation\n"
+            f"- Method: `{r_method}`\n"
+            f"- Estimated R_int: `{r_int} mΩ`\n"
+            f"### Capacity Fade Rate\n"
+            f"- Method: `{fade_method}`\n"
+            f"- Rate: `{fade_rate} %/10,000 km`\n"
+        )
+
     # ── Build deterministic header (zero hallucination) ──
     header = (
         f"# Traceable Battery Health Audit Report\n"
@@ -337,6 +367,7 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         f"- Attribution Confidence: `{atc}`\n"
         f"- Prognosis Confidence: `{prc}`\n"
         f"{soh_direction_caveat}"
+        f"{mmo_section}"
         f"## Dominant Anomaly Window\n"
         f"- Window ID: `{daw_id}`\n"
         f"- Time Range: `{daw_start} to {daw_end}`\n"
@@ -392,6 +423,9 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         "- `structured_evidence_pack.timestamped_cause_chain.dominant_drivers`\n"
         "- `structured_evidence_pack.triggered_thresholds`\n"
         "- `structured_evidence_pack.future_band`\n"
+        "- `mechanism_model_outputs.energy_computed_wh`\n"
+        "- `mechanism_model_outputs.internal_resistance_mohm`\n"
+        "- `mechanism_model_outputs.capacity_fade_rate_pct_per_10kkm`\n"
     )
 
     # Generate claims via LLM, then combine with deterministic header + links

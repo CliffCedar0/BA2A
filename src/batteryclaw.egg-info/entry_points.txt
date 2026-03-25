@@ -1,0 +1,2 @@
+[console_scripts]
+batteryclaw = batteryclaw.cli:main
