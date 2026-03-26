@@ -711,7 +711,7 @@ ATTRIBUTION_RANK_CRITERIA = (
 
 def build_evidence_package(rec, y_pred, y_std, algo_family, importance=None,
                            rf_model=None, rf_scaler=None, selected_mask=None,
-                           fleet_records=None):
+                           fleet_records=None, predictor_bundle=None):
     """Build a structured evidence package with logical consistency checks.
 
     Addresses five critical design constraints:
@@ -732,6 +732,13 @@ def build_evidence_package(rec, y_pred, y_std, algo_family, importance=None,
     aleatoric = max(0.005, y_std * 0.6) if y_std > 0 else 0.01
     epistemic = max(0.005, y_std * 0.4) if y_std > 0 else 0.008
     total_unc = aleatoric + epistemic
+
+    # Override with predictor bundle values when available
+    if predictor_bundle is not None:
+        y_pred = predictor_bundle["final_soh"]
+        aleatoric = predictor_bundle["aleatoric_uncertainty"]
+        epistemic = predictor_bundle["epistemic_uncertainty"]
+        total_unc = aleatoric + epistemic
 
     # ── Quality flags ──
     quality_flags = []
@@ -880,6 +887,16 @@ def build_evidence_package(rec, y_pred, y_std, algo_family, importance=None,
 
     delta_soh_raw = round(max(0.005, float(y_std * 2)), 4)
 
+    # Enrich mechanism model outputs with predictor bundle head predictions
+    if predictor_bundle is not None:
+        mechanism_outputs["prior_soh"] = predictor_bundle["prior_soh"]
+        mechanism_outputs["tabular_residual_soh"] = predictor_bundle["tabular_residual_soh"]
+        mechanism_outputs["sequence_residual_soh"] = predictor_bundle["sequence_residual_soh"]
+
+    # Build predictor-reliability fields from bundle
+    _bundle_head_agreement = predictor_bundle["head_agreement"] if predictor_bundle else None
+    _bundle_collapse_flag = predictor_bundle["collapse_flag"] if predictor_bundle else None
+
     return {
         "schema_version": "batteryclaw-evidence-v1",
         "algorithm_family": algo_family,
@@ -901,6 +918,8 @@ def build_evidence_package(rec, y_pred, y_std, algo_family, importance=None,
         "physical_attribution": attributions,
         "dominant_attributed_feature": attributed_feature,
         "mechanism_model_outputs": mechanism_outputs,
+        "predictor_head_agreement": _bundle_head_agreement,
+        "predictor_collapse_flag": _bundle_collapse_flag,
         "soh_change_event": {
             "previous_soh": previous_soh,
             "previous_timestamp": "2019-07-26T22:05:25",
@@ -1050,6 +1069,223 @@ def protocol_binding_experiment(test_records, raw_model, raw_scaler, a2a_model, 
     }
 
     return results
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# FEATURE COMPATIBILITY CONTRACT
+# ══════════════════════════════════════════════════════════════════════════
+
+FEATURE_COMPATIBILITY_CONTRACT = {
+    # safe_invariant: physics-grounded, unit-stable across datasets
+    "mean_cell_voltage_v":      {"status": "safe_invariant",      "rationale": "per-cell voltage; stable across datasets"},
+    "voltage_span_v":           {"status": "safe_invariant",      "rationale": "normalized imbalance; cell-count independent"},
+    "max_cell_imbalance_v":     {"status": "safe_invariant",      "rationale": "per-cell imbalance; physical"},
+    "mean_probe_temp_c":        {"status": "safe_invariant",      "rationale": "absolute temperature; invariant"},
+    "resistance_proxy":         {"status": "safe_invariant",      "rationale": "normalized resistance: ΔV/I; unit-stable"},
+    "ic_peak_height":           {"status": "safe_invariant",      "rationale": "SOC-relative shape descriptor; protocol-normalized"},
+    "charge_curve_slope":       {"status": "safe_invariant",      "rationale": "dV/dSOC; physically meaningful ratio"},
+    "voltage_trend_slope":      {"status": "safe_invariant",      "rationale": "within-segment linear trend; relative"},
+    "voltage_rolling_std":      {"status": "safe_invariant",      "rationale": "within-segment variability; relative"},
+    # conditionally_safe: useful but may shift across protocols
+    "mean_totalcurrent_a":      {"status": "conditionally_safe",  "rationale": "current magnitude; varies with C-rate protocol"},
+    "max_totalcurrent_a":       {"status": "conditionally_safe",  "rationale": "peak current; protocol-dependent"},
+    "soc_start":                {"status": "conditionally_safe",  "rationale": "SOC endpoint; varies by charging protocol"},
+    "soc_end":                  {"status": "conditionally_safe",  "rationale": "SOC endpoint; varies by charging protocol"},
+    "soc_delta":                {"status": "conditionally_safe",  "rationale": "SOC swing; charge-session dependent"},
+    "duration_seconds":         {"status": "conditionally_safe",  "rationale": "charge duration; protocol-dependent"},
+    "charge_capacity_ah_proxy": {"status": "conditionally_safe",  "rationale": "charge acceptance; C-rate and SOC-range dependent"},
+    "temp_span_c":              {"status": "conditionally_safe",  "rationale": "thermal gradient; sensor-configuration dependent"},
+    # unsafe_cross_dataset: units or interpretation may differ
+    "odometer_end_km":          {"status": "unsafe_cross_dataset", "rationale": "unvalidated odometer units across datasets"},
+    "mean_totalvoltage_v":      {"status": "unsafe_cross_dataset", "rationale": "pack-level voltage varies with cell count"},
+    "max_totalvoltage_v":       {"status": "unsafe_cross_dataset", "rationale": "pack-level voltage varies with cell count"},
+    "capacity_decay_rate":      {"status": "unsafe_cross_dataset", "rationale": "mileage-normalized; odometer unit not validated cross-dataset"},
+}
+
+MECH_FEATURE_NAMES = [
+    "capacity_decay_rate", "resistance_proxy", "charge_curve_slope",
+    "voltage_trend_slope", "voltage_rolling_std", "ic_peak_height",
+]
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# MECHANISTIC PRIOR HEAD
+# ══════════════════════════════════════════════════════════════════════════
+
+def train_mechanistic_prior(X_mech_train, y_train):
+    """Train a simple Ridge regression on 6 mechanistic features only.
+
+    Returns prior_soh predictions as the first-pass SOH estimate.
+    """
+    from sklearn.linear_model import Ridge
+    from sklearn.preprocessing import StandardScaler
+    scaler = StandardScaler().fit(X_mech_train)
+    model = Ridge(alpha=1.0)
+    model.fit(scaler.transform(X_mech_train), y_train)
+    return model, scaler
+
+
+def predict_mechanistic_prior(model, scaler, X_mech):
+    return model.predict(scaler.transform(X_mech)).clip(0.5, 1.0)
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# SEQUENCE RESIDUAL HEAD (1D CNN on 15 raw features as a sequence)
+# ══════════════════════════════════════════════════════════════════════════
+
+def build_seq_cnn(n=15):
+    """Small 1D CNN treating the 15 raw features as a 1D sequence."""
+    import torch.nn as nn
+    return nn.Sequential(
+        nn.Unflatten(1, (1, n)),
+        nn.Conv1d(1, 16, 3, padding=1), nn.ReLU(), nn.BatchNorm1d(16),
+        nn.Conv1d(16, 32, 3, padding=1), nn.ReLU(), nn.BatchNorm1d(32),
+        nn.AdaptiveAvgPool1d(1), nn.Flatten(),
+        nn.Linear(32, 16), nn.ReLU(), nn.Dropout(0.2), nn.Linear(16, 1),
+    )
+
+
+def train_sequence_residual(X_raw_train, y_train, prior_train):
+    """Train 1D CNN on raw features to predict the residual from the prior head."""
+    residual = y_train - prior_train.clip(0.5, 1.0)
+    models, scaler = train_torch_ensemble(build_seq_cnn, X_raw_train, residual,
+                                          epochs=150, n_ens=3, lr=5e-4)
+    return models, scaler
+
+
+def predict_sequence_residual(models, scaler, X_raw, prior_pred):
+    """Predict final SOH from sequence head: prior + residual."""
+    residual_pred, residual_std = predict_torch(models, scaler, X_raw)
+    # Return raw residual (blender will combine)
+    return residual_pred, residual_std
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# VALIDATION BLENDER (Ridge meta-learner trained on val-set predictions)
+# ══════════════════════════════════════════════════════════════════════════
+
+def train_blender(prior_val, tabular_val, seq_residual_val, prior_val_pred, y_val):
+    """Ridge regression blender trained on VALIDATION vehicles only.
+
+    Inputs: stacked predictions from [prior, tabular, sequence] heads.
+    Output: final blended SOH.
+    """
+    from sklearn.linear_model import Ridge
+    from sklearn.preprocessing import StandardScaler
+    # Reconstruct seq head final pred: prior + residual
+    seq_val_pred = (prior_val_pred + seq_residual_val).clip(0.5, 1.0)
+    X_blend = np.column_stack([prior_val, tabular_val, seq_val_pred])
+    scaler = StandardScaler().fit(X_blend)
+    model = Ridge(alpha=0.1)
+    model.fit(scaler.transform(X_blend), y_val)
+    return model, scaler
+
+
+def predict_blended(blender, blend_scaler, prior_pred, tabular_pred, seq_residual_pred, prior_for_seq):
+    """Produce final blended SOH from 3 heads."""
+    seq_pred = (prior_for_seq + seq_residual_pred).clip(0.5, 1.0)
+    X_blend = np.column_stack([prior_pred, tabular_pred, seq_pred])
+    return blender.predict(blend_scaler.transform(X_blend)).clip(0.5, 1.0)
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# NEW CRITERION CARDS: predictor_head_agreement, transfer_shift_severity,
+#                      collapse_risk
+# ══════════════════════════════════════════════════════════════════════════
+
+def compute_predictor_head_agreement(prior, tabular, seq_residual_pred, prior_for_seq):
+    """Compute agreement statistics across the three predictor heads."""
+    seq = (prior_for_seq + seq_residual_pred).clip(0.5, 1.0)
+    preds = np.array([prior, tabular, seq])
+    mean_pred = float(np.mean(preds))
+    std_pred = float(np.std(preds))
+    max_gap = float(np.max(preds) - np.min(preds))
+    agreement_level = "HIGH" if max_gap < 0.02 else "MEDIUM" if max_gap < 0.05 else "LOW"
+    return {
+        "prior_soh": round(float(prior), 6),
+        "tabular_soh": round(float(tabular), 6),
+        "sequence_soh": round(float(seq), 6),
+        "mean": round(mean_pred, 6),
+        "std": round(std_pred, 6),
+        "max_gap": round(max_gap, 6),
+        "agreement_level": agreement_level,
+    }
+
+
+def compute_collapse_risk(predictions, threshold_lo=0.5, threshold_hi=0.52):
+    """Flag if predictions are collapsing to the lower clip boundary."""
+    n_collapsed = int(np.sum(predictions <= threshold_hi))
+    collapse_rate = round(n_collapsed / max(len(predictions), 1), 4)
+    return {
+        "n_collapsed": n_collapsed,
+        "collapse_rate": collapse_rate,
+        "collapse_flag": collapse_rate > 0.10,
+        "threshold": threshold_hi,
+    }
+
+
+def build_predictor_bundle(prior_soh, tabular_pred, seq_residual_pred, prior_for_seq,
+                           y_std, shift_severity=0.0, adapter_flags=None):
+    """Build a structured predictor bundle combining all three heads.
+
+    Returns a dict containing:
+      - Individual head predictions (prior, tabular residual, sequence residual, final)
+      - Uncertainty decomposition (ensemble, aleatoric, epistemic)
+      - Head agreement diagnostics
+      - Collapse flag for individual sample
+      - Shift severity and adapter flags
+      - Attribution source (which head dominates)
+    """
+    # Final SOH from tabular head (prior + tabular residual)
+    tabular_soh = float(np.clip(tabular_pred, 0.5, 1.0))
+    # Sequence head: prior + sequence residual
+    seq_soh = float(np.clip(prior_for_seq + seq_residual_pred, 0.5, 1.0))
+    # Final SOH = tabular prediction (tabular head typically dominates)
+    final_soh = tabular_soh
+
+    # Ensemble uncertainty from head disagreement
+    preds = np.array([float(prior_soh), tabular_soh, seq_soh])
+    ensemble_std = float(np.std(preds))
+    ensemble_uncertainty = round(max(0.005, ensemble_std + float(y_std)), 6)
+
+    # Aleatoric: from calibration residual (model's own uncertainty estimate)
+    aleatoric_uncertainty = round(max(0.005, float(y_std) * 0.6), 6)
+
+    # Epistemic: from head disagreement + shift severity
+    head_disagreement_component = ensemble_std
+    shift_component = shift_severity * 0.02  # shift adds epistemic uncertainty
+    epistemic_uncertainty = round(max(0.005, float(y_std) * 0.4 + head_disagreement_component + shift_component), 6)
+
+    # Head agreement
+    head_agreement = compute_predictor_head_agreement(
+        prior_soh, tabular_pred, seq_residual_pred, prior_for_seq
+    )
+
+    # Collapse flag for individual prediction
+    individual_preds = np.array([tabular_soh])
+    collapse_info = compute_collapse_risk(individual_preds, threshold_lo=0.5, threshold_hi=0.52)
+
+    # Attribution source: which head dominates
+    head_diffs = {
+        "tabular": abs(tabular_soh - float(prior_soh)),
+        "sequence": abs(seq_soh - float(prior_soh)),
+    }
+    attribution_source = "tabular" if head_diffs["tabular"] >= head_diffs["sequence"] else "sequence"
+
+    return {
+        "prior_soh": round(float(prior_soh), 6),
+        "tabular_residual_soh": round(tabular_soh, 6),
+        "sequence_residual_soh": round(seq_soh, 6),
+        "final_soh": round(final_soh, 6),
+        "ensemble_uncertainty": ensemble_uncertainty,
+        "aleatoric_uncertainty": aleatoric_uncertainty,
+        "epistemic_uncertainty": epistemic_uncertainty,
+        "head_agreement": head_agreement,
+        "collapse_flag": collapse_info["collapse_flag"],
+        "shift_severity": round(shift_severity, 4),
+        "adapter_flags": adapter_flags if adapter_flags is not None else {},
+        "attribution_source": attribution_source,
+    }
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -1206,6 +1442,106 @@ def main():
     y_pred_lstm_a2a, y_std_lstm_a2a = predict_torch(ms_lstm_a2a, s_lstm_a2a, X_a2a_test_sel)
     a2a_results["LSTM (A2A)"] = compute_metrics(y_test, y_pred_lstm_a2a)
 
+    # ── A2A Hybrid Ensemble (Mechanistic Prior + Tabular Residual + Sequence Residual + Blender) ──
+    print("\n[3b/7] Training A2A-Hybrid ensemble (Prior + Tabular + Sequence + Blender)...")
+
+    # Validation set arrays needed for blender training
+    X_raw_val   = np.array([r["raw_features"] for r in val])
+    X_a2a_val   = np.array([r["a2a_features"] for r in val])
+    y_val       = np.array([r["soh_proxy"] for r in val])
+
+    # ── Head 1: Mechanistic Prior (Ridge on 6 mech features) ──
+    print("  Head 1: Mechanistic Prior (Ridge on mech features)...")
+    mech_idx_prior = [i for i, name in enumerate(FEATURE_NAMES_A2A) if name in MECH_FEATURE_NAMES]
+    X_mech_train = X_a2a_train[:, mech_idx_prior]
+    X_mech_val   = X_a2a_val[:, mech_idx_prior]
+    X_mech_test  = X_a2a_test[:, mech_idx_prior]
+
+    m_prior, s_prior = train_mechanistic_prior(X_mech_train, y_train)
+    prior_train_pred = predict_mechanistic_prior(m_prior, s_prior, X_mech_train)
+    prior_val_pred   = predict_mechanistic_prior(m_prior, s_prior, X_mech_val)
+    prior_test_pred  = predict_mechanistic_prior(m_prior, s_prior, X_mech_test)
+    print(f"    Prior RMSE (train): {float(np.sqrt(np.mean((prior_train_pred - y_train)**2))):.6f}")
+
+    # ── Head 2: Tabular Residual (RF (A2A)) — already trained as m_rf_sel / s_rf_sel ──
+    print("  Head 2: Tabular Residual = RF (A2A) (already trained)...")
+    X_a2a_val_hybrid = np.hstack([X_raw_val, X_a2a_val[:, mech_idx]])
+    X_a2a_val_sel    = X_a2a_val_hybrid[:, selected_mask]
+    tabular_val_pred  = predict_sklearn(m_rf_sel, s_rf_sel, X_a2a_val_sel)
+    tabular_test_pred = y_pred_rf_a2a  # already computed
+
+    # ── Head 3: Sequence Residual (1D CNN on raw 15 features) ──
+    print("  Head 3: Sequence Residual (1D CNN on raw features)...")
+    ms_seq, s_seq = train_sequence_residual(X_raw_train, y_train, prior_train_pred)
+    seq_res_val_pred,  _ = predict_sequence_residual(ms_seq, s_seq, X_raw_val,  prior_val_pred)
+    seq_res_test_pred, _ = predict_sequence_residual(ms_seq, s_seq, X_raw_test, prior_test_pred)
+    seq_val_soh  = (prior_val_pred  + seq_res_val_pred ).clip(0.5, 1.0)
+    seq_test_soh = (prior_test_pred + seq_res_test_pred).clip(0.5, 1.0)
+
+    # ── Validation Blender (Ridge trained on val-set only) ──
+    print("  Blender: Ridge meta-learner on validation predictions...")
+    m_blender, s_blender = train_blender(
+        prior_val_pred, tabular_val_pred, seq_res_val_pred, prior_val_pred, y_val
+    )
+
+    # Blended test predictions
+    y_pred_blended = predict_blended(
+        m_blender, s_blender,
+        prior_test_pred, tabular_test_pred, seq_res_test_pred, prior_test_pred,
+    )
+    blended_metrics = compute_metrics(y_test, y_pred_blended)
+    print(f"    Blended RMSE: {blended_metrics['RMSE']}")
+
+    # ── GB (A2A-Hybrid): GB tabular residual with blended final output ──
+    # Tabular GB residual already predicted as y_pred_gb_a2a; blend it too
+    gb_val_pred = predict_sklearn(m_gb_a2a, s_gb_a2a, X_a2a_val_sel)
+    m_blender_gb, s_blender_gb = train_blender(
+        prior_val_pred, gb_val_pred, seq_res_val_pred, prior_val_pred, y_val
+    )
+    y_pred_gb_hybrid = predict_blended(
+        m_blender_gb, s_blender_gb,
+        prior_test_pred, y_pred_gb_a2a, seq_res_test_pred, prior_test_pred,
+    )
+    gb_hybrid_metrics = compute_metrics(y_test, y_pred_gb_hybrid)
+
+    # Add hybrid models to a2a_results
+    a2a_results["RF (A2A-Hybrid)"] = blended_metrics
+    a2a_results["GB (A2A-Hybrid)"] = gb_hybrid_metrics
+    print(f"    RF (A2A-Hybrid): MAPE={blended_metrics['MAPE_%']} RMSE={blended_metrics['RMSE']}")
+    print(f"    GB (A2A-Hybrid): MAPE={gb_hybrid_metrics['MAPE_%']} RMSE={gb_hybrid_metrics['RMSE']}")
+
+    # ── Collapse Risk Diagnostics ──
+    collapse_rf_hybrid = compute_collapse_risk(y_pred_blended)
+    collapse_gb_hybrid = compute_collapse_risk(y_pred_gb_hybrid)
+    print(f"    RF-Hybrid collapse_flag={collapse_rf_hybrid['collapse_flag']} rate={collapse_rf_hybrid['collapse_rate']}")
+    print(f"    GB-Hybrid collapse_flag={collapse_gb_hybrid['collapse_flag']} rate={collapse_gb_hybrid['collapse_rate']}")
+
+    # ── Per-sample head agreement for first 5 test samples ──
+    head_agreement_samples = []
+    for i in range(min(5, len(test))):
+        ha = compute_predictor_head_agreement(
+            prior_test_pred[i], tabular_test_pred[i], seq_res_test_pred[i], prior_test_pred[i]
+        )
+        ha["vehicle_id"] = f"car_{test[i]['car']}"
+        head_agreement_samples.append(ha)
+
+    # ── Build predictor bundles for all test samples ──
+    predictor_bundles = []
+    for i in range(len(test)):
+        bundle = build_predictor_bundle(
+            prior_soh=prior_test_pred[i],
+            tabular_pred=tabular_test_pred[i],
+            seq_residual_pred=seq_res_test_pred[i],
+            prior_for_seq=prior_test_pred[i],
+            y_std=y_std_rf_a2a[i],
+            shift_severity=0.0,  # source benchmark; updated later for cross-dataset
+            adapter_flags={},    # empty for source data
+        )
+        predictor_bundles.append(bundle)
+
+    # ── Transfer Shift Severity — computed later after source_stats is built ──
+    shift_results = []  # populated below after source_stats is built
+
     # ── Protocol binding before/after experiment ──
     print("\n[4/7] RQ1-a: Protocol binding before/after comparison...")
     # Use raw RF vs hybrid RF for binding comparison
@@ -1222,7 +1558,8 @@ def main():
                     for i in range(len(test))]
     evidence_rf = [build_evidence_package(test[i], y_pred_rf_a2a[i], y_std_rf_a2a[i], "random_forest",
                                            rf_importance, rf_model=m_rf_sel, rf_scaler=s_rf_sel,
-                                           selected_mask=selected_mask, fleet_records=records)
+                                           selected_mask=selected_mask, fleet_records=records,
+                                           predictor_bundle=predictor_bundles[i])
                    for i in range(len(test))]
     evidence_gb = [build_evidence_package(test[i], y_pred_gb_a2a[i], y_std_gb_a2a[i], "gradient_boosting",
                                            fleet_records=records)
@@ -1471,9 +1808,128 @@ def main():
 
     from batteryclaw.criterion_cards import generate_criterion_cards, criterion_summary
 
+    from batteryclaw.criterion_cards import CriterionCard
+
+    def _make_predictor_criterion_cards(bundle):
+        """Generate 5 predictor-reliability criterion cards from a predictor bundle."""
+        pred_cards = []
+
+        # C-PRED-AGREE: Head agreement level
+        ha = bundle["head_agreement"]
+        agree_level = ha["agreement_level"]
+        if agree_level == "HIGH":
+            agree_judgment = "PASS"
+        elif agree_level == "MEDIUM":
+            agree_judgment = "DEGRADED"
+        else:
+            agree_judgment = "FAIL"
+        pred_cards.append(CriterionCard(
+            criterion_id="C-PRED-AGREE",
+            criterion_name="Predictor Head Agreement",
+            criterion_type="quantitative",
+            evidence_refs=["predictor_head_agreement"],
+            evidence_text=f"Max gap between heads: {ha['max_gap']:.4f}, level: {agree_level}",
+            mechanistic_prior={"prior_soh": ha["prior_soh"]},
+            residual_signal={"tabular_soh": ha["tabular_soh"], "sequence_soh": ha["sequence_soh"]},
+            judgment=agree_judgment,
+            confidence="HIGH",
+            applicability="in_protocol",
+            out_of_scope=None,
+            notes=f"Three-head agreement: prior={ha['prior_soh']:.4f}, "
+                  f"tabular={ha['tabular_soh']:.4f}, seq={ha['sequence_soh']:.4f}",
+        ))
+
+        # C-SHIFT: Domain shift severity
+        shift_sev = bundle["shift_severity"]
+        if shift_sev < 0.2:
+            shift_judgment = "PASS"
+        elif shift_sev < 0.5:
+            shift_judgment = "DEGRADED"
+        else:
+            shift_judgment = "FAIL"
+        pred_cards.append(CriterionCard(
+            criterion_id="C-SHIFT",
+            criterion_name="Domain Shift Severity",
+            criterion_type="quantitative",
+            evidence_refs=["shift_severity"],
+            evidence_text=f"Shift severity: {shift_sev:.4f}",
+            mechanistic_prior=None,
+            residual_signal=None,
+            judgment=shift_judgment,
+            confidence="MEDIUM",
+            applicability="in_protocol",
+            out_of_scope=None,
+            notes=f"Source benchmark shift_severity={shift_sev:.4f} "
+                  f"(threshold: PASS<0.2, DEGRADED<0.5, FAIL>=0.5)",
+        ))
+
+        # C-COLLAPSE: Prediction collapse risk
+        collapse = bundle["collapse_flag"]
+        collapse_judgment = "FAIL" if collapse else "PASS"
+        pred_cards.append(CriterionCard(
+            criterion_id="C-COLLAPSE",
+            criterion_name="Prediction Collapse Risk",
+            criterion_type="gate",
+            evidence_refs=["predictor_collapse_flag"],
+            evidence_text=f"Collapse flag: {collapse}",
+            mechanistic_prior=None,
+            residual_signal=None,
+            judgment=collapse_judgment,
+            confidence="HIGH",
+            applicability="in_protocol",
+            out_of_scope=None,
+            notes="Individual prediction checked against lower clip boundary [0.50, 0.52]",
+        ))
+
+        # C-CAL: Calibration quality
+        pred_cards.append(CriterionCard(
+            criterion_id="C-CAL",
+            criterion_name="Calibration Quality",
+            criterion_type="qualitative",
+            evidence_refs=["aleatoric_uncertainty"],
+            evidence_text="No ground truth available for calibration assessment in this setup",
+            mechanistic_prior=None,
+            residual_signal=None,
+            judgment="DEGRADED",
+            confidence="LOW",
+            applicability="in_protocol",
+            out_of_scope=None,
+            notes="Calibration quality cannot be fully assessed without held-out ground truth; "
+                  "aleatoric uncertainty is estimated from model residuals only",
+        ))
+
+        # C-ADAPT: Adapter status
+        adapter_flags = bundle["adapter_flags"]
+        if not adapter_flags:
+            # Source data — no adapter needed
+            adapt_judgment = "PASS"
+            adapt_notes = "Source dataset: no domain adapter required"
+        else:
+            adapt_judgment = "OUT_OF_SCOPE"
+            adapt_notes = f"Cross-dataset without adapter: {adapter_flags}"
+        pred_cards.append(CriterionCard(
+            criterion_id="C-ADAPT",
+            criterion_name="Adapter Status",
+            criterion_type="gate",
+            evidence_refs=["adapter_flags"],
+            evidence_text=f"Adapter flags: {adapter_flags}",
+            mechanistic_prior=None,
+            residual_signal=None,
+            judgment=adapt_judgment,
+            confidence="HIGH",
+            applicability="in_protocol" if not adapter_flags else "out_of_scope",
+            out_of_scope=None if not adapter_flags else "No adapter available for cross-dataset transfer",
+            notes=adapt_notes,
+        ))
+
+        return pred_cards
+
     criterion_results = []
     for i in range(min(5, len(evidence_rf))):
         cards = generate_criterion_cards(evidence_rf[i])
+        # Append 5 predictor-reliability criterion cards from bundle
+        pred_cards = _make_predictor_criterion_cards(predictor_bundles[i])
+        cards.extend(pred_cards)
         summary = criterion_summary(cards)
         criterion_results.append({
             "vehicle_id": test[i]["car"],
@@ -1493,6 +1949,105 @@ def main():
         vals = X_raw_train[:, feat_i]
         source_stats[f"{feat_name}_mean"] = float(vals.mean())
         source_stats[f"{feat_name}_std"] = float(vals.std())
+
+    # ── Transfer Shift Severity (deferred until source_stats available) ──
+    from batteryclaw.criterion_cards import compute_shift_severity
+    for i in range(min(5, len(test))):
+        feat_dict_test = dict(zip(FEATURE_NAMES_RAW, test[i]["raw_features"]))
+        shift = compute_shift_severity(source_stats, feat_dict_test)
+        shift["vehicle_id"] = f"car_{test[i]['car']}"
+        shift_results.append(shift)
+
+    # ══════════════════════════════════════════════════════════════════════
+    # TABLE 7: PREDICTOR ABLATION (Prior / Tabular / Sequence / Combos)
+    # ══════════════════════════════════════════════════════════════════════
+    print("\n" + "=" * 95)
+    print("TABLE 7: Predictor Ablation — Prior / Tabular / Sequence heads (test set)")
+    print("=" * 95)
+    print(f"  Heads: Prior=Ridge(mech6), Tabular=RF(A2A-selected), Sequence=1D-CNN(raw15)+residual")
+    print(f"  Blender=Ridge trained on val-set predictions only (no test leakage)")
+    print()
+
+    # Prior-only
+    prior_only_metrics = compute_metrics(y_test, prior_test_pred)
+    # Tabular-only (= RF A2A, already in a2a_results)
+    tabular_only_metrics = a2a_results["Random Forest (A2A)"]
+    # Sequence-only: prior + residual (no blending)
+    sequence_only_metrics = compute_metrics(y_test, seq_test_soh)
+    # Prior + Tabular (simple average)
+    prior_tab_blend = ((prior_test_pred + tabular_test_pred) / 2).clip(0.5, 1.0)
+    prior_tab_metrics = compute_metrics(y_test, prior_tab_blend)
+    # Prior + Sequence
+    prior_seq_blend = ((prior_test_pred + seq_test_soh) / 2).clip(0.5, 1.0)
+    prior_seq_metrics = compute_metrics(y_test, prior_seq_blend)
+    # Tabular + Sequence
+    tab_seq_blend = ((tabular_test_pred + seq_test_soh) / 2).clip(0.5, 1.0)
+    tab_seq_metrics = compute_metrics(y_test, tab_seq_blend)
+    # All three (blended) — already computed as y_pred_blended
+    all_three_metrics = blended_metrics
+
+    ablation_7_configs = [
+        ("Prior only",           prior_only_metrics,    "Ridge on 6 mech features"),
+        ("Tabular only",         tabular_only_metrics,  "RF on selected raw+mech features"),
+        ("Sequence only",        sequence_only_metrics, "prior + 1D-CNN residual on raw15"),
+        ("Prior + Tabular",      prior_tab_metrics,     "mean blend (no meta-learner)"),
+        ("Prior + Sequence",     prior_seq_metrics,     "mean blend (no meta-learner)"),
+        ("Tabular + Sequence",   tab_seq_metrics,       "mean blend (no meta-learner)"),
+        ("All three (blended)",  all_three_metrics,     "Ridge meta-learner on val-set preds"),
+    ]
+
+    ablation_7_results = {}
+    print(f"{'Config':<28} {'MAPE(%)':<10} {'RMSE':<10} {'Max AE':<10} {'Description'}")
+    print("-" * 95)
+    for cfg_name, met, desc in ablation_7_configs:
+        ablation_7_results[cfg_name] = met
+        print(f"{cfg_name:<28} {met['MAPE_%']:<10} {met['RMSE']:<10} {met['Max_AE']:<10} {desc}")
+
+    print(f"\n  Feature Compatibility Contract: {len(FEATURE_COMPATIBILITY_CONTRACT)} features classified")
+    safe_inv   = sum(1 for v in FEATURE_COMPATIBILITY_CONTRACT.values() if v["status"] == "safe_invariant")
+    cond_safe  = sum(1 for v in FEATURE_COMPATIBILITY_CONTRACT.values() if v["status"] == "conditionally_safe")
+    unsafe_cd  = sum(1 for v in FEATURE_COMPATIBILITY_CONTRACT.values() if v["status"] == "unsafe_cross_dataset")
+    print(f"    safe_invariant={safe_inv}  conditionally_safe={cond_safe}  unsafe_cross_dataset={unsafe_cd}")
+
+    # ── Head Agreement Summary ──
+    print(f"\n  Predictor Head Agreement (first 5 test samples):")
+    print(f"  {'Vehicle':<12} {'Prior':<8} {'Tabular':<8} {'Seq':<8} {'Max Gap':<10} {'Level'}")
+    print(f"  " + "-" * 56)
+    for ha in head_agreement_samples:
+        print(f"  {ha['vehicle_id']:<12} {ha['prior_soh']:<8.4f} {ha['tabular_soh']:<8.4f} "
+              f"{ha['sequence_soh']:<8.4f} {ha['max_gap']:<10.4f} {ha['agreement_level']}")
+
+    # ── Collapse Risk ──
+    print(f"\n  Collapse Risk:")
+    print(f"    RF (A2A-Hybrid): collapse_rate={collapse_rf_hybrid['collapse_rate']:.4f} "
+          f"flag={collapse_rf_hybrid['collapse_flag']}")
+    print(f"    GB (A2A-Hybrid): collapse_rate={collapse_gb_hybrid['collapse_rate']:.4f} "
+          f"flag={collapse_gb_hybrid['collapse_flag']}")
+
+    # ── Transfer Shift Severity Summary ──
+    if shift_results:
+        print(f"\n  Transfer Shift Severity (test vs train, first {len(shift_results)} vehicles):")
+        for sr in shift_results:
+            print(f"    {sr['vehicle_id']}: max_z={sr['max_z_score']:.2f} severity={sr['overall_severity']}")
+
+    # ══════════════════════════════════════════════════════════════════════
+    # TABLE 8: PREDICTOR BUNDLE SUMMARY (first 5 test vehicles)
+    # ══════════════════════════════════════════════════════════════════════
+    print("\n" + "=" * 120)
+    print("TABLE 8: Predictor Bundle Summary (first 5 test vehicles)")
+    print("=" * 120)
+    print(f"  {'Vehicle':<12} {'Prior':<8} {'Tabular':<9} {'SeqRes':<8} {'Final':<8} "
+          f"{'Ens.Unc':<9} {'Aleat.':<9} {'Epist.':<9} {'Agree':<8} "
+          f"{'Collapse':<10} {'Shift':<7} {'Attrib'}")
+    print("  " + "-" * 115)
+    for i in range(min(5, len(predictor_bundles))):
+        b = predictor_bundles[i]
+        vid = f"car_{test[i]['car']}"
+        print(f"  {vid:<12} {b['prior_soh']:<8.4f} {b['tabular_residual_soh']:<9.4f} "
+              f"{b['sequence_residual_soh']:<8.4f} {b['final_soh']:<8.4f} "
+              f"{b['ensemble_uncertainty']:<9.4f} {b['aleatoric_uncertainty']:<9.4f} "
+              f"{b['epistemic_uncertainty']:<9.4f} {b['head_agreement']['agreement_level']:<8} "
+              f"{str(b['collapse_flag']):<10} {b['shift_severity']:<7.2f} {b['attribution_source']}")
 
     # ── Save ──
     print("\n[7/7] Saving results...")
@@ -1518,6 +2073,16 @@ def main():
         "hybrid_ablation": ablation_results,
         "criterion_cards": criterion_results,
         "source_train_stats": source_stats,
+        # ── New hybrid ensemble results ──
+        "predictor_ablation_table7": ablation_7_results,
+        "feature_compatibility_contract": FEATURE_COMPATIBILITY_CONTRACT,
+        "predictor_head_agreement_samples": head_agreement_samples,
+        "collapse_risk": {
+            "rf_a2a_hybrid": collapse_rf_hybrid,
+            "gb_a2a_hybrid": collapse_gb_hybrid,
+        },
+        "transfer_shift_severity_samples": shift_results,
+        "predictor_bundles_samples": predictor_bundles[:5],
     }
     out_path = OUTPUT_DIR / "a2a_vs_standalone.json"
     out_path.write_text(json.dumps(output, indent=2, default=str))

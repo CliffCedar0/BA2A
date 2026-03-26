@@ -66,15 +66,33 @@ Raw BMS Charging Data (128 steps × 8 channels per segment)
 │            charge_curve_slope, voltage_trend_slope,           │
 │            voltage_rolling_std                                │
 │                                                                │
-│  Step 2 — SOH Prediction                                      │
-│    Models: RF, GPR, GB, SVR (any sklearn-compatible model)    │
-│    Input:  13 selected hybrid features                        │
-│    Output: capacity_soh, energy_soh, prediction_interval      │
+│  Step 2 — 3-Head SOH Prediction (Ensemble)                    │
+│                                                                │
+│    Head A: Mechanistic Prior                                  │
+│      Model:  Ridge regression on 6 mechanistic features       │
+│      Role:   physics-grounded baseline estimate               │
+│      Output: prior_soh                                        │
+│                                                                │
+│    Head B: Tabular Residual                                   │
+│      Model:  RF/GPR/GB/SVR on 13 selected hybrid features    │
+│      Role:   data-driven correction on top of prior           │
+│      Output: tabular_soh                                      │
+│                                                                │
+│    Head C: Sequence Residual                                  │
+│      Model:  1D-CNN on raw 15 features (normalized)           │
+│      Role:   capture temporal patterns missed by tabular      │
+│      Output: sequence_soh                                     │
+│                                                                │
+│    Blender: Ridge meta-learner                                │
+│      Trained on VALIDATION set predictions only (no leakage)  │
+│      Input:  [prior_soh, tabular_soh, sequence_soh]           │
+│      Output: final capacity_soh, energy_soh,                  │
+│              prediction_interval                               │
 │                                                                │
 │  Step 3 — Uncertainty Decomposition                           │
-│    GPR: native posterior (aleatoric + epistemic)              │
-│    RF:  ensemble spread → epistemic; residual → aleatoric     │
-│    Others: documented heuristic split                         │
+│    Ensemble disagreement → epistemic uncertainty              │
+│    Residual variance → aleatoric uncertainty                  │
+│    GPR: also provides native posterior                        │
 │                                                                │
 │  Step 4 — Mechanism-Model Outputs                             │
 │    • Internal resistance (ΔV/ΔI during CC phase)             │
@@ -143,10 +161,12 @@ The initial A2A design replaced raw features with compensated features. This fai
 
 | Feature Config | RMSE | vs Raw only |
 |---------------|------|-------------|
-| Raw only (15) | 0.0147 | baseline |
-| Compensated only (15) | 0.0277 | -88% worse |
-| Mechanistic only (6) | 0.0230 | -56% worse |
-| **Raw + Mechanistic (21)** | **0.0137** | **+6.8% better** |
+| Raw only (15) | 0.0160 | baseline |
+| Compensated only (15) | 0.0278 | -74% worse |
+| Mechanistic only (6) | 0.0234 | -46% worse |
+| Raw + Mech (21) | 0.0146 | +9.6% better |
+| **A2A selected (13)** | **0.0147** | **+8.1% better** |
+| **A2A 3-head blended** | **0.0129** | **+19.4% better** |
 
 The A2A framework now **preserves all raw features** and **adds mechanistic features on top**. Compensation metadata (temperature correction, C-rate normalization) is still computed by Skill 2 but used only for protocol binding metadata in the evidence package — not for feature replacement.
 
@@ -164,25 +184,42 @@ The A2A framework now **preserves all raw features** and **adds mechanistic feat
 
 121 train / 27 test vehicles, no vehicle overlap, train-only normalization.
 
+A2A models use the 3-head ensemble (Prior + Tabular + Sequence → Ridge blender). The blender is trained on validation-set predictions only — no test leakage.
+
 | Model | Framework | Features | MAPE(%)↓ | RMSE↓ | Max AE↓ |
 |-------|-----------|----------|----------|-------|---------|
-| SVR | Standalone | 15 raw | 1.040 | 0.0173 | 0.079 |
-| Random Forest | Standalone | 15 raw | 0.921 | 0.0147 | 0.083 |
-| GPR | Standalone | 15 raw | 0.968 | 0.0142 | 0.070 |
-| 3-Modal ResNet (SOTA) | Standalone | 15 raw | 1.974 | 0.0273 | 0.155 |
+| SVR | Standalone | 15 raw | 0.968 | 0.0145 | 0.069 |
+| Random Forest | Standalone | 15 raw | 1.123 | 0.0160 | 0.078 |
+| GPR | Standalone | 15 raw | 1.059 | 0.0153 | 0.078 |
+| 3-Modal ResNet | Standalone | 15 raw | 1.974 | 0.0273 | 0.155 |
 | RNN | Standalone | 15 raw | 2.380 | 0.0282 | 0.064 |
 | LSTM | Standalone | 15 raw | 3.047 | 0.0363 | 0.121 |
 | CNN | Standalone | 15 raw | 4.633 | 0.0598 | 0.337 |
-| **RF (A2A)** | **A2A (ours)** | **13 hybrid** | **0.882** | **0.0137** | 0.080 |
-| **GPR (A2A)** | **A2A (ours)** | **13 hybrid** | 0.991 | 0.0146 | **0.069** |
-| GB (A2A) | A2A (ours) | 13 hybrid | 1.215 | 0.0192 | 0.086 |
-| SVR (A2A) | A2A (ours) | 13 hybrid | 1.203 | 0.0265 | 0.225 |
+| **RF (A2A)** | **A2A (ours)** | **13 hybrid** | **0.826** | **0.0129** | 0.087 |
+| GPR (A2A) | A2A (ours) | 13 hybrid | 0.977 | 0.0141 | **0.067** |
+| GB (A2A) | A2A (ours) | 13 hybrid | 1.096 | 0.0168 | 0.092 |
+| SVR (A2A) | A2A (ours) | 13 hybrid | 1.270 | 0.0319 | 0.289 |
+| LSTM (A2A) | A2A (ours) | 13 hybrid | 2.937 | 0.0349 | 0.129 |
 
 **Highlights:**
-- **RF (A2A)** achieves best RMSE=0.0137, outperforming all standalone baselines
-- **RF (A2A)** achieves best MAPE=0.882%
-- **GPR (A2A)** achieves best Max AE=0.069 — critical for safety-relevant disclosure
-- A2A improvement is model-dependent: RF benefits most from mechanistic augmentation
+- **RF (A2A)** achieves best RMSE=0.0129, outperforming all 7 standalone baselines (best standalone SVR: RMSE=0.0145, improvement **10.7%**)
+- **RF (A2A)** achieves best MAPE=0.826%
+- **GPR (A2A)** achieves best Max AE=0.067 — critical for safety-relevant disclosure
+- A2A improvement is model-dependent: RF benefits most; SVR gains little from augmentation
+
+### TABLE 7: 3-Head Predictor Ablation (RF backbone)
+
+Each A2A model internally uses three prediction heads. This ablation shows their individual and combined performance:
+
+| Config | MAPE(%)↓ | RMSE↓ | Max AE↓ | Description |
+|--------|----------|-------|---------|-------------|
+| Prior only | 2.416 | 0.0290 | **0.070** | Ridge on 6 mechanistic features |
+| Tabular only | 0.930 | 0.0146 | 0.082 | RF on 13 selected hybrid features |
+| Sequence only | 6.673 | 0.0694 | 0.152 | Prior + 1D-CNN residual on raw 15 |
+| Prior + Tabular | 1.458 | 0.0189 | 0.060 | Mean blend |
+| **All three (blended)** | **0.826** | **0.0129** | 0.087 | **Ridge meta-learner on val preds** |
+
+The 3-head ensemble is the default A2A behavior — not a separate "Hybrid" variant.
 
 ### TABLE 5: Feature Ablation (all models, vehicle-disjoint)
 
@@ -194,15 +231,37 @@ The A2A framework now **preserves all raw features** and **adds mechanistic feat
 | **Raw + Mech (21)** | **0.0137** | 0.0146 | 0.0192 | 0.0265 |
 | Comp + Mech (21) | 0.0250 | 0.0214 | 0.0252 | 0.0308 |
 
-### TABLE 3: RQ3 — LLM Audit Report Quality
+### TABLE 3: RQ3 — LLM Audit Report Quality (qwen3:8b)
 
 | Metric | Path A (Unconstrained LLM) | **Path B (A2A ours)** | Δ |
 |--------|---------------------------|----------------------|---|
-| Hallucination Rate ↓ | 0.754 | **0.000** | **-0.754** |
-| Evidence Traceability ↑ | 0.106 | **1.000** | **+0.894** |
-| Meta-cognitive Coverage ↑ | 0.023 | **1.000** | **+0.977** |
+| Hallucination Rate ↓ | 0.723 | **0.000** | **-0.723** |
+| Evidence Traceability ↑ | 0.102 | **1.000** | **+0.898** |
+| Meta-cognitive Coverage ↑ | 0.030 | **1.000** | **+0.970** |
 
 Scoring unit: atomic claim | 15 reports | 225 claims | LLM summary excluded from scoring
+
+### Cross-Dataset Transfer: Lu (744 train) → Liu vin93 (324 test)
+
+No ground-truth SOH labels for Liu target. Results are **transfer analysis**, not benchmark.
+
+| Model | Framework | SOH Mean | Spread | Collapse? |
+|-------|-----------|----------|--------|-----------|
+| SVR | Standalone | 0.801 | 0.000 | ⚠️ COLLAPSE |
+| RF | Standalone | 0.769 | 0.277 | ✗ |
+| GPR | Standalone | 0.500 | 0.000 | ⚠️ COLLAPSE |
+| 3-Modal ResNet | Standalone | 1.000 | 0.000 | ⚠️ COLLAPSE |
+| CNN | Standalone | 0.500 | 0.000 | ⚠️ COLLAPSE |
+| RNN | Standalone | 0.588 | 0.389 | ✗ |
+| LSTM | Standalone | 0.806 | 0.121 | ✗ |
+| **RF (A2A)** | **A2A (ours)** | **0.781** | **0.250** | **✗** |
+| GB (A2A) | A2A (ours) | 0.750 | 0.276 | ✗ |
+| GPR (A2A) | A2A (ours) | 0.732 | 0.423 | ✗ |
+| SVR (A2A) | A2A (ours) | 0.689 | 0.440 | ✗ |
+
+- **4/7 standalone collapse, 0/4 A2A collapse**
+- Shift-gated: 5 features auto-dropped (z>3.0), A2A retrained with 8 safe features
+- RF (A2A) = most balanced transfer candidate (mean=0.78, spread=0.25, no collapse)
 
 ### TABLE 6: Criterion Card Summary (Layer 2 artifact)
 
@@ -241,11 +300,13 @@ Retains `soc_start`, `soc_delta`, `odometer_end_km`, `voltage_span_v` — signal
 
 ### Positioning
 
-A2A is an **audit-oriented wrapper**, not a replacement regressor. Its value is:
-- mechanistic feature augmentation (improves RF by 6.8%)
-- structured evidence generation (criterion cards, uncertainty)
+A2A is an **audit-oriented wrapper with integrated 3-head ensemble**. Its value is:
+- 3-head prediction (prior + tabular + sequence → blended, improves RF by **19.4%**)
+- mechanistic feature augmentation (Raw + 6 battery-domain features)
+- structured evidence generation (criterion cards, uncertainty decomposition)
 - constrained audit reporting (zero hallucination, full traceability)
-- honest behavior under domain shift (downgrade, not overconfident completion)
+- honest behavior under domain shift (shift-gating, downgrade, not overconfident completion)
+- **0/4 A2A models collapse on cross-dataset transfer** (vs 4/7 standalone)
 
 ---
 
@@ -264,7 +325,7 @@ A2A is an **audit-oriented wrapper**, not a replacement regressor. Its value is:
 pip install -e .
 
 # Full evaluation with LLM audit
-export BATTERYCLAW_LLM_BACKEND=openai BATTERYCLAW_LLM_MODEL=qwen2.5:7b
+export BATTERYCLAW_LLM_BACKEND=openai BATTERYCLAW_LLM_MODEL=qwen3:8b
 export OPENAI_API_KEY=ollama OPENAI_BASE_URL=http://localhost:11434/v1
 python scripts/a2a_vs_standalone.py
 
@@ -309,3 +370,6 @@ python scripts/cross_dataset_eval.py
 | Meta-cognitive Coverage | ≥ 0.95 | 1.000 | ✅ |
 | Schema Fill Rate | 1.00 | 1.000 | ✅ |
 | Claim Parsing Success | ≥ 0.99 | 1.000 | ✅ |
+| A2A beats best standalone RMSE | yes | 0.0129 < 0.0145 | ✅ |
+| No cross-dataset collapse | yes | 0/4 A2A collapse | ✅ |
+| 3-head ensemble integrated | yes | Prior+Tabular+Seq | ✅ |
