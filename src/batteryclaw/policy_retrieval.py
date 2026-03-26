@@ -201,18 +201,32 @@ def _read_manifest() -> dict | None:
         return None
 
 
-def load_local_corpus() -> PolicyCorpus | None:
-    """Load the pre-built local policy corpus from data/policy_corpus/.
+def load_local_corpus(corpus_dir: str | Path = "data/policy_corpus") -> PolicyCorpus | None:
+    """Load the pre-built local policy corpus from *corpus_dir*.
+
+    Parameters
+    ----------
+    corpus_dir : str or Path
+        Path to the corpus directory.  Relative paths are resolved from the
+        project root (two levels above this source file).  Defaults to
+        ``data/policy_corpus``.
 
     Returns a populated PolicyCorpus with pre-computed embeddings (if
     available) or None if the local corpus does not exist.
     """
-    if not _INDEX_PATH.exists():
-        logger.info("Local policy corpus not found at %s", _INDEX_PATH)
+    corpus_path = Path(corpus_dir)
+    if not corpus_path.is_absolute():
+        corpus_path = Path(__file__).resolve().parent.parent.parent / corpus_path
+
+    index_path = corpus_path / "index.json"
+    embeddings_path = corpus_path / "embeddings.npy"
+
+    if not index_path.exists():
+        logger.info("Local policy corpus not found at %s", index_path)
         return None
 
     try:
-        with open(_INDEX_PATH) as fh:
+        with open(index_path) as fh:
             chunk_dicts = json.load(fh)
     except Exception as exc:
         logger.warning("Failed to read local index: %s", exc)
@@ -225,8 +239,8 @@ def load_local_corpus() -> PolicyCorpus | None:
             chunk_id=cd["chunk_id"],
             title=cd["title"],
             source_url=cd["source_url"],
-            jurisdiction=cd["jurisdiction"],
-            issuing_body=cd["issuing_body"],
+            jurisdiction=cd.get("jurisdiction", "Australia"),
+            issuing_body=cd.get("issuing_body", ""),
             document_type=cd["document_type"],
             authority_level=cd.get("authority_level", AUTHORITY_LEVELS.get(cd["document_type"], 6)),
             effective_date=cd.get("effective_date", ""),
@@ -241,9 +255,9 @@ def load_local_corpus() -> PolicyCorpus | None:
         ))
 
     # Load pre-computed embeddings if available
-    if _EMBEDDINGS_PATH.exists():
+    if embeddings_path.exists():
         try:
-            embs = np.load(str(_EMBEDDINGS_PATH))
+            embs = np.load(str(embeddings_path))
             if embs.shape[0] == len(corpus.chunks):
                 corpus._embeddings = embs
                 for chunk, emb in zip(corpus.chunks, embs):
@@ -648,6 +662,27 @@ def build_policy_context(
         "n_total_hits": len(unique_hits),
         "retrieval_time_s": round(time.time() - t0, 2),
     }
+
+
+def run_policy_constraint_skill(evidence_package: dict, policy_corpus=None, jurisdiction: str = "Australia", top_k: int = 3) -> tuple:
+    """Internal policy skill for the Audit Agent.
+
+    Wraps existing policy retrieval and compliance gap detection so the
+    Audit Agent can invoke policy analysis as an internal skill rather
+    than requiring external injection.
+
+    Returns (policy_context, compliance_gaps).
+    """
+    if policy_corpus is None:
+        return build_policy_context_fallback(jurisdiction, reason="policy_corpus_not_provided"), []
+
+    try:
+        pc = build_policy_context(evidence_package, policy_corpus, jurisdiction, top_k=top_k)
+        gaps = detect_compliance_gaps(evidence_package, pc)
+        return pc, gaps
+    except Exception as e:
+        logger.warning("Policy constraint skill failed: %s", e)
+        return build_policy_context_fallback(jurisdiction, reason=str(e)), []
 
 
 def build_policy_context_fallback(jurisdiction: str = "Australia",

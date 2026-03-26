@@ -1,20 +1,28 @@
 {
+  "source_id": "BCYCLE",
   "doc_id": "BCYCLE",
   "title": "B-cycle Battery Stewardship Scheme",
   "source_url": "https://bcycle.com.au/",
   "jurisdiction": "Australia",
   "issuing_body": "Battery Stewardship Council",
   "document_type": "industry_scheme_rule",
+  "authority_level": 5,
+  "domain_tags": [
+    "battery_safety"
+  ],
+  "fetch_mode": "web",
+  "enabled": true,
   "effective_date": "2022-01-01",
   "version_or_revision": "2024",
-  "accessed_at": "2025-03-01",
+  "accessed_at": "2026-03-26",
   "sections": [
     {
       "citation": "scheme_1",
       "heading": "Battery collection and recycling obligations",
-      "text": "B-cycle is Australia's national battery stewardship scheme. Participating manufacturers and importers fund the collection and recycling of used batteries. End-of-life batteries should be returned through approved collection points.",
+      "text": "B-cycle is Australia's national battery stewardship scheme, accredited under the Recycling and Waste Reduction Act 2020. Participating manufacturers and importers fund the collection and recycling of used batteries through a levy system. End-of-life batteries should be returned through approved collection points -- over 6,000 drop-off locations nationally. The scheme covers all battery chemistries including lithium-ion. EV traction batteries are expected to be covered under expanded stewardship arrangements as volumes increase.",
       "domain_tags": [
-        "recycling_and_end_of_life"
+        "recycling_and_end_of_life",
+        "battery_safety"
       ],
       "obligation_level": "recommended",
       "human_review_required": false

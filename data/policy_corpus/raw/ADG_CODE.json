@@ -1,18 +1,25 @@
 {
+  "source_id": "ADG_CODE",
   "doc_id": "ADG_CODE",
   "title": "Australian Dangerous Goods Code",
   "source_url": "https://www.ntc.gov.au/codes-and-guidelines/australian-dangerous-goods-code",
   "jurisdiction": "Australia",
   "issuing_body": "National Transport Commission",
-  "document_type": "standard",
+  "document_type": "mandatory_standard",
+  "authority_level": 2,
+  "domain_tags": [
+    "battery_safety"
+  ],
+  "fetch_mode": "web",
+  "enabled": true,
   "effective_date": "2022-01-01",
   "version_or_revision": "7.8",
-  "accessed_at": "2025-03-01",
+  "accessed_at": "2026-03-26",
   "sections": [
     {
-      "citation": "class_9",
-      "heading": "Lithium-ion battery classification",
-      "text": "Lithium-ion batteries are classified as Class 9 miscellaneous dangerous goods. Transport, packaging, and labeling requirements apply. Damaged or defective batteries may require additional safety measures.",
+      "citation": "Chapter 9.3",
+      "heading": "Lithium batteries -- Class 9 miscellaneous dangerous goods",
+      "text": "Chapter 9.3 of the Australian Dangerous Goods Code classifies lithium-ion batteries as Class 9 miscellaneous dangerous goods (UN 3481 for batteries packed with or contained in equipment). Transport, packaging, and labeling requirements apply under special provisions SP 188, SP 230, and SP 376. Damaged, defective, or recalled lithium batteries must be transported under special provision SP 376 with additional safety measures including fireproof packaging and notification to the transport authority. Batteries with a state of health indicating significant internal degradation may fall under the defective category.",
       "domain_tags": [
         "transport_and_storage",
         "battery_safety"

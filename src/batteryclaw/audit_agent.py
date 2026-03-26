@@ -17,7 +17,83 @@ import os
 import re
 from dataclasses import dataclass
 
+import logging
+
 from .computation_agent import ComputationAgentOutput
+
+_logger = logging.getLogger(__name__)
+
+
+def run_audit_agent(
+    evidence_package: dict,
+    vehicle_id: str,
+    status: str = "ok",
+    retrieval_index=None,
+    policy_corpus=None,
+    jurisdiction: str = "Australia",
+    retrieval_enabled: bool = True,
+    policy_enabled: bool = True,
+) -> dict:
+    """Top-level Audit Agent orchestrator with internal retrieval and policy skills.
+
+    Steps:
+      1. Run retrieval support skill (if enabled and index provided)
+      2. Run policy constraint skill (if enabled and corpus provided)
+      3. Merge retrieval_context, policy_context, compliance_gaps into evidence_package
+      4. Call _llm_constrained_report() and _llm_unconstrained_report()
+      5. Score both reports
+      6. Return structured result dict
+    """
+    ep = evidence_package
+
+    # ── 1. Retrieval support skill ──
+    if retrieval_enabled and retrieval_index is not None:
+        from .retrieval import run_retrieval_support_skill
+        rc = run_retrieval_support_skill(ep, vehicle_id, retrieval_index, top_k=5)
+        ep["retrieval_context"] = rc
+        _logger.info("Retrieval skill: %d same-vehicle hits, confidence=%s",
+                      rc.get("same_vehicle_hits", 0), rc.get("retrieval_confidence"))
+    elif "retrieval_context" not in ep:
+        from .retrieval import build_retrieval_context_fallback
+        ep["retrieval_context"] = build_retrieval_context_fallback(
+            vehicle_id, reason="retrieval_disabled" if not retrieval_enabled else "no_index_provided"
+        )
+
+    # ── 2. Policy constraint skill ──
+    if policy_enabled and policy_corpus is not None:
+        from .policy_retrieval import run_policy_constraint_skill
+        pc, gaps = run_policy_constraint_skill(ep, policy_corpus, jurisdiction, top_k=3)
+        ep["policy_context"] = pc
+        ep["compliance_gaps"] = gaps
+        _logger.info("Policy skill: %d hits, %d compliance gaps",
+                      pc.get("n_total_hits", 0), len(gaps))
+    else:
+        if "policy_context" not in ep:
+            from .policy_retrieval import build_policy_context_fallback
+            ep["policy_context"] = build_policy_context_fallback(
+                jurisdiction, reason="policy_disabled" if not policy_enabled else "no_corpus_provided"
+            )
+        if "compliance_gaps" not in ep:
+            ep["compliance_gaps"] = []
+
+    # ── 3. Generate reports ──
+    unconstrained_report = _llm_unconstrained_report(ep, status)
+    constrained_report = _llm_constrained_report(ep, status)
+
+    # ── 4. Score reports ──
+    path_a_scores = _assess_report(unconstrained_report, ep, constrained=False)
+    path_b_scores = _assess_report(constrained_report, ep, constrained=True)
+
+    algo = ep.get("algorithm_family", "unknown")
+
+    return {
+        "vehicle_id": vehicle_id,
+        "algorithm": algo,
+        "unconstrained_report": unconstrained_report,
+        "constrained_report": constrained_report,
+        "path_a": path_a_scores,
+        "path_b": path_b_scores,
+    }
 
 
 @dataclass(frozen=True)
@@ -36,7 +112,7 @@ class ConsistencyResult:
     issues: list[str]
 
 
-def run_audit_agent(computation: ComputationAgentOutput, constrained_report: str) -> AuditAgentOutput:
+def run_audit_agent_legacy(computation: ComputationAgentOutput, constrained_report: str) -> AuditAgentOutput:
     evidence_package = computation.evidence_package
     use_llm = os.environ.get("BATTERYCLAW_LLM_BACKEND") is not None
 
@@ -565,7 +641,7 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
             f"Retrieved {n_same} same-vehicle historical support windows "
             f"(top similarity: `{top_hit.get('similarity_score', 'N/A')}`).",
             ["retrieval_context.same_vehicle_hits", "retrieval_context.top_support_window"],
-            rc_conf)
+            rc_conf, app="inferential_caveat")
     elif rc.get("retrieval_enabled") and rc.get("cross_vehicle_hits", 0) > 0:
         n_cross = rc.get("cross_vehicle_hits", 0)
         add("retrieval_supported_inference",
@@ -1134,7 +1210,8 @@ def _score_claim_table(report: str, evidence_package: dict[str, object]) -> dict
 
         # P8: does this claim need a meta-cognitive declaration?
         claim_needs_meta = (
-            ctype in ("unresolved_hypothesis", "inferential_caveat")
+            ctype in ("unresolved_hypothesis", "inferential_caveat",
+                       "retrieval_supported_inference", "external_constraint_inference")
             or applicability in ("out_of_scope", "inferential_caveat", "insufficient_data")
             or confidence in ("LOW", "N/A")
             or oos in ("yes", "True", "true")

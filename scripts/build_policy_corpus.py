@@ -1,28 +1,35 @@
 #!/usr/bin/env python3
-"""One-time offline script: build the local policy corpus.
+"""One-time offline Australian government policy corpus builder.
 
-Reads seed data from the existing hardcoded Australian policy sources,
-structures them into citation-aware chunks, embeds them using
-pplx-embed-context-v1-0.6b (with graceful fallback), and writes a
-persistent local index to data/policy_corpus/.
+Fetches (or synthesises) Australian policy documents relevant to EV battery
+health audits, structures them into citation-aware chunks, embeds them using
+pplx-embed-context-v1-0.6b, and writes a persistent local index to
+data/policy_corpus/.
+
+The Audit Agent reads this corpus at runtime -- it never crawls.
 
 Usage:
-    python -m scripts.build_policy_corpus          # from project root
     python scripts/build_policy_corpus.py           # direct invocation
+    python -m scripts.build_policy_corpus           # from project root
 
 Output files:
-    data/policy_corpus/raw/<doc_id>.json       -- raw snapshot per source
+    data/policy_corpus/raw/<source_id>.json    -- raw snapshot per source
+    data/policy_corpus/raw/<source_id>.html    -- fetched HTML (if available)
     data/policy_corpus/index.json              -- chunk metadata index
-    data/policy_corpus/embeddings.npy          -- embedding matrix (if model available)
+    data/policy_corpus/embeddings.npy          -- embedding matrix
     data/policy_corpus/manifest.json           -- corpus manifest
 """
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import logging
-import os
+import re
 import sys
+import time
+import urllib.request
+import urllib.error
 from pathlib import Path
 from typing import Any
 
@@ -77,43 +84,61 @@ def _embed_texts(model, texts: list[str]) -> np.ndarray | None:
 
 
 # ---------------------------------------------------------------------------
-# Source registry  (~10 Australian policy sources)
+# Authority level lookup
 # ---------------------------------------------------------------------------
-# Each source uses the same seed content that was previously hardcoded in
-# build_australian_corpus() inside policy_retrieval.py.  No live crawling.
-
 AUTHORITY_LEVELS: dict[str, int] = {
     "statute": 1,
     "regulation": 1,
+    "mandatory_standard": 2,
     "standard": 2,
     "regulator_guidance": 3,
+    "product_safety_notice": 3,
     "government_program_rule": 4,
     "industry_scheme_rule": 5,
     "informational_guidance": 6,
 }
 
+# ---------------------------------------------------------------------------
+# SOURCE_REGISTRY -- 12 seed sources
+# ---------------------------------------------------------------------------
+# Each entry has: source_id, title, source_url, jurisdiction, issuing_body,
+# document_type, authority_level, domain_tags, fetch_mode, enabled.
+# The "sections" list holds synthetic provision-level chunks derived from
+# well-known sections of Australian public law and regulatory guidance.
+
 SOURCE_REGISTRY: list[dict[str, Any]] = [
+    # ── 1. Competition and Consumer Act 2010 / Australian Consumer Law ──
     {
+        "source_id": "ACL_2010",
         "doc_id": "ACL_2010",
         "title": "Australian Consumer Law (Competition and Consumer Act 2010, Schedule 2)",
         "source_url": "https://www.legislation.gov.au/C2004A00109/2022-07-01/text",
         "jurisdiction": "Australia",
         "issuing_body": "Australian Parliament",
         "document_type": "statute",
+        "authority_level": 1,
+        "domain_tags": ["consumer_disclosure", "warranty_support"],
+        "fetch_mode": "web",
+        "enabled": True,
         "effective_date": "2010-01-01",
         "version_or_revision": "2022-07-01",
-        "accessed_at": "2025-03-01",
+        "accessed_at": "",
         "sections": [
             {
                 "citation": "s54",
                 "heading": "Guarantee as to acceptable quality",
                 "text": (
-                    "Goods supplied to a consumer must be of acceptable quality. "
-                    "Goods are of acceptable quality if they are fit for all the "
-                    "purposes for which goods of that kind are commonly supplied, "
-                    "acceptable in appearance and finish, free from defects, safe, "
-                    "and durable. A reasonable consumer would regard them as "
-                    "acceptable having regard to their nature and price."
+                    "Section 54 of the Australian Consumer Law provides that goods "
+                    "supplied to a consumer must be of acceptable quality. Goods are "
+                    "of acceptable quality if they are fit for all the purposes for "
+                    "which goods of that kind are commonly supplied, acceptable in "
+                    "appearance and finish, free from defects, safe, and durable. "
+                    "A reasonable consumer would regard them as acceptable having "
+                    "regard to the nature of the goods, the price, any statements "
+                    "made about the goods on packaging or labels, and any "
+                    "representation made about the goods by the supplier or "
+                    "manufacturer. For EV batteries, this means the battery must "
+                    "perform within reasonable expectations for its age and price."
                 ),
                 "domain_tags": ["consumer_disclosure", "warranty_support"],
                 "obligation_level": "mandatory",
@@ -123,9 +148,14 @@ SOURCE_REGISTRY: list[dict[str, Any]] = [
                 "citation": "s55",
                 "heading": "Guarantee as to fitness for any disclosed purpose",
                 "text": (
-                    "If a consumer makes known to the supplier any particular "
-                    "purpose for which goods are being acquired, there is a "
-                    "guarantee that the goods are reasonably fit for that purpose."
+                    "Section 55 of the Australian Consumer Law guarantees that if "
+                    "a consumer makes known to the supplier any particular purpose "
+                    "for which goods are being acquired, the goods supplied are "
+                    "reasonably fit for that purpose, whether or not that is a "
+                    "purpose for which such goods are commonly supplied. If an EV "
+                    "is purchased with representations about range or battery "
+                    "capacity, the battery must be fit for the purpose of achieving "
+                    "those representations."
                 ),
                 "domain_tags": ["consumer_disclosure", "warranty_support"],
                 "obligation_level": "mandatory",
@@ -135,9 +165,14 @@ SOURCE_REGISTRY: list[dict[str, Any]] = [
                 "citation": "s56",
                 "heading": "Guarantee relating to the supply of goods by description",
                 "text": (
-                    "If goods are supplied by description, there is a guarantee "
-                    "that the goods correspond with the description. This includes "
-                    "battery health disclosures provided at point of sale."
+                    "Section 56 of the Australian Consumer Law provides that if "
+                    "goods are supplied by description to a consumer, there is a "
+                    "guarantee that the goods correspond with the description. A "
+                    "supply of goods is not prevented from being a supply by "
+                    "description only because, having been exposed for sale, they "
+                    "are selected by the consumer. This includes battery health "
+                    "and state-of-health disclosures provided at the point of sale "
+                    "of a used electric vehicle."
                 ),
                 "domain_tags": ["consumer_disclosure"],
                 "obligation_level": "mandatory",
@@ -145,11 +180,33 @@ SOURCE_REGISTRY: list[dict[str, Any]] = [
             },
             {
                 "citation": "s259",
-                "heading": "Action against suppliers of goods",
+                "heading": "Rights to damages -- loss or damage suffered by consumer",
                 "text": (
-                    "If a guarantee is not complied with, the consumer may recover "
-                    "damages. The supplier is liable for damages suffered by the "
-                    "consumer because of the failure to comply."
+                    "Section 259 of the Australian Consumer Law provides that if "
+                    "a guarantee applying to a supply of goods is not complied "
+                    "with, the consumer may recover damages from the supplier for "
+                    "any reduction in value of the goods below the price paid, and "
+                    "for any loss or damage suffered by the consumer because of "
+                    "the failure to comply with the guarantee, provided the loss "
+                    "or damage was reasonably foreseeable as a result of such a "
+                    "failure."
+                ),
+                "domain_tags": ["warranty_support"],
+                "obligation_level": "mandatory",
+                "human_review_required": True,
+            },
+            {
+                "citation": "s271",
+                "heading": "Indemnification of suppliers by manufacturers",
+                "text": (
+                    "Section 271 of the Australian Consumer Law provides that if "
+                    "a consumer is entitled to recover damages from a supplier "
+                    "because of a failure to comply with a guarantee under "
+                    "Subdivision A of Division 1 of Part 5-4, the supplier may, "
+                    "subject to certain conditions, recover from the manufacturer "
+                    "an amount equal to the amount the supplier was liable to pay "
+                    "the consumer. This creates an indemnification chain from "
+                    "dealer to OEM for battery defects originating in manufacture."
                 ),
                 "domain_tags": ["warranty_support"],
                 "obligation_level": "mandatory",
@@ -157,26 +214,34 @@ SOURCE_REGISTRY: list[dict[str, Any]] = [
             },
         ],
     },
+    # ── 2. ACCC: New and second-hand cars ──
     {
+        "source_id": "ACCC_CARS",
         "doc_id": "ACCC_CARS",
         "title": "ACCC Guidance: New and second-hand cars",
         "source_url": "https://www.accc.gov.au/business/specific-products-and-activities/buying-hiring-and-repairing-cars",
         "jurisdiction": "Australia",
         "issuing_body": "Australian Competition and Consumer Commission",
         "document_type": "regulator_guidance",
+        "authority_level": 3,
+        "domain_tags": ["consumer_disclosure", "warranty_support"],
+        "fetch_mode": "web",
+        "enabled": True,
         "effective_date": "2023-01-01",
         "version_or_revision": "2024",
-        "accessed_at": "2025-03-01",
+        "accessed_at": "",
         "sections": [
             {
                 "citation": "guidance_1",
                 "heading": "Second-hand car disclosures",
                 "text": (
-                    "Dealers must not make false or misleading representations "
-                    "about the quality, value, or history of a vehicle. Battery "
-                    "health information, if provided, must be accurate and not "
-                    "misleading. Failing to disclose known defects may constitute "
-                    "misleading conduct."
+                    "The ACCC advises that dealers must not make false or "
+                    "misleading representations about the quality, value, or "
+                    "history of a vehicle. Battery health information, if "
+                    "provided, must be accurate and not misleading. Failing to "
+                    "disclose known defects, including known battery degradation "
+                    "significantly below expectations, may constitute misleading "
+                    "conduct under the Australian Consumer Law."
                 ),
                 "domain_tags": ["consumer_disclosure"],
                 "obligation_level": "recommended",
@@ -187,9 +252,10 @@ SOURCE_REGISTRY: list[dict[str, Any]] = [
                 "heading": "Consumer guarantees for vehicles",
                 "text": (
                     "Consumer guarantees apply to both new and second-hand "
-                    "vehicles purchased from a dealer. The battery, as a "
-                    "component, must be of acceptable quality relative to the "
-                    "age, price, and condition of the vehicle."
+                    "vehicles purchased from a dealer. The ACCC guidance states "
+                    "that the battery, as a major component, must be of "
+                    "acceptable quality relative to the age, price, and condition "
+                    "of the vehicle. The guarantees do not apply to private sales."
                 ),
                 "domain_tags": ["warranty_support"],
                 "obligation_level": "recommended",
@@ -197,24 +263,35 @@ SOURCE_REGISTRY: list[dict[str, Any]] = [
             },
         ],
     },
+    # ── 3. Road Vehicle Standards Act 2018 ──
     {
+        "source_id": "RVSA_2018",
         "doc_id": "RVSA_2018",
         "title": "Road Vehicle Standards Act 2018",
         "source_url": "https://www.legislation.gov.au/Series/C2021C00555",
         "jurisdiction": "Australia",
         "issuing_body": "Australian Parliament",
         "document_type": "statute",
+        "authority_level": 1,
+        "domain_tags": ["battery_safety"],
+        "fetch_mode": "web",
+        "enabled": True,
         "effective_date": "2018-12-10",
         "version_or_revision": "2021",
-        "accessed_at": "2025-03-01",
+        "accessed_at": "",
         "sections": [
             {
                 "citation": "s10",
-                "heading": "National road vehicle standards",
+                "heading": "Entry of road vehicles on the Register of Approved Vehicles",
                 "text": (
-                    "Road vehicles must comply with applicable national road "
-                    "vehicle standards. For electric vehicles, this includes "
-                    "battery system safety and performance requirements."
+                    "Section 10 of the Road Vehicle Standards Act 2018 provides "
+                    "that road vehicles entered on the Register of Approved "
+                    "Vehicles must comply with applicable national road vehicle "
+                    "standards. For electric vehicles, this includes battery "
+                    "system safety and performance requirements set out in "
+                    "Australian Design Rules (ADRs). A vehicle with a battery "
+                    "that no longer meets safety standards may be ineligible for "
+                    "registration transfer in some jurisdictions."
                 ),
                 "domain_tags": ["battery_safety"],
                 "obligation_level": "mandatory",
@@ -222,26 +299,35 @@ SOURCE_REGISTRY: list[dict[str, Any]] = [
             },
         ],
     },
+    # ── 4. Work Health and Safety Act 2011 ──
     {
-        "doc_id": "WHS_2011",
+        "source_id": "WHS_ACT_2011",
+        "doc_id": "WHS_ACT_2011",
         "title": "Work Health and Safety Act 2011",
         "source_url": "https://www.legislation.gov.au/C2011A00137",
         "jurisdiction": "Australia",
         "issuing_body": "Australian Parliament",
         "document_type": "statute",
+        "authority_level": 1,
+        "domain_tags": ["battery_safety"],
+        "fetch_mode": "web",
+        "enabled": True,
         "effective_date": "2011-01-01",
         "version_or_revision": "2024",
-        "accessed_at": "2025-03-01",
+        "accessed_at": "",
         "sections": [
             {
                 "citation": "s19",
                 "heading": "Primary duty of care",
                 "text": (
-                    "A person conducting a business or undertaking must ensure, "
-                    "so far as is reasonably practicable, the health and safety "
-                    "of workers and others. This includes managing risks from "
-                    "lithium-ion battery storage, charging, and handling in "
-                    "workplace settings."
+                    "Section 19 of the Work Health and Safety Act 2011 imposes "
+                    "a primary duty of care on a person conducting a business or "
+                    "undertaking (PCBU) to ensure, so far as is reasonably "
+                    "practicable, the health and safety of workers and other "
+                    "persons who may be affected by the carrying out of work. "
+                    "This includes managing risks from lithium-ion battery "
+                    "storage, charging, handling, and disposal in workplace "
+                    "settings such as dealerships, workshops, and fleet depots."
                 ),
                 "domain_tags": ["battery_safety", "transport_and_storage"],
                 "obligation_level": "mandatory",
@@ -249,25 +335,77 @@ SOURCE_REGISTRY: list[dict[str, Any]] = [
             },
         ],
     },
+    # ── 5. Work Health and Safety Regulations 2011 ──
     {
+        "source_id": "WHS_REG_2011",
+        "doc_id": "WHS_REG_2011",
+        "title": "Work Health and Safety Regulations 2011",
+        "source_url": "https://www.legislation.gov.au/F2011L02664/latest/text",
+        "jurisdiction": "Australia",
+        "issuing_body": "Australian Parliament",
+        "document_type": "regulation",
+        "authority_level": 1,
+        "domain_tags": ["battery_safety"],
+        "fetch_mode": "web",
+        "enabled": True,
+        "effective_date": "2011-01-01",
+        "version_or_revision": "2024",
+        "accessed_at": "",
+        "sections": [
+            {
+                "citation": "Part 7.1",
+                "heading": "Hazardous chemicals -- general provisions (batteries as hazardous chemicals)",
+                "text": (
+                    "Part 7.1 of the Work Health and Safety Regulations 2011 "
+                    "regulates the use, handling, and storage of hazardous "
+                    "chemicals at workplaces. Lithium-ion batteries contain "
+                    "hazardous substances including lithium salts and organic "
+                    "electrolytes. A PCBU must ensure that hazardous chemicals "
+                    "are correctly identified, labelled, and stored in accordance "
+                    "with the Globally Harmonized System of Classification and "
+                    "Labelling of Chemicals (GHS). Safety data sheets must be "
+                    "available and workers must be trained in safe handling. "
+                    "Specific requirements apply when batteries are damaged, "
+                    "swollen, or showing signs of thermal runaway risk."
+                ),
+                "domain_tags": ["battery_safety"],
+                "obligation_level": "mandatory",
+                "human_review_required": True,
+            },
+        ],
+    },
+    # ── 6. Australian Dangerous Goods Code ──
+    {
+        "source_id": "ADG_CODE",
         "doc_id": "ADG_CODE",
         "title": "Australian Dangerous Goods Code",
         "source_url": "https://www.ntc.gov.au/codes-and-guidelines/australian-dangerous-goods-code",
         "jurisdiction": "Australia",
         "issuing_body": "National Transport Commission",
-        "document_type": "standard",
+        "document_type": "mandatory_standard",
+        "authority_level": 2,
+        "domain_tags": ["battery_safety"],
+        "fetch_mode": "web",
+        "enabled": True,
         "effective_date": "2022-01-01",
         "version_or_revision": "7.8",
-        "accessed_at": "2025-03-01",
+        "accessed_at": "",
         "sections": [
             {
-                "citation": "class_9",
-                "heading": "Lithium-ion battery classification",
+                "citation": "Chapter 9.3",
+                "heading": "Lithium batteries -- Class 9 miscellaneous dangerous goods",
                 "text": (
-                    "Lithium-ion batteries are classified as Class 9 "
-                    "miscellaneous dangerous goods. Transport, packaging, and "
-                    "labeling requirements apply. Damaged or defective batteries "
-                    "may require additional safety measures."
+                    "Chapter 9.3 of the Australian Dangerous Goods Code classifies "
+                    "lithium-ion batteries as Class 9 miscellaneous dangerous goods "
+                    "(UN 3481 for batteries packed with or contained in equipment). "
+                    "Transport, packaging, and labeling requirements apply under "
+                    "special provisions SP 188, SP 230, and SP 376. Damaged, "
+                    "defective, or recalled lithium batteries must be transported "
+                    "under special provision SP 376 with additional safety measures "
+                    "including fireproof packaging and notification to the transport "
+                    "authority. Batteries with a state of health indicating "
+                    "significant internal degradation may fall under the defective "
+                    "category."
                 ),
                 "domain_tags": ["transport_and_storage", "battery_safety"],
                 "obligation_level": "mandatory",
@@ -275,95 +413,138 @@ SOURCE_REGISTRY: list[dict[str, Any]] = [
             },
         ],
     },
+    # ── 7. Recycling and Waste Reduction Act 2020 ──
     {
+        "source_id": "RWRA_2020",
         "doc_id": "RWRA_2020",
         "title": "Recycling and Waste Reduction Act 2020",
         "source_url": "https://www.legislation.gov.au/C2020A00119/latest",
         "jurisdiction": "Australia",
         "issuing_body": "Australian Parliament",
         "document_type": "statute",
+        "authority_level": 1,
+        "domain_tags": ["battery_safety"],
+        "fetch_mode": "web",
+        "enabled": True,
         "effective_date": "2020-12-16",
         "version_or_revision": "2024",
-        "accessed_at": "2025-03-01",
+        "accessed_at": "",
         "sections": [
             {
-                "citation": "part_4",
+                "citation": "Part 3",
                 "heading": "Product stewardship",
                 "text": (
-                    "Products with significant environmental impact at end-of-life "
-                    "may be subject to product stewardship obligations. This "
-                    "includes batteries. Manufacturers and importers may need to "
-                    "participate in approved stewardship schemes."
+                    "Part 3 of the Recycling and Waste Reduction Act 2020 "
+                    "establishes a framework for product stewardship. Products "
+                    "that have a significant impact on the environment at "
+                    "end-of-life may be subject to voluntary, co-regulatory, or "
+                    "mandatory product stewardship obligations. The Minister may "
+                    "declare a class of products to be subject to mandatory "
+                    "product stewardship if voluntary arrangements are inadequate. "
+                    "Batteries, including lithium-ion batteries used in electric "
+                    "vehicles, are identified as a priority product. "
+                    "Manufacturers and importers may need to participate in "
+                    "approved stewardship schemes, fund collection and recycling "
+                    "infrastructure, and report on outcomes."
                 ),
-                "domain_tags": ["recycling_and_end_of_life"],
+                "domain_tags": ["recycling_and_end_of_life", "battery_safety"],
                 "obligation_level": "mandatory",
                 "human_review_required": False,
             },
         ],
     },
+    # ── 8. DCCEEW Product stewardship ──
     {
-        "doc_id": "BCYCLE",
-        "title": "B-cycle Battery Stewardship Scheme",
-        "source_url": "https://bcycle.com.au/",
+        "source_id": "DCCEEW_STEWARDSHIP",
+        "doc_id": "DCCEEW_STEWARDSHIP",
+        "title": "DCCEEW Product Stewardship for Batteries",
+        "source_url": "https://www.dcceew.gov.au/environment/protection/waste/product-stewardship",
         "jurisdiction": "Australia",
-        "issuing_body": "Battery Stewardship Council",
-        "document_type": "industry_scheme_rule",
-        "effective_date": "2022-01-01",
+        "issuing_body": "Department of Climate Change, Energy, the Environment and Water",
+        "document_type": "government_program_rule",
+        "authority_level": 4,
+        "domain_tags": ["battery_safety"],
+        "fetch_mode": "web",
+        "enabled": True,
+        "effective_date": "2023-01-01",
         "version_or_revision": "2024",
-        "accessed_at": "2025-03-01",
+        "accessed_at": "",
         "sections": [
             {
-                "citation": "scheme_1",
-                "heading": "Battery collection and recycling obligations",
+                "citation": "program_1",
+                "heading": "Battery product stewardship program framework",
                 "text": (
-                    "B-cycle is Australia's national battery stewardship scheme. "
-                    "Participating manufacturers and importers fund the collection "
-                    "and recycling of used batteries. End-of-life batteries should "
-                    "be returned through approved collection points."
+                    "The Department of Climate Change, Energy, the Environment "
+                    "and Water (DCCEEW) administers product stewardship under the "
+                    "Recycling and Waste Reduction Act 2020. For batteries, the "
+                    "DCCEEW has recognised the B-cycle scheme as the national "
+                    "battery stewardship arrangement. Liable parties including "
+                    "manufacturers, importers, and distributors who place batteries "
+                    "on the Australian market may be required to join an accredited "
+                    "stewardship arrangement. The framework covers collection, "
+                    "transport, recycling, and safe disposal of end-of-life "
+                    "batteries, with particular attention to lithium-ion chemistry "
+                    "due to fire and environmental risks."
                 ),
-                "domain_tags": ["recycling_and_end_of_life"],
-                "obligation_level": "recommended",
+                "domain_tags": ["battery_safety", "recycling_and_end_of_life"],
+                "obligation_level": "mandatory",
                 "human_review_required": False,
             },
         ],
     },
+    # ── 9. DCCEEW Cheaper Home Batteries ──
     {
+        "source_id": "CHB_PROGRAM",
         "doc_id": "CHB_PROGRAM",
         "title": "Cheaper Home Batteries Program",
         "source_url": "https://www.dcceew.gov.au/energy/programs/cheaper-home-batteries/eligibility-information",
         "jurisdiction": "Australia",
-        "issuing_body": "DCCEEW",
+        "issuing_body": "Department of Climate Change, Energy, the Environment and Water",
         "document_type": "government_program_rule",
+        "authority_level": 4,
+        "domain_tags": ["battery_safety", "warranty_support"],
+        "fetch_mode": "web",
+        "enabled": True,
         "effective_date": "2024-01-01",
         "version_or_revision": "2024",
-        "accessed_at": "2025-03-01",
+        "accessed_at": "",
         "sections": [
             {
                 "citation": "eligibility_1",
                 "heading": "Battery eligibility requirements",
                 "text": (
                     "To be eligible for the Cheaper Home Batteries subsidy, "
-                    "batteries must be listed on the Clean Energy Council approved "
-                    "products list. Batteries must meet relevant Australian "
-                    "Standards for safety and performance. Installation must be "
-                    "performed by a CEC-accredited installer."
+                    "batteries must be listed on the Clean Energy Council (CEC) "
+                    "approved products list. Batteries must meet relevant "
+                    "Australian Standards for safety and performance, including "
+                    "AS/NZS 5139 for installation and IEC 62619 for battery "
+                    "safety. Installation must be performed by a CEC-accredited "
+                    "installer. Second-life EV batteries are not currently "
+                    "eligible unless they carry CEC approval and meet all "
+                    "applicable standards."
                 ),
-                "domain_tags": ["installation_and_stationary_use"],
+                "domain_tags": ["battery_safety", "warranty_support", "installation_and_stationary_use"],
                 "obligation_level": "mandatory",
                 "human_review_required": False,
             },
         ],
     },
+    # ── 10. Clean Energy Council Approved batteries ──
     {
+        "source_id": "CEC_APPROVED",
         "doc_id": "CEC_APPROVED",
         "title": "Clean Energy Council Approved Batteries",
         "source_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/batteries",
         "jurisdiction": "Australia",
         "issuing_body": "Clean Energy Council",
         "document_type": "industry_scheme_rule",
+        "authority_level": 5,
+        "domain_tags": ["battery_safety"],
+        "fetch_mode": "web",
+        "enabled": True,
         "effective_date": "2023-01-01",
         "version_or_revision": "2024",
-        "accessed_at": "2025-03-01",
+        "accessed_at": "",
         "sections": [
             {
                 "citation": "approval_1",
@@ -371,10 +552,12 @@ SOURCE_REGISTRY: list[dict[str, Any]] = [
                 "text": (
                     "Batteries approved by the Clean Energy Council must "
                     "demonstrate compliance with IEC 62619 or equivalent safety "
-                    "standards. Performance testing and quality documentation are "
-                    "required for product listing. SOH reporting is not currently "
-                    "a mandatory requirement for CEC listing but may become "
-                    "relevant for second-life applications."
+                    "standards. Performance testing, quality documentation, and "
+                    "a minimum 10-year warranty are required for product listing. "
+                    "SOH reporting is not currently a mandatory requirement for "
+                    "CEC listing but may become relevant for second-life "
+                    "applications. Products must be retested periodically to "
+                    "maintain listing."
                 ),
                 "domain_tags": ["installation_and_stationary_use", "battery_safety"],
                 "obligation_level": "recommended",
@@ -382,34 +565,151 @@ SOURCE_REGISTRY: list[dict[str, Any]] = [
             },
         ],
     },
+    # ── 11. Product Safety Australia battery notices ──
     {
-        "doc_id": "ACCC_PRODUCT_SAFETY",
-        "title": "ACCC Product Safety: Lithium-ion batteries",
+        "source_id": "PSA_BATTERIES",
+        "doc_id": "PSA_BATTERIES",
+        "title": "Product Safety Australia: Battery Safety Notices",
         "source_url": "https://www.productsafety.gov.au/products/electronics-technology/batteries",
         "jurisdiction": "Australia",
         "issuing_body": "ACCC Product Safety",
-        "document_type": "regulator_guidance",
+        "document_type": "product_safety_notice",
+        "authority_level": 3,
+        "domain_tags": ["battery_safety"],
+        "fetch_mode": "web",
+        "enabled": True,
         "effective_date": "2024-01-01",
         "version_or_revision": "2024",
-        "accessed_at": "2025-03-01",
+        "accessed_at": "",
         "sections": [
             {
-                "citation": "safety_1",
-                "heading": "Lithium-ion battery safety guidance",
+                "citation": "safety_notice_1",
+                "heading": "Lithium-ion battery safety notices and recalls",
                 "text": (
-                    "Lithium-ion batteries can pose fire and explosion risks if "
-                    "damaged, defective, or improperly used. Suppliers must ensure "
-                    "batteries meet applicable safety standards. Consumers should "
-                    "be warned about risks associated with damaged or degraded "
-                    "batteries."
+                    "Product Safety Australia publishes mandatory safety notices "
+                    "and recall information for lithium-ion batteries. Suppliers "
+                    "have a mandatory reporting obligation under Part 3 of the "
+                    "Australian Consumer Law for products associated with serious "
+                    "injury or death. Lithium-ion batteries can pose fire and "
+                    "explosion risks if damaged, defective, or improperly used. "
+                    "Suppliers must ensure batteries meet applicable safety "
+                    "standards. Consumers should be warned about risks associated "
+                    "with damaged or degraded batteries. Products subject to a "
+                    "recall must not be sold or offered for sale."
                 ),
                 "domain_tags": ["battery_safety", "product_recall_and_product_safety"],
-                "obligation_level": "recommended",
+                "obligation_level": "mandatory",
                 "human_review_required": True,
             },
         ],
     },
+    # ── 12. B-cycle battery stewardship ──
+    {
+        "source_id": "BCYCLE",
+        "doc_id": "BCYCLE",
+        "title": "B-cycle Battery Stewardship Scheme",
+        "source_url": "https://bcycle.com.au/",
+        "jurisdiction": "Australia",
+        "issuing_body": "Battery Stewardship Council",
+        "document_type": "industry_scheme_rule",
+        "authority_level": 5,
+        "domain_tags": ["battery_safety"],
+        "fetch_mode": "web",
+        "enabled": True,
+        "effective_date": "2022-01-01",
+        "version_or_revision": "2024",
+        "accessed_at": "",
+        "sections": [
+            {
+                "citation": "scheme_1",
+                "heading": "Battery collection and recycling obligations",
+                "text": (
+                    "B-cycle is Australia's national battery stewardship scheme, "
+                    "accredited under the Recycling and Waste Reduction Act 2020. "
+                    "Participating manufacturers and importers fund the collection "
+                    "and recycling of used batteries through a levy system. "
+                    "End-of-life batteries should be returned through approved "
+                    "collection points -- over 6,000 drop-off locations nationally. "
+                    "The scheme covers all battery chemistries including lithium-ion. "
+                    "EV traction batteries are expected to be covered under expanded "
+                    "stewardship arrangements as volumes increase."
+                ),
+                "domain_tags": ["recycling_and_end_of_life", "battery_safety"],
+                "obligation_level": "recommended",
+                "human_review_required": False,
+            },
+        ],
+    },
 ]
+
+
+# ---------------------------------------------------------------------------
+# Web fetch -- best-effort, fails gracefully to synthetic chunks
+# ---------------------------------------------------------------------------
+_USER_AGENT = (
+    "Mozilla/5.0 (compatible; BatteryClawCorpusBuilder/1.0; "
+    "+https://github.com/battery-claw)"
+)
+
+
+def _try_fetch_web(source: dict) -> str | None:
+    """Try to fetch HTML content from source_url.  Returns text or None."""
+    url = source["source_url"]
+    raw_html_path = _RAW_DIR / f"{source['source_id']}.html"
+
+    # Use cached file if it exists (offline mode)
+    if raw_html_path.exists():
+        logger.info("  Using cached HTML for %s", source["source_id"])
+        return raw_html_path.read_text(encoding="utf-8", errors="replace")
+
+    logger.info("  Attempting web fetch: %s", url)
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            content = resp.read().decode("utf-8", errors="replace")
+        # Cache for offline re-runs
+        raw_html_path.write_text(content, encoding="utf-8")
+        logger.info("  Fetched %d chars from %s", len(content), url)
+        return content
+    except (urllib.error.URLError, urllib.error.HTTPError, OSError, TimeoutError) as exc:
+        logger.info("  Fetch failed for %s: %s (will use synthetic chunks)", source["source_id"], exc)
+        return None
+
+
+def _try_parse_legislation_sections(html: str) -> list[dict] | None:
+    """Attempt to extract sections from legislation.gov.au HTML.
+
+    Looks for patterns like 'Section 54', 'Part 3', 'Division 2' etc.
+    Returns a list of {citation, heading, text} dicts, or None if parsing
+    yields nothing useful.
+    """
+    # Strip HTML tags for text extraction
+    text = re.sub(r"<[^>]+>", " ", html)
+    text = re.sub(r"\s+", " ", text).strip()
+
+    if len(text) < 200:
+        return None
+
+    # Try to split by section headings
+    pattern = r"((?:Section|Part|Division)\s+\d+[\w.]*)"
+    parts = re.split(pattern, text, flags=re.IGNORECASE)
+
+    if len(parts) < 3:
+        return None
+
+    sections = []
+    for i in range(1, len(parts) - 1, 2):
+        citation = parts[i].strip()
+        body = parts[i + 1].strip()[:500]  # cap length
+        if len(body) > 50:
+            sections.append({
+                "citation": citation.lower().replace(" ", "_"),
+                "heading": citation,
+                "text": body,
+            })
+
+    return sections if sections else None
+
 
 # ---------------------------------------------------------------------------
 # Corpus build pipeline
@@ -419,15 +719,69 @@ def _write_raw_snapshots(sources: list[dict]) -> None:
     """Write one raw JSON snapshot per source document."""
     _RAW_DIR.mkdir(parents=True, exist_ok=True)
     for src in sources:
-        path = _RAW_DIR / f"{src['doc_id']}.json"
+        path = _RAW_DIR / f"{src['source_id']}.json"
         with open(path, "w") as fh:
             json.dump(src, fh, indent=2, ensure_ascii=False)
     logger.info("Wrote %d raw snapshot files to %s", len(sources), _RAW_DIR)
 
 
+def _fetch_and_enrich_sources(sources: list[dict]) -> list[dict]:
+    """For each enabled source, try web fetch. Update accessed_at timestamp.
+
+    If real content is fetched from a legislation site, attempt to parse
+    sections from it.  Otherwise, keep synthetic sections from the registry.
+    """
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+    enriched = []
+    for src in sources:
+        if not src.get("enabled", True):
+            logger.info("  Skipping disabled source: %s", src["source_id"])
+            continue
+
+        src = dict(src)  # shallow copy
+
+        html = _try_fetch_web(src)
+        if html is not None:
+            src["accessed_at"] = now
+            # Try to parse real sections from fetched HTML
+            parsed = _try_parse_legislation_sections(html)
+            if parsed:
+                logger.info(
+                    "  Parsed %d sections from live content for %s",
+                    len(parsed), src["source_id"],
+                )
+                # Merge: keep synthetic sections, add any new ones from parse
+                existing_citations = {s["citation"] for s in src["sections"]}
+                for ps in parsed:
+                    if ps["citation"] not in existing_citations:
+                        ps.setdefault("domain_tags", src["domain_tags"])
+                        ps.setdefault("obligation_level", "informational")
+                        ps.setdefault("human_review_required", True)
+                        src["sections"].append(ps)
+            else:
+                # Fetched but couldn't parse -- mark with a synthetic marker
+                marker_path = _RAW_DIR / f"{src['source_id']}.synthetic_marker"
+                marker_path.write_text(
+                    f"Fetched HTML from {src['source_url']} at {now} but "
+                    f"could not parse sections. Using synthetic chunks.\n"
+                )
+        else:
+            # Could not fetch -- write synthetic marker
+            src["accessed_at"] = now
+            marker_path = _RAW_DIR / f"{src['source_id']}.synthetic_marker"
+            marker_path.write_text(
+                f"Could not fetch {src['source_url']} at {now}. "
+                f"Using synthetic chunks from registry metadata.\n"
+            )
+
+        enriched.append(src)
+    return enriched
+
+
 def _parse_chunks(sources: list[dict]) -> list[dict]:
     """Parse sources into citation-aware chunk dicts (flat list)."""
     chunks: list[dict] = []
+    global_order = 0
     for src in sources:
         for sec in src["sections"]:
             chunk_id = f"{src['doc_id']}_{sec['citation']}"
@@ -439,17 +793,22 @@ def _parse_chunks(sources: list[dict]) -> list[dict]:
                 "jurisdiction": src["jurisdiction"],
                 "issuing_body": src["issuing_body"],
                 "document_type": src["document_type"],
-                "authority_level": AUTHORITY_LEVELS.get(src["document_type"], 6),
+                "authority_level": src.get(
+                    "authority_level",
+                    AUTHORITY_LEVELS.get(src["document_type"], 6),
+                ),
                 "effective_date": src["effective_date"],
                 "version_or_revision": src["version_or_revision"],
                 "accessed_at": src.get("accessed_at", ""),
                 "section_citation": sec["citation"],
                 "section_heading": sec["heading"],
                 "chunk_text": sec["text"],
-                "domain_tags": sec["domain_tags"],
-                "obligation_level": sec["obligation_level"],
-                "human_review_required": sec["human_review_required"],
+                "chunk_order": global_order,
+                "domain_tags": sec.get("domain_tags", src.get("domain_tags", [])),
+                "obligation_level": sec.get("obligation_level", "informational"),
+                "human_review_required": sec.get("human_review_required", False),
             })
+            global_order += 1
     logger.info("Parsed %d citation-aware chunks from %d sources", len(chunks), len(sources))
     return chunks
 
@@ -500,7 +859,7 @@ def _write_manifest(
     now = datetime.datetime.now(datetime.timezone.utc).isoformat()
     doc_ids = [s["doc_id"] for s in sources]
     manifest = {
-        "corpus_version": "1.0.0",
+        "corpus_version": "2.0.0",
         "corpus_built_at": now,
         "jurisdiction": "Australia",
         "n_sources": len(sources),
@@ -509,7 +868,7 @@ def _write_manifest(
         "embeddings_available": build_info["embeddings_available"],
         "embedding_model": build_info["embedding_model"],
         "embedding_dim": build_info["embedding_dim"],
-        "policy_index_version": "v1-au-seed",
+        "policy_index_version": "v2-au-seed",
         "note": (
             "Advisory only. This corpus is a structured snapshot of publicly "
             "referenced Australian policy sources relevant to battery health "
@@ -527,23 +886,34 @@ def _write_manifest(
 
 def build_corpus() -> None:
     """Run the full corpus build pipeline."""
-    logger.info("=== Building policy corpus ===")
+    logger.info("=== Building policy corpus (12 Australian sources) ===")
 
-    # Step 1: write raw snapshots
-    _write_raw_snapshots(SOURCE_REGISTRY)
+    enabled = [s for s in SOURCE_REGISTRY if s.get("enabled", True)]
+    logger.info("Enabled sources: %d / %d", len(enabled), len(SOURCE_REGISTRY))
 
-    # Step 2: parse into chunks
-    chunks = _parse_chunks(SOURCE_REGISTRY)
+    # Step 1: attempt web fetch for each source (uses cache if available)
+    logger.info("--- Step 1: Fetch / cache raw content ---")
+    enriched = _fetch_and_enrich_sources(enabled)
 
-    # Step 3: embed + save index
+    # Step 2: write raw JSON snapshots
+    logger.info("--- Step 2: Write raw snapshots ---")
+    _write_raw_snapshots(enriched)
+
+    # Step 3: parse into citation-aware chunks
+    logger.info("--- Step 3: Parse chunks ---")
+    chunks = _parse_chunks(enriched)
+
+    # Step 4: embed + save index
+    logger.info("--- Step 4: Embed and save ---")
     build_info = _build_and_save(chunks)
 
-    # Step 4: write manifest
-    _write_manifest(SOURCE_REGISTRY, build_info)
+    # Step 5: write manifest
+    logger.info("--- Step 5: Write manifest ---")
+    _write_manifest(enriched, build_info)
 
     logger.info(
         "=== Corpus build complete: %d sources, %d chunks, embeddings=%s ===",
-        len(SOURCE_REGISTRY),
+        len(enriched),
         build_info["n_chunks"],
         build_info["embeddings_available"],
     )

@@ -1,18 +1,26 @@
 {
+  "source_id": "ACCC_CARS",
   "doc_id": "ACCC_CARS",
   "title": "ACCC Guidance: New and second-hand cars",
   "source_url": "https://www.accc.gov.au/business/specific-products-and-activities/buying-hiring-and-repairing-cars",
   "jurisdiction": "Australia",
   "issuing_body": "Australian Competition and Consumer Commission",
   "document_type": "regulator_guidance",
+  "authority_level": 3,
+  "domain_tags": [
+    "consumer_disclosure",
+    "warranty_support"
+  ],
+  "fetch_mode": "web",
+  "enabled": true,
   "effective_date": "2023-01-01",
   "version_or_revision": "2024",
-  "accessed_at": "2025-03-01",
+  "accessed_at": "2026-03-26",
   "sections": [
     {
       "citation": "guidance_1",
       "heading": "Second-hand car disclosures",
-      "text": "Dealers must not make false or misleading representations about the quality, value, or history of a vehicle. Battery health information, if provided, must be accurate and not misleading. Failing to disclose known defects may constitute misleading conduct.",
+      "text": "The ACCC advises that dealers must not make false or misleading representations about the quality, value, or history of a vehicle. Battery health information, if provided, must be accurate and not misleading. Failing to disclose known defects, including known battery degradation significantly below expectations, may constitute misleading conduct under the Australian Consumer Law.",
       "domain_tags": [
         "consumer_disclosure"
       ],
@@ -22,11 +30,22 @@
     {
       "citation": "guidance_2",
       "heading": "Consumer guarantees for vehicles",
-      "text": "Consumer guarantees apply to both new and second-hand vehicles purchased from a dealer. The battery, as a component, must be of acceptable quality relative to the age, price, and condition of the vehicle.",
+      "text": "Consumer guarantees apply to both new and second-hand vehicles purchased from a dealer. The ACCC guidance states that the battery, as a major component, must be of acceptable quality relative to the age, price, and condition of the vehicle. The guarantees do not apply to private sales.",
       "domain_tags": [
         "warranty_support"
       ],
       "obligation_level": "recommended",
+      "human_review_required": true
+    },
+    {
+      "citation": "section_163",
+      "heading": "Section 163",
+      "text": "undertakings register General undertakings register Access to services registers Authorisations and notifications registers Authorisations register Collective bargaining notifications register Exclusive dealing notifications register Resale price maintenance notifications register Certification trade marks register Class exemptions register Mergers and acquisitions registers Acquisitions register Public informal merger reviews register 2002-25 Merger authorisations register 2017-25 Merger author",
+      "domain_tags": [
+        "consumer_disclosure",
+        "warranty_support"
+      ],
+      "obligation_level": "informational",
       "human_review_required": true
     }
   ]

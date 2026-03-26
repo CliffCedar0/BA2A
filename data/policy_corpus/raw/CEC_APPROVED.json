@@ -1,18 +1,25 @@
 {
+  "source_id": "CEC_APPROVED",
   "doc_id": "CEC_APPROVED",
   "title": "Clean Energy Council Approved Batteries",
   "source_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/batteries",
   "jurisdiction": "Australia",
   "issuing_body": "Clean Energy Council",
   "document_type": "industry_scheme_rule",
+  "authority_level": 5,
+  "domain_tags": [
+    "battery_safety"
+  ],
+  "fetch_mode": "web",
+  "enabled": true,
   "effective_date": "2023-01-01",
   "version_or_revision": "2024",
-  "accessed_at": "2025-03-01",
+  "accessed_at": "2026-03-26",
   "sections": [
     {
       "citation": "approval_1",
       "heading": "Battery approval criteria",
-      "text": "Batteries approved by the Clean Energy Council must demonstrate compliance with IEC 62619 or equivalent safety standards. Performance testing and quality documentation are required for product listing. SOH reporting is not currently a mandatory requirement for CEC listing but may become relevant for second-life applications.",
+      "text": "Batteries approved by the Clean Energy Council must demonstrate compliance with IEC 62619 or equivalent safety standards. Performance testing, quality documentation, and a minimum 10-year warranty are required for product listing. SOH reporting is not currently a mandatory requirement for CEC listing but may become relevant for second-life applications. Products must be retested periodically to maintain listing.",
       "domain_tags": [
         "installation_and_stationary_use",
         "battery_safety"

@@ -986,10 +986,8 @@ def build_evidence_package(rec, y_pred, y_std, algo_family, importance=None,
     }
 
 
-def run_llm_audit(evidence_packages, n_audit=10):
-    from batteryclaw.audit_agent import (
-        _assess_report, _llm_constrained_report, _llm_unconstrained_report,
-    )
+def run_llm_audit(evidence_packages, n_audit=10, retrieval_index=None, policy_corpus=None):
+    from batteryclaw.audit_agent import run_audit_agent
     rng = np.random.RandomState(123)
     sample_idx = rng.choice(len(evidence_packages), min(n_audit, len(evidence_packages)), replace=False)
 
@@ -999,15 +997,14 @@ def run_llm_audit(evidence_packages, n_audit=10):
         vid = ep["input_segment_metadata"]["vehicle_id"]
         print(f"    LLM audit {i+1}/{n_audit}: {vid}")
         try:
-            unc = _llm_unconstrained_report(ep, "ok")
-            con = _llm_constrained_report(ep, "ok")
-            a_assess = _assess_report(unc, ep, constrained=False)
-            b_assess = _assess_report(con, ep, constrained=True)
-            results.append({
-                "vehicle_id": vid, "algorithm": ep["algorithm_family"],
-                "unconstrained_report": unc, "constrained_report": con,
-                "path_a": a_assess, "path_b": b_assess,
-            })
+            result = run_audit_agent(
+                ep, vid, status="ok",
+                retrieval_index=retrieval_index,
+                policy_corpus=policy_corpus,
+                retrieval_enabled=retrieval_index is not None,
+                policy_enabled=policy_corpus is not None,
+            )
+            results.append(result)
         except Exception as e:
             print(f"      Error: {e}")
             results.append({"vehicle_id": vid, "error": str(e)})
@@ -1582,7 +1579,7 @@ def main():
     # ── Build retrieval index from training records ──
     print("\n[4b/7] Building retrieval evidence index...")
     try:
-        from batteryclaw.retrieval import build_evidence_index, build_retrieval_context, build_retrieval_context_fallback
+        from batteryclaw.retrieval import build_evidence_index
         retrieval_index = build_evidence_index(records, vehicle_id_field="car")
         retrieval_enabled = retrieval_index._embeddings is not None
         print(f"  Retrieval index: {len(retrieval_index.items)} items, enabled={retrieval_enabled}")
@@ -1611,37 +1608,11 @@ def main():
                                              fleet_records=records)
                      for i in range(len(test))]
 
-    # ── Attach retrieval context to RF evidence packages ──
-    if retrieval_enabled and retrieval_index is not None:
-        print("  Attaching retrieval context to evidence packages...")
-        for ep in evidence_rf:
-            vid = ep.get("input_segment_metadata", {}).get("vehicle_id", "unknown")
-            try:
-                rc = build_retrieval_context(ep, retrieval_index, vid, top_k=5)
-                ep["retrieval_context"] = rc
-            except Exception as e:
-                ep["retrieval_context"] = build_retrieval_context_fallback(vid, str(e))
-        # Also attach to SVR evidence for comparison
-        for ep in evidence_svr:
-            vid = ep.get("input_segment_metadata", {}).get("vehicle_id", "unknown")
-            try:
-                rc = build_retrieval_context(ep, retrieval_index, vid, top_k=5)
-                ep["retrieval_context"] = rc
-            except Exception as e:
-                ep["retrieval_context"] = build_retrieval_context_fallback(vid, str(e))
-        n_with_rc = sum(1 for ep in evidence_rf if ep.get("retrieval_context", {}).get("retrieval_enabled"))
-        print(f"  RF evidence: {n_with_rc}/{len(evidence_rf)} with retrieval context")
-    else:
-        for ep in evidence_rf + evidence_svr:
-            vid = ep.get("input_segment_metadata", {}).get("vehicle_id", "unknown")
-            ep["retrieval_context"] = build_retrieval_context_fallback(vid) if not retrieval_enabled else {}
-
-    # ── Attach policy context to RF + SVR evidence packages ──
-    print("  Building policy context (local corpus → fallback to hardcoded)...")
+    # ── Load policy corpus (setup only — per-package injection handled by run_audit_agent) ──
+    print("  Loading policy corpus (local corpus → fallback to hardcoded)...")
     try:
         from batteryclaw.policy_retrieval import (
-            load_local_corpus, build_australian_corpus, build_policy_context,
-            build_policy_context_fallback, detect_compliance_gaps,
+            load_local_corpus, build_australian_corpus,
         )
         policy_corpus = load_local_corpus()
         if policy_corpus is None:
@@ -1653,23 +1624,6 @@ def main():
         print(f"  Policy retrieval unavailable: {e}")
         policy_enabled = False
         policy_corpus = None
-
-    if policy_enabled and policy_corpus is not None:
-        for ep in evidence_rf + evidence_svr:
-            try:
-                pc = build_policy_context(ep, policy_corpus, jurisdiction="Australia")
-                ep["policy_context"] = pc
-                ep["compliance_gaps"] = detect_compliance_gaps(ep, pc)
-            except Exception as e:
-                ep["policy_context"] = build_policy_context_fallback(reason=str(e))
-                ep["compliance_gaps"] = []
-        n_policy = sum(1 for ep in evidence_rf if ep.get("policy_context", {}).get("retrieved_hits"))
-        n_gaps = sum(len(ep.get("compliance_gaps", [])) for ep in evidence_rf)
-        print(f"  RF: {n_policy}/{len(evidence_rf)} with policy hits, {n_gaps} compliance gaps total")
-    else:
-        for ep in evidence_rf + evidence_svr:
-            ep["policy_context"] = build_policy_context_fallback() if not policy_enabled else {}
-            ep["compliance_gaps"] = []
 
     # RQ2 metrics
     from batteryclaw.audit_agent import _run_consistency_check
@@ -1695,9 +1649,11 @@ def main():
     else:
         print("\n[6/7] Running LLM Audit Agent (Qwen 2.5:7b)...")
         print("  RF (A2A) audit reports...")
-        llm_rf = run_llm_audit(evidence_rf, n_audit=10)
+        llm_rf = run_llm_audit(evidence_rf, n_audit=10,
+                               retrieval_index=retrieval_index, policy_corpus=policy_corpus)
         print("  SVR (A2A) audit reports...")
-        llm_svr = run_llm_audit(evidence_svr, n_audit=5)
+        llm_svr = run_llm_audit(evidence_svr, n_audit=5,
+                                retrieval_index=retrieval_index, policy_corpus=policy_corpus)
 
     # ══════════════════════════════════════════════════════════════════════
     # OUTPUT

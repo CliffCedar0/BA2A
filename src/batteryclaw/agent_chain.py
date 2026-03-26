@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .audit_agent import AuditAgentOutput, run_audit_agent
+from .audit_agent import AuditAgentOutput, run_audit_agent_legacy
 from .computation_agent import ComputationAgentOutput, run_computation_agent
 from .perception_agent import PerceptionAgentOutput, run_perception_agent
 from .reporting import render_markdown_report
@@ -36,7 +36,7 @@ def run_agent_chain(request) -> AgentChainResult:
     ground_truth = getattr(request, "ground_truth_soh", None)
     computation = run_computation_agent(perception, ground_truth_soh=ground_truth)
     constrained_report = render_markdown_report(computation.evidence)
-    audit = run_audit_agent(computation, constrained_report)
+    audit = run_audit_agent_legacy(computation, constrained_report)
     return AgentChainResult(
         status=perception.status,
         triage=triage,

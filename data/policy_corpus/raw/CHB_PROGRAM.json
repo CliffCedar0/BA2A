@@ -1,19 +1,29 @@
 {
+  "source_id": "CHB_PROGRAM",
   "doc_id": "CHB_PROGRAM",
   "title": "Cheaper Home Batteries Program",
   "source_url": "https://www.dcceew.gov.au/energy/programs/cheaper-home-batteries/eligibility-information",
   "jurisdiction": "Australia",
-  "issuing_body": "DCCEEW",
+  "issuing_body": "Department of Climate Change, Energy, the Environment and Water",
   "document_type": "government_program_rule",
+  "authority_level": 4,
+  "domain_tags": [
+    "battery_safety",
+    "warranty_support"
+  ],
+  "fetch_mode": "web",
+  "enabled": true,
   "effective_date": "2024-01-01",
   "version_or_revision": "2024",
-  "accessed_at": "2025-03-01",
+  "accessed_at": "2026-03-26",
   "sections": [
     {
       "citation": "eligibility_1",
       "heading": "Battery eligibility requirements",
-      "text": "To be eligible for the Cheaper Home Batteries subsidy, batteries must be listed on the Clean Energy Council approved products list. Batteries must meet relevant Australian Standards for safety and performance. Installation must be performed by a CEC-accredited installer.",
+      "text": "To be eligible for the Cheaper Home Batteries subsidy, batteries must be listed on the Clean Energy Council (CEC) approved products list. Batteries must meet relevant Australian Standards for safety and performance, including AS/NZS 5139 for installation and IEC 62619 for battery safety. Installation must be performed by a CEC-accredited installer. Second-life EV batteries are not currently eligible unless they carry CEC approval and meet all applicable standards.",
       "domain_tags": [
+        "battery_safety",
+        "warranty_support",
         "installation_and_stationary_use"
       ],
       "obligation_level": "mandatory",

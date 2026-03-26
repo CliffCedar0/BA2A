@@ -1,0 +1,80 @@
+{
+  "source_id": "WHS_REG_2011",
+  "doc_id": "WHS_REG_2011",
+  "title": "Work Health and Safety Regulations 2011",
+  "source_url": "https://www.legislation.gov.au/F2011L02664/latest/text",
+  "jurisdiction": "Australia",
+  "issuing_body": "Australian Parliament",
+  "document_type": "regulation",
+  "authority_level": 1,
+  "domain_tags": [
+    "battery_safety"
+  ],
+  "fetch_mode": "web",
+  "enabled": true,
+  "effective_date": "2011-01-01",
+  "version_or_revision": "2024",
+  "accessed_at": "2026-03-26",
+  "sections": [
+    {
+      "citation": "Part 7.1",
+      "heading": "Hazardous chemicals -- general provisions (batteries as hazardous chemicals)",
+      "text": "Part 7.1 of the Work Health and Safety Regulations 2011 regulates the use, handling, and storage of hazardous chemicals at workplaces. Lithium-ion batteries contain hazardous substances including lithium salts and organic electrolytes. A PCBU must ensure that hazardous chemicals are correctly identified, labelled, and stored in accordance with the Globally Harmonized System of Classification and Labelling of Chemicals (GHS). Safety data sheets must be available and workers must be trained in safe handling. Specific requirements apply when batteries are damaged, swollen, or showing signs of thermal runaway risk.",
+      "domain_tags": [
+        "battery_safety"
+      ],
+      "obligation_level": "mandatory",
+      "human_review_required": true
+    },
+    {
+      "citation": "part_24",
+      "heading": "Part 24",
+      "text": "(Falls in Construction). Legislation text View document Select value Legislative instrument Filter active Table of contents Enter text to search the table of contents Collapse Chapter&nbsp;1—Preliminary Part&nbsp;1.1—Introductory matters 1 Name of Regulations 3 Authorising provisions 5 Definitions 6 Determination of safety management system 6A Meaning of corresponding WHS law 6B Meaning of court 6C Meaning of public authority 7 Meaning of person conducting a business or undertaking—persons exclu",
+      "domain_tags": [
+        "battery_safety"
+      ],
+      "obligation_level": "informational",
+      "human_review_required": true
+    },
+    {
+      "citation": "division_66",
+      "heading": "Division 66",
+      "text": "Managing risks to health and safety 67 Confined space entry permit 68 Signage 69 Communication and safety monitoring 70 Specific control—connected plant and services 71 Specific control—atmosphere 72 Specific control—flammable gases and vapours 73 Specific control—fire and explosion 74 Emergency procedures 75 Personal protective equipment in emergencies 76 Information, training and instruction for workers 77 Confined space entry permit and risk assessment must be kept Collapse Part&nbsp;4.4—Fall",
+      "domain_tags": [
+        "battery_safety"
+      ],
+      "obligation_level": "informational",
+      "human_review_required": true
+    },
+    {
+      "citation": "division_282",
+      "heading": "Division 282",
+      "text": "Changes to information 283 Amendment of registration imposed by regulator 284 Amendment on application by registration holder 285 Minor corrections to registration 286 Regulator to give amended registration document 287 Registration holder to return registration document 288 Replacement registration document Collapse Division&nbsp;6—Cancellation of registration 288A Application of",
+      "domain_tags": [
+        "battery_safety"
+      ],
+      "obligation_level": "informational",
+      "human_review_required": true
+    },
+    {
+      "citation": "division_288b",
+      "heading": "Division 288B",
+      "text": "Regulator may cancel registration 288C Cancellation process 288D Registration holder to return registration document Collapse Chapter&nbsp;6—Construction work Collapse Part&nbsp;6.1—Preliminary 289 Meaning of construction work 290 Meaning of structure 291 Meaning of high risk construction work 292 Meaning of construction project 293 Meaning of principal contractor Collapse Part&nbsp;6.2—Duties of designer of structure and person who commissions construction work 294 Person who commissions work m",
+      "domain_tags": [
+        "battery_safety"
+      ],
+      "obligation_level": "informational",
+      "human_review_required": true
+    },
+    {
+      "citation": "part_24",
+      "heading": "Part 24",
+      "text": "(Falls in Construction).\",\"status\":\"InForce\",\"hasCommencedUnincorporatedAmendments\":false,\"originatingBillUri\":null,\"asMadeRegisteredAt\":\"2011-12-14T14:05:16.8500000\",\"optionalSeriesNumber\":null,\"year\":2011,\"number\":262,\"seriesType\":\"SLI\",\"nameHistory\":[{\"name\":\"Work Health and Safety Regulations 2011\",\"start\":\"2011-12-14T00:00:00\",\"affecterTitleId\":null,\"affecterName\":null}],\"namePossibleFuture\":[],\"statusHistory\":[{\"status\":\"InForce\",\"start\":\"2011-12-14T00:00:00\",\"reasons\":[]}],\"statusPossible",
+      "domain_tags": [
+        "battery_safety"
+      ],
+      "obligation_level": "informational",
+      "human_review_required": true
+    }
+  ]
+}

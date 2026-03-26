@@ -1,0 +1,91 @@
+{
+  "source_id": "WHS_ACT_2011",
+  "doc_id": "WHS_ACT_2011",
+  "title": "Work Health and Safety Act 2011",
+  "source_url": "https://www.legislation.gov.au/C2011A00137",
+  "jurisdiction": "Australia",
+  "issuing_body": "Australian Parliament",
+  "document_type": "statute",
+  "authority_level": 1,
+  "domain_tags": [
+    "battery_safety"
+  ],
+  "fetch_mode": "web",
+  "enabled": true,
+  "effective_date": "2011-01-01",
+  "version_or_revision": "2024",
+  "accessed_at": "2026-03-26",
+  "sections": [
+    {
+      "citation": "s19",
+      "heading": "Primary duty of care",
+      "text": "Section 19 of the Work Health and Safety Act 2011 imposes a primary duty of care on a person conducting a business or undertaking (PCBU) to ensure, so far as is reasonably practicable, the health and safety of workers and other persons who may be affected by the carrying out of work. This includes managing risks from lithium-ion battery storage, charging, handling, and disposal in workplace settings such as dealerships, workshops, and fleet depots.",
+      "domain_tags": [
+        "battery_safety",
+        "transport_and_storage"
+      ],
+      "obligation_level": "mandatory",
+      "human_review_required": true
+    },
+    {
+      "citation": "division_84",
+      "heading": "Division 84",
+      "text": "Right of worker to cease unsafe work 85 Health and safety representative may direct that unsafe work cease 86 Worker to notify if ceases work 87 Alternative work 88 Continuity of engagement of worker 89 Request to regulator to appoint inspector to assist Collapse Division&nbsp;7—Provisional improvement notices 90 Provisional improvement notices 91 Provisional improvement notice to be in writing 92 Contents of provisional improvement notice 93 Provisional improvement notice may give directions to",
+      "domain_tags": [
+        "battery_safety"
+      ],
+      "obligation_level": "informational",
+      "human_review_required": true
+    },
+    {
+      "citation": "part_148",
+      "heading": "Part 148",
+      "text": "Unauthorised use or disclosure of information or documents Collapse Division&nbsp;8—General 149 Return of WHS entry permits 150 Union to provide information to authorising authority 151 Register of WHS entry permit holders Collapse Part&nbsp;8—The regulator Collapse Division&nbsp;1—Functions of regulator 152 Functions of regulator 153 Powers of regulator 154 Delegation by regulator Collapse Division&nbsp;2—Powers of regulator to obtain information 155 Powers of regulator to obtain information Co",
+      "domain_tags": [
+        "battery_safety"
+      ],
+      "obligation_level": "informational",
+      "human_review_required": true
+    },
+    {
+      "citation": "division_203",
+      "heading": "Division 203",
+      "text": "Notice to be in writing 204 Directions in notices 205 Recommendations in notice 206 Changes to notice by inspector 207 Regulator may vary or cancel notice 208 Formal irregularities or defects in notice 209 Issue and giving of notice 210 Display of notice Collapse Division&nbsp;5—Remedial action 211 When regulator may carry out action 212 Power of the regulator to take other remedial action 213 Costs of remedial or other action Collapse Division&nbsp;6—Injunctions 214 Application of",
+      "domain_tags": [
+        "battery_safety"
+      ],
+      "obligation_level": "informational",
+      "human_review_required": true
+    },
+    {
+      "citation": "division_215",
+      "heading": "Division 215",
+      "text": "Injunctions for noncompliance with notices Collapse Part&nbsp;11—Enforceable undertakings 216 Regulator may accept WHS undertakings 217 Notice of decision and reasons for decision 218 When a WHS undertaking is enforceable 219 Compliance with WHS undertaking 220 Contravention of WHS undertaking 221 Withdrawal or variation of WHS undertaking 222 Proceeding for alleged contravention Collapse Part&nbsp;12—Review of decisions Collapse Division&nbsp;1—Reviewable decisions 223 Which decisions are revie",
+      "domain_tags": [
+        "battery_safety"
+      ],
+      "obligation_level": "informational",
+      "human_review_required": true
+    },
+    {
+      "citation": "division_235",
+      "heading": "Division 235",
+      "text": "Orders generally 236 Adverse publicity orders 237 Orders for restoration 238 Work health and safety project orders 239 Release on the giving of a court ordered WHS undertaking 240 Injunctions 241 Training orders 242 Offence to fail to comply with order Collapse Division&nbsp;3—Infringement notices 243 Infringement notices 243A Matters to be included in an infringement notice 243B Extension of time to pay amount 243C Withdrawal of an infringement notice 243D Effect of payment of amount 243E Effec",
+      "domain_tags": [
+        "battery_safety"
+      ],
+      "obligation_level": "informational",
+      "human_review_required": true
+    },
+    {
+      "citation": "part_3b",
+      "heading": "Part 3B",
+      "text": "Establishment of the Family and Injured Workers Advisory Committee 3C Functions of the Advisory Committee 3D Membership of the Advisory Committee 3E Appointment of Advisory Committee members 3F Invited participants 3G Acting appointments 3H Remuneration and allowances 3J Leave of absence 3K Disclosure of interests to the Minister 3L Disclosure of interests to the Advisory Committee 3M Resignation 3N Termination of appointment 3P Other terms and conditions 3Q Meetings and procedures 3R Administra",
+      "domain_tags": [
+        "battery_safety"
+      ],
+      "obligation_level": "informational",
+      "human_review_required": true
+    }
+  ]
+}

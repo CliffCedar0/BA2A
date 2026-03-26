@@ -287,6 +287,24 @@ def build_retrieval_context(
     return retrieval_context
 
 
+def run_retrieval_support_skill(evidence_package: dict, vehicle_id: str, retrieval_index, top_k: int = 5) -> dict:
+    """Internal retrieval skill for the Audit Agent.
+
+    Wraps existing retrieval logic so the Audit Agent can invoke retrieval
+    as an internal skill rather than requiring external injection.
+
+    Returns a retrieval_context dict ready to merge into an evidence_package.
+    """
+    if retrieval_index is None:
+        return build_retrieval_context_fallback(vehicle_id, reason="retrieval_index_not_provided")
+
+    try:
+        return build_retrieval_context(evidence_package, retrieval_index, vehicle_id, top_k=top_k)
+    except Exception as e:
+        logger.warning("Retrieval support skill failed for %s: %s", vehicle_id, e)
+        return build_retrieval_context_fallback(vehicle_id, reason=str(e))
+
+
 def build_retrieval_context_fallback(vehicle_id: str, reason: str = "embedding_model_unavailable") -> dict:
     """Return a fallback retrieval_context when retrieval is unavailable."""
     return {

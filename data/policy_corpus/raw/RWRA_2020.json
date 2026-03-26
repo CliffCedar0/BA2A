@@ -1,20 +1,28 @@
 {
+  "source_id": "RWRA_2020",
   "doc_id": "RWRA_2020",
   "title": "Recycling and Waste Reduction Act 2020",
   "source_url": "https://www.legislation.gov.au/C2020A00119/latest",
   "jurisdiction": "Australia",
   "issuing_body": "Australian Parliament",
   "document_type": "statute",
+  "authority_level": 1,
+  "domain_tags": [
+    "battery_safety"
+  ],
+  "fetch_mode": "web",
+  "enabled": true,
   "effective_date": "2020-12-16",
   "version_or_revision": "2024",
-  "accessed_at": "2025-03-01",
+  "accessed_at": "2026-03-26",
   "sections": [
     {
-      "citation": "part_4",
+      "citation": "Part 3",
       "heading": "Product stewardship",
-      "text": "Products with significant environmental impact at end-of-life may be subject to product stewardship obligations. This includes batteries. Manufacturers and importers may need to participate in approved stewardship schemes.",
+      "text": "Part 3 of the Recycling and Waste Reduction Act 2020 establishes a framework for product stewardship. Products that have a significant impact on the environment at end-of-life may be subject to voluntary, co-regulatory, or mandatory product stewardship obligations. The Minister may declare a class of products to be subject to mandatory product stewardship if voluntary arrangements are inadequate. Batteries, including lithium-ion batteries used in electric vehicles, are identified as a priority product. Manufacturers and importers may need to participate in approved stewardship schemes, fund collection and recycling infrastructure, and report on outcomes.",
       "domain_tags": [
-        "recycling_and_end_of_life"
+        "recycling_and_end_of_life",
+        "battery_safety"
       ],
       "obligation_level": "mandatory",
       "human_review_required": false

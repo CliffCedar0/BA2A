@@ -1,0 +1,31 @@
+{
+  "source_id": "PSA_BATTERIES",
+  "doc_id": "PSA_BATTERIES",
+  "title": "Product Safety Australia: Battery Safety Notices",
+  "source_url": "https://www.productsafety.gov.au/products/electronics-technology/batteries",
+  "jurisdiction": "Australia",
+  "issuing_body": "ACCC Product Safety",
+  "document_type": "product_safety_notice",
+  "authority_level": 3,
+  "domain_tags": [
+    "battery_safety"
+  ],
+  "fetch_mode": "web",
+  "enabled": true,
+  "effective_date": "2024-01-01",
+  "version_or_revision": "2024",
+  "accessed_at": "2026-03-26",
+  "sections": [
+    {
+      "citation": "safety_notice_1",
+      "heading": "Lithium-ion battery safety notices and recalls",
+      "text": "Product Safety Australia publishes mandatory safety notices and recall information for lithium-ion batteries. Suppliers have a mandatory reporting obligation under Part 3 of the Australian Consumer Law for products associated with serious injury or death. Lithium-ion batteries can pose fire and explosion risks if damaged, defective, or improperly used. Suppliers must ensure batteries meet applicable safety standards. Consumers should be warned about risks associated with damaged or degraded batteries. Products subject to a recall must not be sold or offered for sale.",
+      "domain_tags": [
+        "battery_safety",
+        "product_recall_and_product_safety"
+      ],
+      "obligation_level": "mandatory",
+      "human_review_required": true
+    }
+  ]
+}
