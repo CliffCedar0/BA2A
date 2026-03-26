@@ -220,6 +220,71 @@ _FEATURE_INTERP = {
 
 
 # ---------------------------------------------------------------------------
+# Ref resolver — resolved display values for evidence references
+# ---------------------------------------------------------------------------
+
+def _resolve_ref_display(ep: dict, path: str) -> dict:
+    """Resolve a dot-separated evidence ref path to a display-ready dict.
+
+    Returns {"ref_path": str, "resolved": bool, "value": any, "display_value": str}.
+    """
+    parts = path.split(".")
+    current = ep
+    for part in parts:
+        if isinstance(current, dict) and part in current:
+            current = current[part]
+        elif isinstance(current, list):
+            # Lists don't support named traversal; treat as terminal
+            break
+        else:
+            return {"ref_path": path, "resolved": False, "value": None, "display_value": "unavailable"}
+
+    # Format the resolved value
+    value = current
+    if value is None:
+        return {"ref_path": path, "resolved": False, "value": None, "display_value": "unavailable"}
+
+    if isinstance(value, float):
+        display = f"{value:.4f}"
+    elif isinstance(value, list):
+        if len(value) == 2 and all(isinstance(v, (int, float)) for v in value):
+            lo = f"{value[0]:.4f}" if isinstance(value[0], float) else str(value[0])
+            hi = f"{value[1]:.4f}" if isinstance(value[1], float) else str(value[1])
+            display = f"[{lo}, {hi}]"
+        else:
+            display = str(value)
+    elif isinstance(value, str):
+        display = value
+    elif isinstance(value, dict):
+        # Extract key fields compactly — special handling for policy hits
+        if "title" in value and "section_citation" in value:
+            display = f"{value['title']} §{value['section_citation']}"
+        else:
+            key_fields = {k: v for k, v in value.items()
+                         if isinstance(v, (str, int, float)) and k not in ("source_url",)}
+            parts_out = [f"{k}={v}" for k, v in list(key_fields.items())[:4]]
+            display = ", ".join(parts_out) if parts_out else str(value)
+    else:
+        display = str(value)
+
+    return {"ref_path": path, "resolved": True, "value": value, "display_value": display}
+
+
+def _trim_excerpt(text: str, lo: int = 160, hi: int = 240) -> str:
+    """Trim text to between lo and hi characters, ending with '...' if truncated."""
+    if not text or not isinstance(text, str):
+        return "unavailable"
+    if len(text) <= hi:
+        return text
+    # Cut at hi, then back up to last space
+    cut = text[:hi]
+    last_space = cut.rfind(" ", lo)
+    if last_space > lo:
+        return cut[:last_space] + "..."
+    return cut[:hi] + "..."
+
+
+# ---------------------------------------------------------------------------
 # Path B: deterministic atomic claim-trace report (v6)
 # ---------------------------------------------------------------------------
 
@@ -631,7 +696,28 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         L.append(f"### {heading}")
         for c in group_claims:
             L.append(f"- **Conclusion**: {c['text']}")
-            L.append(f"  - Why: confidence `{c['confidence']}`, refs: {', '.join(f'`{r}`' for r in c['evidence_refs'])}")
+            L.append(f"  - Why: {c['confidence']} confidence")
+            for ref in c["evidence_refs"]:
+                resolved = _resolve_ref_display(ep, ref)
+                L.append(f"  - Evidence: `{resolved['ref_path']}` = `{resolved['display_value']}`")
+            # Policy-backed claims: show source details inline
+            if c["claim_type"] == "external_constraint_inference" and pc.get("retrieved_hits"):
+                top_ph = pc.get("top_policy_hit", {})
+                p_title = top_ph.get("title", "N/A")
+                p_section = top_ph.get("section_citation", "N/A")
+                p_accessed = top_ph.get("accessed_at", pc.get("accessed_at", "N/A"))
+                p_support = top_ph.get("support_text", "")
+                p_excerpt = _trim_excerpt(p_support, 160, 200) if p_support else "unavailable"
+                # Determine what this blocks from compliance_gaps
+                blocks_reason = ""
+                if comp_gaps:
+                    for gap in comp_gaps[:1]:
+                        blocks_reason = f"blocks {gap['blocks_decision_type']} because {gap['required_field']} is {gap['current_status']}"
+                L.append(f"  - Policy Source: {p_title}, §{p_section}")
+                L.append(f"  - Accessed: {p_accessed}")
+                L.append(f'  - Excerpt: "{p_excerpt}"')
+                if blocks_reason:
+                    L.append(f"  - Why this matters: {blocks_reason}")
             app_note = c["applicability"]
             if c["out_of_scope"]:
                 L.append(f"  - What limits: out of scope (`{app_note}`); cannot be used for deterministic conclusions.")
@@ -801,13 +887,27 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         L.append(f"- Total Hits: `{pc.get('n_total_hits', 0)}`")
         L.append(f"- Retrieval Confidence: `{pc.get('retrieval_confidence', 'N/A')}`")
         L.append(f"- Retrieval Model: `{pc.get('retrieval_model_document', 'N/A')}`")
-        for i, hit in enumerate(pc.get("retrieved_hits", [])[:3]):
-            L.append(f"- Hit {i+1}: [{hit.get('title', 'N/A')}]({hit.get('source_url', '')}) "
-                     f"\u00a7{hit.get('section_citation', 'N/A')} "
-                     f"(authority: {hit.get('authority_level', 'N/A')}, "
-                     f"sim: {hit.get('similarity_score', 'N/A')}, "
-                     f"obligation: {hit.get('obligation_level', 'N/A')})")
         L.append("")
+        for i, hit in enumerate(pc.get("retrieved_hits", [])[:3]):
+            h_title = hit.get("title", "N/A")
+            h_section = hit.get("section_citation", "N/A")
+            h_url = hit.get("source_url", "N/A")
+            h_effective = hit.get("effective_date", "N/A")
+            h_version = hit.get("version", "N/A")
+            h_accessed = hit.get("accessed_at", pc.get("accessed_at", "N/A"))
+            h_sim = hit.get("similarity_score", "N/A")
+            if isinstance(h_sim, float):
+                h_sim = f"{h_sim:.4f}"
+            h_support = hit.get("support_text", "")
+            h_excerpt = _trim_excerpt(h_support, 160, 240) if h_support else "unavailable"
+            L.append(f"Hit {i+1}: {h_title}")
+            L.append(f"- Citation: {h_section}")
+            L.append(f"- Source: {h_url}")
+            L.append(f"- Effective / Version: {h_effective} / {h_version}")
+            L.append(f"- Accessed: {h_accessed}")
+            L.append(f"- Similarity: {h_sim}")
+            L.append(f'- Excerpt: "{h_excerpt}"')
+            L.append("")
         L.append("**Disclaimer**: The retrieved policy context is advisory and does not constitute a legal determination. "
                  "Human review is required for warranty, liability, and enforcement-facing conclusions.")
         L.append("")
