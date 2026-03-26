@@ -404,6 +404,37 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
             ["mechanism_model_outputs.capacity_fade_rate_pct_per_10kkm"], "LOW",
             app="inferential_caveat")
 
+    # ── Retrieval-Supported Inferences ──
+    rc = ep.get("retrieval_context", {})
+    if rc.get("retrieval_enabled") and rc.get("same_vehicle_hits", 0) > 0:
+        top_hit = rc.get("top_support_window", {})
+        n_same = rc.get("same_vehicle_hits", 0)
+        rc_conf = rc.get("retrieval_confidence", "LOW")
+        add("retrieval_supported_inference",
+            f"Retrieved {n_same} same-vehicle historical support windows "
+            f"(top similarity: `{top_hit.get('similarity_score', 'N/A')}`).",
+            ["retrieval_context.same_vehicle_hits", "retrieval_context.top_support_window"],
+            rc_conf)
+    elif rc.get("retrieval_enabled") and rc.get("cross_vehicle_hits", 0) > 0:
+        n_cross = rc.get("cross_vehicle_hits", 0)
+        add("retrieval_supported_inference",
+            f"No same-vehicle history found; {n_cross} cross-vehicle reference windows retrieved. "
+            f"Cross-vehicle support remains out-of-scope for direct causal attribution.",
+            ["retrieval_context.cross_vehicle_hits", "retrieval_context.retrieved_items"],
+            "LOW", app="inferential_caveat")
+    elif rc.get("retrieval_enabled"):
+        add("retrieval_supported_inference",
+            "No sufficiently similar historical windows were retrieved for this segment.",
+            ["retrieval_context.retrieval_failures"], "LOW",
+            app="insufficient_data")
+    else:
+        # Retrieval unavailable — note it
+        if rc.get("retrieval_failures"):
+            add("retrieval_supported_inference",
+                f"Retrieval unavailable: {', '.join(rc.get('retrieval_failures', ['unknown']))}.",
+                ["retrieval_context.retrieval_failures"], "N/A",
+                app="out_of_scope", oos=True)
+
     # ── Unresolved Hypotheses ──
     add("unresolved_hypothesis",
         "Balancing-state interference cannot be ruled out; balancing metadata unavailable.",
@@ -559,6 +590,23 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     L.append(f"- Feature-Level Attribution Confidence: `{daw_conf}` (distinct from report-level `{atc}`)")
     L.append(f"- Ranking Criteria: {rank_criteria}")
     L.append("")
+
+    # Retrieval context appendix
+    if rc and rc.get("retrieval_enabled"):
+        L.append("## Appendix D: Retrieval Context")
+        L.append(f"- Embed Model: `{rc.get('embed_model', 'N/A')}`")
+        L.append(f"- Same-Vehicle Hits: `{rc.get('same_vehicle_hits', 0)}`")
+        L.append(f"- Cross-Vehicle Hits: `{rc.get('cross_vehicle_hits', 0)}`")
+        L.append(f"- Retrieval Confidence: `{rc.get('retrieval_confidence', 'N/A')}`")
+        top = rc.get("top_support_window")
+        if top:
+            L.append(f"- Top Support: `{top.get('item_id', 'N/A')}` "
+                     f"(similarity: `{top.get('similarity_score', 'N/A')}`, "
+                     f"role: `{top.get('support_role', 'N/A')}`)")
+        if rc.get("retrieval_failures"):
+            L.append(f"- Failures: `{', '.join(rc['retrieval_failures'])}`")
+        L.append(f"- Notes: {rc.get('retrieval_notes', 'N/A')}")
+        L.append("")
 
     return "\n".join(L)
 

@@ -1579,6 +1579,18 @@ def main():
     overall_reduction = binding_results["Overall"]["reduction_pct"]
     print(f"  Protocol binding reduced SOH variability by {overall_reduction:.1f}% across temperature groups")
 
+    # ── Build retrieval index from training records ──
+    print("\n[4b/7] Building retrieval evidence index...")
+    try:
+        from batteryclaw.retrieval import build_evidence_index, build_retrieval_context, build_retrieval_context_fallback
+        retrieval_index = build_evidence_index(records, vehicle_id_field="car")
+        retrieval_enabled = retrieval_index._embeddings is not None
+        print(f"  Retrieval index: {len(retrieval_index.items)} items, enabled={retrieval_enabled}")
+    except Exception as e:
+        print(f"  Retrieval unavailable: {e}")
+        retrieval_enabled = False
+        retrieval_index = None
+
     # ── Build evidence packages ──
     print("\n[5/7] Building evidence packages (Computation Agent)...")
     evidence_svr = [build_evidence_package(test[i], y_pred_svr_a2a[i], y_std_svr_a2a[i], "svr",
@@ -1598,6 +1610,31 @@ def main():
     evidence_lstm = [build_evidence_package(test[i], y_pred_lstm_a2a[i], y_std_lstm_a2a[i], "lstm",
                                              fleet_records=records)
                      for i in range(len(test))]
+
+    # ── Attach retrieval context to RF evidence packages ──
+    if retrieval_enabled and retrieval_index is not None:
+        print("  Attaching retrieval context to evidence packages...")
+        for ep in evidence_rf:
+            vid = ep.get("input_segment_metadata", {}).get("vehicle_id", "unknown")
+            try:
+                rc = build_retrieval_context(ep, retrieval_index, vid, top_k=5)
+                ep["retrieval_context"] = rc
+            except Exception as e:
+                ep["retrieval_context"] = build_retrieval_context_fallback(vid, str(e))
+        # Also attach to SVR evidence for comparison
+        for ep in evidence_svr:
+            vid = ep.get("input_segment_metadata", {}).get("vehicle_id", "unknown")
+            try:
+                rc = build_retrieval_context(ep, retrieval_index, vid, top_k=5)
+                ep["retrieval_context"] = rc
+            except Exception as e:
+                ep["retrieval_context"] = build_retrieval_context_fallback(vid, str(e))
+        n_with_rc = sum(1 for ep in evidence_rf if ep.get("retrieval_context", {}).get("retrieval_enabled"))
+        print(f"  RF evidence: {n_with_rc}/{len(evidence_rf)} with retrieval context")
+    else:
+        for ep in evidence_rf + evidence_svr:
+            vid = ep.get("input_segment_metadata", {}).get("vehicle_id", "unknown")
+            ep["retrieval_context"] = build_retrieval_context_fallback(vid) if not retrieval_enabled else {}
 
     # RQ2 metrics
     from batteryclaw.audit_agent import _run_consistency_check

@@ -1,9 +1,9 @@
 {
   "source": {
     "path_a": {
-      "hallucination_rate": 0.7423,
-      "evidence_traceability": 0.1144,
-      "meta_cognitive_declaration_coverage": 0.0199
+      "hallucination_rate": 0.7313,
+      "evidence_traceability": 0.1045,
+      "meta_cognitive_declaration_coverage": 0.0324
     },
     "path_b": {
       "hallucination_rate": 0.0,
@@ -11,20 +11,24 @@
       "meta_cognitive_declaration_coverage": 1.0
     },
     "n_reports": 15,
-    "n_claims": 225
+    "n_claims": 240,
+    "retrieval_claims": 0
   },
-  "cross_dataset": {
+  "cross": {
     "path_a": {
-      "hallucination_rate": 0.8916,
+      "hallucination_rate": 0.8331,
       "evidence_traceability": 0.0,
-      "meta_cognitive_declaration_coverage": 0.0
+      "meta_cognitive_declaration_coverage": 0.0312
     },
     "path_b": {
       "hallucination_rate": 0.0,
       "evidence_traceability": 1.0,
       "meta_cognitive_declaration_coverage": 1.0
     },
-    "n_reports_b": 5,
-    "n_reports_a": 5
-  }
+    "n_reports": 5,
+    "n_claims": 80,
+    "retrieval_claims": 0
+  },
+  "retrieval_model": "pplx-embed-context-v1-0.6b",
+  "llm_model": "qwen3:8b"
 }
