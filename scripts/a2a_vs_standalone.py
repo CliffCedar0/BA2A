@@ -1636,6 +1636,38 @@ def main():
             vid = ep.get("input_segment_metadata", {}).get("vehicle_id", "unknown")
             ep["retrieval_context"] = build_retrieval_context_fallback(vid) if not retrieval_enabled else {}
 
+    # ── Attach policy context to RF + SVR evidence packages ──
+    print("  Building policy context (Australian corpus)...")
+    try:
+        from batteryclaw.policy_retrieval import (
+            build_australian_corpus, build_policy_context,
+            build_policy_context_fallback, detect_compliance_gaps,
+        )
+        policy_corpus = build_australian_corpus()
+        policy_enabled = policy_corpus._embeddings is not None
+        print(f"  Policy corpus: {len(policy_corpus.chunks)} chunks, enabled={policy_enabled}")
+    except Exception as e:
+        print(f"  Policy retrieval unavailable: {e}")
+        policy_enabled = False
+        policy_corpus = None
+
+    if policy_enabled and policy_corpus is not None:
+        for ep in evidence_rf + evidence_svr:
+            try:
+                pc = build_policy_context(ep, policy_corpus, jurisdiction="Australia")
+                ep["policy_context"] = pc
+                ep["compliance_gaps"] = detect_compliance_gaps(ep, pc)
+            except Exception as e:
+                ep["policy_context"] = build_policy_context_fallback(reason=str(e))
+                ep["compliance_gaps"] = []
+        n_policy = sum(1 for ep in evidence_rf if ep.get("policy_context", {}).get("retrieved_hits"))
+        n_gaps = sum(len(ep.get("compliance_gaps", [])) for ep in evidence_rf)
+        print(f"  RF: {n_policy}/{len(evidence_rf)} with policy hits, {n_gaps} compliance gaps total")
+    else:
+        for ep in evidence_rf + evidence_svr:
+            ep["policy_context"] = build_policy_context_fallback() if not policy_enabled else {}
+            ep["compliance_gaps"] = []
+
     # RQ2 metrics
     from batteryclaw.audit_agent import _run_consistency_check
     REQUIRED_FIELDS = [

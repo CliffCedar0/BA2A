@@ -451,6 +451,38 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         ["physical_attribution", "dominant_attributed_feature.dominant_drivers"], "N/A",
         app="out_of_scope", oos=True)
 
+    # ── External Constraint Inferences (policy-aware) ──
+    pc = ep.get("policy_context", {})
+    comp_gaps = ep.get("compliance_gaps", [])
+
+    if pc.get("retrieved_hits"):
+        top_ph = pc.get("top_policy_hit", {})
+        n_hits = pc.get("n_total_hits", 0)
+        domains = pc.get("domains_queried", [])
+        add("external_constraint_inference",
+            f"Retrieved {n_hits} policy provisions across domains: {', '.join(domains)}. "
+            f"Top hit: {top_ph.get('title', 'N/A')} ({top_ph.get('section_citation', 'N/A')}).",
+            ["policy_context.retrieved_hits", "policy_context.top_policy_hit"],
+            pc.get("retrieval_confidence", "LOW"),
+            app="inferential_caveat")
+
+    if comp_gaps:
+        for gap in comp_gaps[:2]:  # max 2 gap claims
+            add("external_constraint_inference",
+                f"Compliance gap: `{gap['required_field']}` is {gap['current_status']}. "
+                f"This blocks: {gap['blocks_decision_type']}. "
+                f"Next step: {gap['recommended_next_step']}",
+                [f"compliance_gaps.{gap['gap_id']}", f"policy_context.retrieved_hits"],
+                "MEDIUM",
+                app="out_of_scope", oos=True)
+
+    if pc.get("retrieval_failures") and not pc.get("retrieved_hits"):
+        add("external_constraint_inference",
+            "Policy retrieval unavailable or returned no relevant hits. "
+            "The retrieved policy context is advisory and does not constitute a legal determination.",
+            ["policy_context.retrieval_failures"], "N/A",
+            app="out_of_scope", oos=True)
+
     # ═══════════════════════════════════════════════════════════════════════
     # RENDER — human-friendly order with clear layering
     # ═══════════════════════════════════════════════════════════════════════
@@ -606,6 +638,34 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         if rc.get("retrieval_failures"):
             L.append(f"- Failures: `{', '.join(rc['retrieval_failures'])}`")
         L.append(f"- Notes: {rc.get('retrieval_notes', 'N/A')}")
+        L.append("")
+
+    # Policy context appendix
+    if pc and pc.get("retrieved_hits"):
+        L.append("## Appendix E: Policy Context")
+        L.append(f"- Jurisdiction: `{pc.get('jurisdiction', 'N/A')}`")
+        L.append(f"- Domains Queried: `{', '.join(pc.get('domains_queried', []))}`")
+        L.append(f"- Total Hits: `{pc.get('n_total_hits', 0)}`")
+        L.append(f"- Retrieval Confidence: `{pc.get('retrieval_confidence', 'N/A')}`")
+        L.append(f"- Retrieval Model: `{pc.get('retrieval_model_document', 'N/A')}`")
+        for i, hit in enumerate(pc.get("retrieved_hits", [])[:3]):
+            L.append(f"- Hit {i+1}: [{hit.get('title', 'N/A')}]({hit.get('source_url', '')}) "
+                     f"§{hit.get('section_citation', 'N/A')} "
+                     f"(authority: {hit.get('authority_level', 'N/A')}, "
+                     f"sim: {hit.get('similarity_score', 'N/A')}, "
+                     f"obligation: {hit.get('obligation_level', 'N/A')})")
+        L.append("")
+        L.append("**Disclaimer**: The retrieved policy context is advisory and does not constitute a legal determination. "
+                 "Human review is required for warranty, liability, and enforcement-facing conclusions.")
+        L.append("")
+
+    # Compliance gaps appendix
+    if comp_gaps:
+        L.append("## Appendix F: Compliance Gaps")
+        for gap in comp_gaps:
+            L.append(f"- **{gap['gap_id']}**: `{gap['required_field']}` is `{gap['current_status']}` "
+                     f"(severity: {gap['severity']}, blocks: {gap['blocks_decision_type']})")
+            L.append(f"  - Next step: {gap['recommended_next_step']}")
         L.append("")
 
     return "\n".join(L)
