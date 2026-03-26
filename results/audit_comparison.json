@@ -1,0 +1,30 @@
+{
+  "source": {
+    "path_a": {
+      "hallucination_rate": 0.7423,
+      "evidence_traceability": 0.1144,
+      "meta_cognitive_declaration_coverage": 0.0199
+    },
+    "path_b": {
+      "hallucination_rate": 0.0,
+      "evidence_traceability": 1.0,
+      "meta_cognitive_declaration_coverage": 1.0
+    },
+    "n_reports": 15,
+    "n_claims": 225
+  },
+  "cross_dataset": {
+    "path_a": {
+      "hallucination_rate": 0.8916,
+      "evidence_traceability": 0.0,
+      "meta_cognitive_declaration_coverage": 0.0
+    },
+    "path_b": {
+      "hallucination_rate": 0.0,
+      "evidence_traceability": 1.0,
+      "meta_cognitive_declaration_coverage": 1.0
+    },
+    "n_reports_b": 5,
+    "n_reports_a": 5
+  }
+}

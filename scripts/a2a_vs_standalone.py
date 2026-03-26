@@ -451,6 +451,29 @@ def build_resnet(n=15):
     return R()
 
 
+def build_multimodal(n=15):
+    """Liu et al. SOTA (local impl.): FNN + CNN + LSTM fusion"""
+    import torch, torch.nn as nn
+    class MM(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.fnn = nn.Sequential(nn.Linear(n,64), nn.ReLU(), nn.Linear(64,32), nn.ReLU())
+            self.cnn = nn.Sequential(
+                nn.Unflatten(1,(1,n)), nn.Conv1d(1,32,3,padding=1), nn.ReLU(), nn.BatchNorm1d(32),
+                nn.Conv1d(32,64,3,padding=1), nn.ReLU(), nn.BatchNorm1d(64),
+                nn.AdaptiveAvgPool1d(1), nn.Flatten())
+            self.lstm = nn.LSTM(1,32,batch_first=True,num_layers=2,dropout=0.1)
+            self.lstm_fc = nn.Linear(32,32)
+            self.fusion = nn.Sequential(nn.Linear(128,64), nn.ReLU(), nn.Dropout(0.2), nn.Linear(64,1))
+        def forward(self, x):
+            f = self.fnn(x)
+            c = self.cnn(x)
+            _, (h, _) = self.lstm(x.unsqueeze(-1))
+            l = self.lstm_fc(h[-1])
+            return self.fusion(torch.cat([f,c,l], dim=-1))
+    return MM()
+
+
 def compute_metrics(y_true, y_pred):
     ae = np.abs(y_pred - y_true)
     return {
@@ -1349,10 +1372,15 @@ def main():
     p, _ = predict_torch(ms, s, X_raw_test)
     standalone["LSTM"] = compute_metrics(y_test, p)
 
-    print("  3-Modal ResNet...")
+    print("  3-Modal ResNet (Lu SOTA, local impl.)...")
     ms, s = train_torch_ensemble(build_resnet, X_raw_train, y_train, epochs=300, n_ens=3)
     p, _ = predict_torch(ms, s, X_raw_test)
-    standalone["3-Modal ResNet"] = compute_metrics(y_test, p)
+    standalone["3-Modal ResNet (Lu SOTA)"] = compute_metrics(y_test, p)
+
+    print("  Multi-modal (Liu SOTA, local impl.)...")
+    ms, s = train_torch_ensemble(build_multimodal, X_raw_train, y_train, epochs=300, n_ens=3)
+    p, _ = predict_torch(ms, s, X_raw_test)
+    standalone["Multi-modal (Liu SOTA)"] = compute_metrics(y_test, p)
 
     # ── Train A2A models (Raw + Mechanistic hybrid features) ──
     # Key insight from TABLE 5 ablation: Raw+Mechanistic is the best combo.
@@ -1442,8 +1470,8 @@ def main():
     y_pred_lstm_a2a, y_std_lstm_a2a = predict_torch(ms_lstm_a2a, s_lstm_a2a, X_a2a_test_sel)
     a2a_results["LSTM (A2A)"] = compute_metrics(y_test, y_pred_lstm_a2a)
 
-    # ── A2A Hybrid Ensemble (Mechanistic Prior + Tabular Residual + Sequence Residual + Blender) ──
-    print("\n[3b/7] Training A2A-Hybrid ensemble (Prior + Tabular + Sequence + Blender)...")
+    # ── A2A 3-Head Ensemble (integrated into default A2A pipeline) ──
+    print("\n[3b/7] Training A2A 3-head ensemble (Prior + Tabular + Sequence + Blender)...")
 
     # Validation set arrays needed for blender training
     X_raw_val   = np.array([r["raw_features"] for r in val])
@@ -1492,7 +1520,7 @@ def main():
     blended_metrics = compute_metrics(y_test, y_pred_blended)
     print(f"    Blended RMSE: {blended_metrics['RMSE']}")
 
-    # ── GB (A2A-Hybrid): GB tabular residual with blended final output ──
+    # ── GB (A2A): GB tabular residual with 3-head blended final output ──
     # Tabular GB residual already predicted as y_pred_gb_a2a; blend it too
     gb_val_pred = predict_sklearn(m_gb_a2a, s_gb_a2a, X_a2a_val_sel)
     m_blender_gb, s_blender_gb = train_blender(
@@ -1504,17 +1532,17 @@ def main():
     )
     gb_hybrid_metrics = compute_metrics(y_test, y_pred_gb_hybrid)
 
-    # Add hybrid models to a2a_results
-    a2a_results["RF (A2A-Hybrid)"] = blended_metrics
-    a2a_results["GB (A2A-Hybrid)"] = gb_hybrid_metrics
-    print(f"    RF (A2A-Hybrid): MAPE={blended_metrics['MAPE_%']} RMSE={blended_metrics['RMSE']}")
-    print(f"    GB (A2A-Hybrid): MAPE={gb_hybrid_metrics['MAPE_%']} RMSE={gb_hybrid_metrics['RMSE']}")
+    # 3-head blended IS the A2A default — replace single-head results
+    a2a_results["Random Forest (A2A)"] = blended_metrics
+    a2a_results["GB (A2A)"] = gb_hybrid_metrics
+    print(f"    RF (A2A) [3-head blended]: MAPE={blended_metrics['MAPE_%']} RMSE={blended_metrics['RMSE']}")
+    print(f"    GB (A2A) [3-head blended]: MAPE={gb_hybrid_metrics['MAPE_%']} RMSE={gb_hybrid_metrics['RMSE']}")
 
     # ── Collapse Risk Diagnostics ──
     collapse_rf_hybrid = compute_collapse_risk(y_pred_blended)
     collapse_gb_hybrid = compute_collapse_risk(y_pred_gb_hybrid)
-    print(f"    RF-Hybrid collapse_flag={collapse_rf_hybrid['collapse_flag']} rate={collapse_rf_hybrid['collapse_rate']}")
-    print(f"    GB-Hybrid collapse_flag={collapse_gb_hybrid['collapse_flag']} rate={collapse_gb_hybrid['collapse_rate']}")
+    print(f"    RF (A2A) collapse_flag={collapse_rf_hybrid['collapse_flag']} rate={collapse_rf_hybrid['collapse_rate']}")
+    print(f"    GB (A2A) collapse_flag={collapse_gb_hybrid['collapse_flag']} rate={collapse_gb_hybrid['collapse_rate']}")
 
     # ── Per-sample head agreement for first 5 test samples ──
     head_agreement_samples = []
@@ -1612,7 +1640,7 @@ def main():
     print("-" * 95)
 
     # Standalone baselines
-    for name in ["SVR", "Random Forest", "GPR", "CNN", "RNN", "LSTM", "3-Modal ResNet"]:
+    for name in ["SVR", "Random Forest", "GPR", "CNN", "RNN", "LSTM", "3-Modal ResNet (Lu SOTA)", "Multi-modal (Liu SOTA)"]:
         r = standalone[name]
         print(f"{name:<28} {'Standalone':<14} {f'{n_raw} raw':<10} {r['MAPE_%']:<11} {r['RMSE']:<11} {r['Max_AE']:<11}")
 
@@ -1653,7 +1681,7 @@ def main():
     print(f"{'Model':<28} {'Framework':<14} {'Schema Fill':<12} {'Consistency':<14} {'Evidence Pkg':<14} {'Attribution':<12}")
     print("-" * 94)
 
-    for name in ["SVR", "Random Forest", "GPR", "CNN", "RNN", "LSTM", "3-Modal ResNet"]:
+    for name in ["SVR", "Random Forest", "GPR", "CNN", "RNN", "LSTM", "3-Modal ResNet (Lu SOTA)", "Multi-modal (Liu SOTA)"]:
         print(f"{name:<28} {'Standalone':<14} {'N/A':<12} {'N/A':<14} {'x':<14} {'x':<12}")
     print("-" * 94)
     print(f"{'SVR (A2A)':<28} {'A2A (ours)':<14} {rq2_svr['fill']:<12.4f} {rq2_svr['consistency']:<14.4f} {'yes':<14} {'yes':<12}")
@@ -2019,9 +2047,9 @@ def main():
 
     # ── Collapse Risk ──
     print(f"\n  Collapse Risk:")
-    print(f"    RF (A2A-Hybrid): collapse_rate={collapse_rf_hybrid['collapse_rate']:.4f} "
+    print(f"    RF (A2A): collapse_rate={collapse_rf_hybrid['collapse_rate']:.4f} "
           f"flag={collapse_rf_hybrid['collapse_flag']}")
-    print(f"    GB (A2A-Hybrid): collapse_rate={collapse_gb_hybrid['collapse_rate']:.4f} "
+    print(f"    GB (A2A): collapse_rate={collapse_gb_hybrid['collapse_rate']:.4f} "
           f"flag={collapse_gb_hybrid['collapse_flag']}")
 
     # ── Transfer Shift Severity Summary ──
@@ -2078,8 +2106,8 @@ def main():
         "feature_compatibility_contract": FEATURE_COMPATIBILITY_CONTRACT,
         "predictor_head_agreement_samples": head_agreement_samples,
         "collapse_risk": {
-            "rf_a2a_hybrid": collapse_rf_hybrid,
-            "gb_a2a_hybrid": collapse_gb_hybrid,
+            "rf_a2a": collapse_rf_hybrid,
+            "gb_a2a": collapse_gb_hybrid,
         },
         "transfer_shift_severity_samples": shift_results,
         "predictor_bundles_samples": predictor_bundles[:5],

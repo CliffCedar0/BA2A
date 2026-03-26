@@ -1,0 +1,70 @@
+{
+  "results": {
+    "SVR": {
+      "MAPE": 8.5849,
+      "RMSE": 0.104095,
+      "MaxAE": 0.32506,
+      "mean": 0.8251,
+      "std": 0.0,
+      "collapse": "COLLAPSE"
+    },
+    "Random Forest": {
+      "MAPE": 14.4716,
+      "RMSE": 0.134567,
+      "MaxAE": 0.241664,
+      "mean": 0.7696,
+      "std": 0.0686,
+      "collapse": ""
+    },
+    "GPR": {
+      "MAPE": 43.7154,
+      "RMSE": 0.40288,
+      "MaxAE": 0.55,
+      "mean": 0.5,
+      "std": 0.0,
+      "collapse": "COLLAPSE"
+    },
+    "SVR (A2A)": {
+      "MAPE": 13.3933,
+      "RMSE": 0.136368,
+      "MaxAE": 0.27251,
+      "mean": 0.7782,
+      "std": 0.0593,
+      "collapse": ""
+    },
+    "RF (A2A)": {
+      "MAPE": 5.4131,
+      "RMSE": 0.068592,
+      "MaxAE": 0.359507,
+      "mean": 0.8678,
+      "std": 0.0184,
+      "collapse": ""
+    },
+    "GB (A2A)": {
+      "MAPE": 19.1952,
+      "RMSE": 0.175509,
+      "MaxAE": 0.261643,
+      "mean": 0.7272,
+      "std": 0.0753,
+      "collapse": ""
+    },
+    "GPR (A2A)": {
+      "MAPE": 19.7446,
+      "RMSE": 0.182554,
+      "MaxAE": 0.275358,
+      "mean": 0.72,
+      "std": 0.0425,
+      "collapse": ""
+    }
+  },
+  "n_train": 647,
+  "n_test": 173,
+  "ref_stats": {
+    "mean": 0.895527815655517,
+    "std": 0.07661601429222657,
+    "min": 0.5,
+    "max": 1.05
+  },
+  "label_tier": "silver-standard",
+  "nominal_ah": 140.0
+}
