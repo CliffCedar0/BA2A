@@ -20,6 +20,18 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
+
+def _normalize_vehicle_id(vid: str) -> str:
+    """Normalize a vehicle ID by stripping common prefixes for canonical comparison.
+
+    E.g. 'car_42' -> '42', 'CAR_42' -> '42', '42' -> '42'.
+    """
+    s = str(vid).strip()
+    # Strip car_ prefix (case-insensitive)
+    if s.lower().startswith("car_"):
+        s = s[4:]
+    return s
+
 # ── Global model cache (lazy load) ──
 _embed_model = None
 _embed_model_name = "perplexity-ai/pplx-embed-context-v1-0.6b"
@@ -115,7 +127,8 @@ class EvidenceIndex:
         # Apply filters
         mask = np.ones(len(self.items), dtype=bool)
         if vehicle_filter:
-            mask &= np.array([it.vehicle_id == vehicle_filter for it in self.items])
+            norm_filter = _normalize_vehicle_id(vehicle_filter)
+            mask &= np.array([_normalize_vehicle_id(it.vehicle_id) == norm_filter for it in self.items])
         if type_filter:
             mask &= np.array([it.item_type == type_filter for it in self.items])
 
@@ -224,7 +237,7 @@ def build_retrieval_context(
             "segment_id": item.segment_id,
             "time_range": item.time_range,
             "similarity_score": round(score, 4),
-            "support_role": "same_vehicle" if item.vehicle_id == vehicle_id else "cross_vehicle",
+            "support_role": "same_vehicle" if _normalize_vehicle_id(item.vehicle_id) == _normalize_vehicle_id(vehicle_id) else "cross_vehicle",
             "support_text": item.text,
             "source_scope": "training_history",
         }

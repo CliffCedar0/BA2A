@@ -223,19 +223,34 @@ _FEATURE_INTERP = {
 # Ref resolver — resolved display values for evidence references
 # ---------------------------------------------------------------------------
 
-def _resolve_ref_display(ep: dict, path: str) -> dict:
+def _resolve_ref_display(ep: dict, path: str, claim_context: dict | None = None) -> dict:
     """Resolve a dot-separated evidence ref path to a display-ready dict.
+
+    Supports patterns like `compliance_gaps.GAP_001` — when the base key is a
+    list, searches for a dict with matching `gap_id`, `id`, or `chunk_id`.
 
     Returns {"ref_path": str, "resolved": bool, "value": any, "display_value": str}.
     """
     parts = path.split(".")
     current = ep
-    for part in parts:
+    for i, part in enumerate(parts):
         if isinstance(current, dict) and part in current:
             current = current[part]
         elif isinstance(current, list):
-            # Lists don't support named traversal; treat as terminal
-            break
+            # Try to match by identifier (gap_id, id, chunk_id)
+            matched = None
+            for item in current:
+                if isinstance(item, dict):
+                    if (item.get("gap_id") == part
+                            or item.get("id") == part
+                            or item.get("chunk_id") == part):
+                        matched = item
+                        break
+            if matched is not None:
+                current = matched
+            else:
+                # No match by identifier; treat list as terminal
+                break
         else:
             return {"ref_path": path, "resolved": False, "value": None, "display_value": "unavailable"}
 
@@ -248,21 +263,46 @@ def _resolve_ref_display(ep: dict, path: str) -> dict:
         display = f"{value:.4f}"
     elif isinstance(value, list):
         if len(value) == 2 and all(isinstance(v, (int, float)) for v in value):
+            # Numeric interval — keep as-is
             lo = f"{value[0]:.4f}" if isinstance(value[0], float) else str(value[0])
             hi = f"{value[1]:.4f}" if isinstance(value[1], float) else str(value[1])
             display = f"[{lo}, {hi}]"
+        elif len(value) > 2:
+            # Trim oversized list: show count + top 1-2 items
+            previews = []
+            for item in value[:2]:
+                if isinstance(item, dict):
+                    # Compact dict preview
+                    key_fields = {k: v for k, v in item.items()
+                                  if isinstance(v, (str, int, float)) and k not in ("source_url",)}
+                    preview = ", ".join(f"{k}={v}" for k, v in list(key_fields.items())[:3])
+                    previews.append(f"{{{preview}}}")
+                else:
+                    previews.append(str(item))
+            display = f"[{len(value)} items: {'; '.join(previews)}]"
         else:
             display = str(value)
     elif isinstance(value, str):
-        display = value
+        display = value if value != "N/A" else "unavailable"
     elif isinstance(value, dict):
         # Extract key fields compactly — special handling for policy hits
         if "title" in value and "section_citation" in value:
             display = f"{value['title']} §{value['section_citation']}"
+        elif "gap_id" in value:
+            # Compact compliance gap display
+            parts_out = []
+            for k in ("gap_id", "required_field", "current_status", "severity"):
+                if k in value:
+                    parts_out.append(f"{k}={value[k]}")
+            display = ", ".join(parts_out) if parts_out else str(value)
         else:
             key_fields = {k: v for k, v in value.items()
                          if isinstance(v, (str, int, float)) and k not in ("source_url",)}
-            parts_out = [f"{k}={v}" for k, v in list(key_fields.items())[:4]]
+            # Filter out N/A values when real values exist
+            filtered = {k: v for k, v in key_fields.items() if v != "N/A"}
+            if not filtered:
+                filtered = key_fields
+            parts_out = [f"{k}={v}" for k, v in list(filtered.items())[:4]]
             display = ", ".join(parts_out) if parts_out else str(value)
     else:
         display = str(value)
@@ -282,6 +322,50 @@ def _trim_excerpt(text: str, lo: int = 160, hi: int = 240) -> str:
     if last_space > lo:
         return cut[:last_space] + "..."
     return cut[:hi] + "..."
+
+
+def _claim_aware_display(resolved: dict, claim: dict) -> str:
+    """Render a resolved ref value with awareness of the claim type.
+
+    - compliance_gaps refs: show only specific gap object fields compactly
+    - policy refs: show citation-grade snippet
+    - retrieval refs: show count + top item, not full list
+    - numeric/interval refs: keep current behavior
+    """
+    if not resolved.get("resolved"):
+        return resolved.get("display_value", "unavailable")
+
+    value = resolved.get("value")
+    ref_path = resolved.get("ref_path", "")
+
+    # Compliance gap refs: compact gap fields
+    if "compliance_gaps" in ref_path and isinstance(value, dict) and "gap_id" in value:
+        parts = []
+        for k in ("gap_id", "required_field", "current_status", "severity", "blocks_decision_type"):
+            if k in value and value[k]:
+                parts.append(f"{k}={value[k]}")
+        return ", ".join(parts) if parts else resolved["display_value"]
+
+    # Policy refs: citation-grade snippet
+    if "policy_context" in ref_path and isinstance(value, dict):
+        if "title" in value and "section_citation" in value:
+            snippet = f"{value['title']} §{value['section_citation']}"
+            if value.get("version"):
+                snippet += f" (v{value['version']})"
+            return snippet
+        return resolved["display_value"]
+
+    # Retrieval refs: count + top item
+    if "retrieval_context" in ref_path and isinstance(value, list) and len(value) > 2:
+        top = value[0] if value else None
+        if top and isinstance(top, dict):
+            top_id = top.get("item_id", "?")
+            top_score = top.get("similarity_score", "?")
+            return f"{len(value)} items (top: {top_id}, sim={top_score})"
+        return f"{len(value)} items"
+
+    # Default: use the standard resolved display
+    return resolved["display_value"]
 
 
 # ---------------------------------------------------------------------------
@@ -433,9 +517,10 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
 
     # ── Model Inferences (P6: all default MEDIUM or LOW, proxy language) ──
     if feature_identified:
+        _dom_effect_str = f" (sensitivity effect: `{dom_feat_effect}`)" if dom_feat_effect is not None else ""
         add("model_inference",
-            f"Dominant statistically attributed feature: `{dom_feat_name}` "
-            f"(sensitivity effect: `{dom_feat_effect}`).",
+            f"Dominant statistically attributed feature: `{dom_feat_name}`"
+            f"{_dom_effect_str}.",
             ["dominant_attributed_feature.dominant_drivers", "dominant_attributed_feature.sensitivity_contributions"],
             "MEDIUM")
         # Separate interpretation claim
@@ -450,8 +535,9 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
             app="insufficient_data")
 
     if second_feat_name:
+        _sec_effect_str = f" (sensitivity effect: `{second_feat_effect}`)" if second_feat_effect is not None else ""
         add("model_inference",
-            f"Second-ranked feature: `{second_feat_name}` (sensitivity effect: `{second_feat_effect}`).",
+            f"Second-ranked feature: `{second_feat_name}`{_sec_effect_str}.",
             ["dominant_attributed_feature.dominant_drivers", "physical_attribution"], "MEDIUM")
         add("model_inference",
             f"`{second_feat_name}` is interpreted as {second_feat_interp}.",
@@ -483,7 +569,7 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     elif rc.get("retrieval_enabled") and rc.get("cross_vehicle_hits", 0) > 0:
         n_cross = rc.get("cross_vehicle_hits", 0)
         add("retrieval_supported_inference",
-            f"No same-vehicle history found; {n_cross} cross-vehicle reference windows retrieved. "
+            f"No same-vehicle semantic retrieval matches were found; {n_cross} cross-vehicle reference windows retrieved. "
             f"Cross-vehicle support remains out-of-scope for direct causal attribution.",
             ["retrieval_context.cross_vehicle_hits", "retrieval_context.retrieved_items"],
             "LOW", app="inferential_caveat")
@@ -567,16 +653,31 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     _missing_meta = bms_ver == "unavailable" or bal_state == "unavailable"
     _out_of_protocol = not _in_protocol
 
-    if _grade_good and _psc_high and _in_protocol and not quality_flags:
+    completeness = "complete" if bms_ver != "unavailable" and bal_state != "unavailable" else "degraded"
+
+    # Check if any compliance gaps block warranty
+    _has_warranty_blocking_gaps = any(
+        "warranty" in str(g.get("blocks_decision_type", "")).lower()
+        for g in comp_gaps
+    ) if comp_gaps else False
+
+    # best_case requires: IN_PROTOCOL + complete + no compliance gaps + psc not LOW
+    if (_in_protocol and completeness == "complete" and not comp_gaps
+            and not _psc_low and _grade_good and _psc_high and not quality_flags):
         case_type = "best_case"
     elif _psc_low or _missing_meta or _out_of_protocol:
         case_type = "degraded_case"
     else:
         case_type = "standard_case"
 
-    completeness = "complete" if bms_ver != "unavailable" and bal_state != "unavailable" else "degraded"
+    # If completeness is degraded, cannot be best_case (already handled above via completeness check)
+    # If compliance gaps block warranty → standard_case at best
+    if _has_warranty_blocking_gaps and case_type == "best_case":
+        case_type = "standard_case"
 
     if bms_ver == "unavailable" or bal_state == "unavailable":
+        decision_use = "not suitable for warranty decision"
+    elif _has_warranty_blocking_gaps:
         decision_use = "not suitable for warranty decision"
     elif not _psc_high:
         decision_use = "advisory only"
@@ -698,22 +799,45 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
             L.append(f"- **Conclusion**: {c['text']}")
             L.append(f"  - Why: {c['confidence']} confidence")
             for ref in c["evidence_refs"]:
-                resolved = _resolve_ref_display(ep, ref)
-                L.append(f"  - Evidence: `{resolved['ref_path']}` = `{resolved['display_value']}`")
+                resolved = _resolve_ref_display(ep, ref, claim_context=c)
+                _disp = _claim_aware_display(resolved, c)
+                L.append(f"  - Evidence: `{resolved['ref_path']}` = `{_disp}`")
             # Policy-backed claims: show source details inline
             if c["claim_type"] == "external_constraint_inference" and pc.get("retrieved_hits"):
-                top_ph = pc.get("top_policy_hit", {})
-                p_title = top_ph.get("title", "N/A")
-                p_section = top_ph.get("section_citation", "N/A")
-                p_accessed = top_ph.get("accessed_at", pc.get("accessed_at", "N/A"))
-                p_support = top_ph.get("support_text", "")
+                # Try to find the specific policy chunk via linked_policy_refs from the gap
+                _policy_hit = None
+                _gap_for_claim = None
+                for gap in comp_gaps:
+                    # Match gap to this claim by checking if the claim text mentions the gap
+                    if gap.get("required_field") and gap["required_field"] in c["text"]:
+                        _gap_for_claim = gap
+                        linked_refs = gap.get("linked_policy_refs", [])
+                        if linked_refs and pc.get("retrieved_hits"):
+                            for ph in pc["retrieved_hits"]:
+                                ph_id = ph.get("chunk_id") or ph.get("id") or ph.get("title", "")
+                                if ph_id in linked_refs or ph.get("section_citation", "") in linked_refs:
+                                    _policy_hit = ph
+                                    break
+                        break
+                if _policy_hit is None:
+                    _policy_hit = pc.get("top_policy_hit", {})
+                p_title = _policy_hit.get("title", "N/A")
+                p_section = _policy_hit.get("section_citation", "N/A")
+                p_version = _policy_hit.get("version", "N/A")
+                p_accessed = _policy_hit.get("accessed_at", pc.get("accessed_at", "N/A"))
+                p_support = _policy_hit.get("support_text", "")
                 p_excerpt = _trim_excerpt(p_support, 160, 200) if p_support else "unavailable"
-                # Determine what this blocks from compliance_gaps
+                # Determine what this blocks from the specific gap
                 blocks_reason = ""
-                if comp_gaps:
-                    for gap in comp_gaps[:1]:
-                        blocks_reason = f"blocks {gap['blocks_decision_type']} because {gap['required_field']} is {gap['current_status']}"
+                if _gap_for_claim:
+                    blocks_reason = (f"blocks {_gap_for_claim['blocks_decision_type']} because "
+                                     f"{_gap_for_claim['required_field']} is {_gap_for_claim['current_status']}")
+                elif comp_gaps:
+                    gap = comp_gaps[0]
+                    blocks_reason = f"blocks {gap['blocks_decision_type']} because {gap['required_field']} is {gap['current_status']}"
                 L.append(f"  - Policy Source: {p_title}, §{p_section}")
+                L.append(f"  - Citation: §{p_section}")
+                L.append(f"  - Version: {p_version}")
                 L.append(f"  - Accessed: {p_accessed}")
                 L.append(f'  - Excerpt: "{p_excerpt}"')
                 if blocks_reason:
@@ -746,9 +870,11 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     # Attribution Basis
     L.append("**Attribution Basis**")
     if feature_identified:
-        L.append(f"- Top feature: `{dom_feat_name}` (effect: `{dom_feat_effect}`)")
+        _dom_eff_display = f" (effect: `{dom_feat_effect}`)" if dom_feat_effect is not None else " (effect unavailable)"
+        L.append(f"- Top feature: `{dom_feat_name}`{_dom_eff_display}")
         if second_feat_name:
-            L.append(f"- Second feature: `{second_feat_name}` (effect: `{second_feat_effect}`)")
+            _sec_eff_display = f" (effect: `{second_feat_effect}`)" if second_feat_effect is not None else " (effect unavailable)"
+            L.append(f"- Second feature: `{second_feat_name}`{_sec_eff_display}")
     else:
         L.append("- Dominant feature could not be robustly identified.")
     L.append("- Method: statistical (counterfactual sensitivity); not mechanistic confirmation.")
@@ -758,12 +884,14 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     if rc.get("retrieval_enabled") and rc.get("same_vehicle_hits", 0) > 0:
         L.append(f"- Same-vehicle semantic retrieval: `{rc.get('same_vehicle_hits', 0)}` hits.")
     elif rc.get("retrieval_enabled") and rc.get("cross_vehicle_hits", 0) > 0:
-        L.append(f"- No same-vehicle semantic retrieval matches; `{rc.get('cross_vehicle_hits', 0)}` cross-vehicle references available.")
+        L.append(f"- No same-vehicle semantic retrieval matches were found; `{rc.get('cross_vehicle_hits', 0)}` cross-vehicle references available.")
     elif rc.get("retrieval_enabled"):
-        L.append("- No same-vehicle semantic retrieval matches found.")
+        L.append("- No same-vehicle semantic retrieval matches were found.")
     else:
         L.append("- Semantic retrieval not enabled for this assessment.")
     L.append(f"- Attribution evidence window: `{daw_id}` ({daw_start} to {daw_end}, confidence: `{daw_conf}`).")
+    if daw_id != "N/A" and daw_id:
+        L.append("- Attribution evidence window available from internal evidence ranking.")
     L.append("")
     # Policy and Compliance Basis
     L.append("**Policy and Compliance Basis**")
@@ -774,7 +902,7 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     else:
         L.append("- No policy provisions retrieved or policy retrieval unavailable.")
     if comp_gaps:
-        blocked = [g["blocks_decision_type"] for g in comp_gaps]
+        blocked = list(dict.fromkeys(g["blocks_decision_type"] for g in comp_gaps))  # deduplicate, preserve order
         L.append(f"- Compliance gaps block: {', '.join(blocked)}")
     else:
         L.append("- No compliance gaps identified.")
