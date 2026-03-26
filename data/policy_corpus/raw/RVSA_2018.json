@@ -1,0 +1,23 @@
+{
+  "doc_id": "RVSA_2018",
+  "title": "Road Vehicle Standards Act 2018",
+  "source_url": "https://www.legislation.gov.au/Series/C2021C00555",
+  "jurisdiction": "Australia",
+  "issuing_body": "Australian Parliament",
+  "document_type": "statute",
+  "effective_date": "2018-12-10",
+  "version_or_revision": "2021",
+  "accessed_at": "2025-03-01",
+  "sections": [
+    {
+      "citation": "s10",
+      "heading": "National road vehicle standards",
+      "text": "Road vehicles must comply with applicable national road vehicle standards. For electric vehicles, this includes battery system safety and performance requirements.",
+      "domain_tags": [
+        "battery_safety"
+      ],
+      "obligation_level": "mandatory",
+      "human_review_required": false
+    }
+  ]
+}

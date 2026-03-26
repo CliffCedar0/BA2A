@@ -492,12 +492,45 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     # Aleatoric/epistemic for Risk Label display
     al_val = ep.get("aleatoric_uncertainty", "N/A")
     ep_val = ep.get("epistemic_uncertainty", "N/A")
+    quality_flags = ep.get("quality_flags", [])
+
+    # ── Case Status logic ──
+    _grade_good = grade in ("A", "B")
+    _in_protocol = applicability in ("IN_PROTOCOL", "In Protocol")
+    _psc_high = psc == "HIGH"
+    _psc_low = psc == "LOW"
+    _missing_meta = bms_ver == "unavailable" or bal_state == "unavailable"
+    _out_of_protocol = not _in_protocol
+
+    if _grade_good and _psc_high and _in_protocol and not quality_flags:
+        case_type = "best_case"
+    elif _psc_low or _missing_meta or _out_of_protocol:
+        case_type = "degraded_case"
+    else:
+        case_type = "standard_case"
+
+    completeness = "complete" if bms_ver != "unavailable" and bal_state != "unavailable" else "degraded"
+
+    if bms_ver == "unavailable" or bal_state == "unavailable":
+        decision_use = "not suitable for warranty decision"
+    elif not _psc_high:
+        decision_use = "advisory only"
+    else:
+        decision_use = "operational"
+
+    # ── Claim groupings ──
+    obs_claims = [c for c in claims if c["claim_type"] == "direct_observation"]
+    inf_claims = [c for c in claims if c["claim_type"] == "model_inference"]
+    cav_claims = [c for c in claims if c["claim_type"] == "inferential_caveat"]
+    hyp_claims = [c for c in claims if c["claim_type"] == "unresolved_hypothesis"]
+    ret_claims = [c for c in claims if c["claim_type"] == "retrieval_supported_inference"]
+    ext_claims = [c for c in claims if c["claim_type"] == "external_constraint_inference"]
 
     L = []
     L.append("# Traceable Battery Health Audit Report\n")
 
-    # ── 1. Vehicle + Scope ──
-    L.append("## Vehicle and Scope")
+    # ── 1. Vehicle and Scope ──
+    L.append("## 1. Vehicle and Scope")
     L.append(f"- Vehicle ID: `{vid}`")
     L.append(f"- Assessment Timestamp: `{ts}`")
     L.append(f"- Audit Pipeline: `{algo}` | Capacity Estimator: `random_forest` | Energy Estimator: `V*I integration`")
@@ -506,81 +539,201 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     L.append(f"- Data Quality: `{dq_label}` | BMS version: `{bms_ver}` | Balancing: `{bal_state}`")
     L.append("")
 
-    # ── 2. SOH Summary ──
-    L.append("## SOH Summary")
+    # ── 2. Case Status ──
+    L.append("## 2. Case Status")
+    L.append(f"- Case Type: `{case_type}`")
+    L.append(f"- Report Completeness: `{completeness}`")
+    L.append(f"- Protocol Status: `{app_display}`")
+    L.append(f"- Decision Use Level: `{decision_use}`")
+    L.append("")
+
+    # ── 3. Interpretation Summary (deterministic, no LLM) ──
+    L.append("## 3. Interpretation Summary")
+    cap_pct = f"{cap_soh * 100:.1f}" if isinstance(cap_soh, (int, float)) else str(cap_soh)
+    interp = (
+        f"The battery is currently assessed at {cap_pct}% capacity SOH, "
+        f"which corresponds to Grade {grade} under the report grading scheme."
+    )
+    L.append(interp)
+    L.append("")
+
+    # Confidence sentence
+    if _psc_high:
+        L.append(f"Confidence is HIGH because present-state confidence is `{psc}`, "
+                 f"the assessment is `{app_display}`, and data quality is `{dq_label}`.")
+    elif psc == "MEDIUM":
+        reasons = []
+        if not _in_protocol:
+            reasons.append(f"protocol status is `{app_display}`")
+        if dq_label != "high":
+            reasons.append(f"data quality is `{dq_label}`")
+        if not reasons:
+            reasons.append("attribution or prognosis confidence is limited")
+        L.append(f"Confidence is MEDIUM because {'; '.join(reasons)}.")
+    else:
+        reasons = []
+        if _missing_meta:
+            reasons.append("critical metadata is unavailable")
+        if _out_of_protocol:
+            reasons.append(f"protocol status is `{app_display}`")
+        if dq_label == "low":
+            reasons.append("data quality is low")
+        if not reasons:
+            reasons.append("present-state confidence is LOW")
+        L.append(f"Confidence is LOW because {'; '.join(reasons)}.")
+    L.append("")
+
+    # Warranty sentence
+    if decision_use == "operational":
+        L.append("This report should be used for warranty decisions: all required metadata is present "
+                 "and present-state confidence is HIGH.")
+    elif decision_use == "advisory only":
+        L.append("This report should not be used for warranty decisions because present-state confidence "
+                 f"is `{psc}` (required: HIGH). It is suitable for advisory purposes only.")
+    else:
+        missing = []
+        if bms_ver == "unavailable":
+            missing.append("BMS software version")
+        if bal_state == "unavailable":
+            missing.append("balancing state")
+        L.append(f"This report should not be used for warranty decisions because "
+                 f"{' and '.join(missing)} {'is' if len(missing) == 1 else 'are'} unavailable.")
+    L.append("")
+
+    # ── 4. SOH Summary ──
+    L.append("## 4. SOH Summary")
     L.append(f"- Capacity SOH: **`{cap_soh}`** (prediction interval: `[{pi_lo}, {pi_hi}]`)")
     L.append(f"- Energy SOH: `{eng_display}`")
     L.append(f"- Health Grade: **`{grade}`** (A\u22650.95, B\u22650.85, C\u22650.70, D<0.70)")
+    # Why / Limits for grade
+    L.append(f"  - Why: Grade derived from capacity SOH `{cap_soh}` against fixed thresholds.")
+    if completeness == "degraded":
+        L.append(f"  - Limits: Grade accuracy limited by missing metadata (`completeness={completeness}`).")
+    else:
+        L.append("  - Limits: Grade reflects single-point estimate; see prediction interval above.")
     L.append(f"- Risk Label: **`{risk}`** (based on `quality_flags` and combined uncertainty "
              f"`aleatoric={al_val}` + `epistemic={ep_val}`; "
              f"HIGH if flags present AND total > 0.03, MEDIUM if either, LOW if neither)")
+    # Why / Limits for risk
+    L.append(f"  - Why: Risk computed from quality flags ({len(quality_flags)} active) "
+             f"and uncertainty budget (`aleatoric={al_val}`, `epistemic={ep_val}`).")
+    L.append("  - Limits: Risk does not account for usage context or external environmental factors.")
     L.append(f"- Present-State Confidence: `{psc}` | Attribution: `{atc}` | Prognosis: `{prc}`")
     L.append("")
 
-    # ── 3. Key Findings (human-readable from claims) ──
-    L.append("## Key Findings")
-    obs_claims = [c for c in claims if c["claim_type"] == "direct_observation"]
-    inf_claims = [c for c in claims if c["claim_type"] == "model_inference"]
-    cav_claims = [c for c in claims if c["claim_type"] == "inferential_caveat"]
-    hyp_claims = [c for c in claims if c["claim_type"] == "unresolved_hypothesis"]
-
-    if obs_claims:
-        L.append("**Observations:**")
-        for c in obs_claims:
-            L.append(f"- {c['text']}")
-    if cav_claims:
-        L.append("**Caveats:**")
-        for c in cav_claims:
-            L.append(f"- \u26a0\ufe0f {c['text']}")
-    if inf_claims:
-        L.append("**Model-based inferences:**")
-        for c in inf_claims:
-            conf = c["confidence"]
-            L.append(f"- [{conf}] {c['text']}")
-    if hyp_claims:
-        L.append("**Unresolved:**")
-        for c in hyp_claims:
-            L.append(f"- \u2753 {c['text']}")
+    # ── 5. Key Conclusions ──
+    L.append("## 5. Key Conclusions")
     L.append("")
 
-    # ── 4. Recommended Actions (front and center for humans) ──
-    L.append("## Recommended Actions")
-    L.append("- Re-assess within the next 10 charging events.")
-    L.append("- Track cell-imbalance trend under matched protocol conditions.")
+    def _render_conclusion_group(heading, group_claims):
+        if not group_claims:
+            return
+        L.append(f"### {heading}")
+        for c in group_claims:
+            L.append(f"- **Conclusion**: {c['text']}")
+            L.append(f"  - Why: confidence `{c['confidence']}`, refs: {', '.join(f'`{r}`' for r in c['evidence_refs'])}")
+            app_note = c["applicability"]
+            if c["out_of_scope"]:
+                L.append(f"  - What limits: out of scope (`{app_note}`); cannot be used for deterministic conclusions.")
+            elif app_note == "inferential_caveat":
+                L.append(f"  - What limits: inferential caveat; interpretation may not reflect ground truth.")
+            elif app_note == "insufficient_data":
+                L.append(f"  - What limits: insufficient data to strengthen this conclusion.")
+            else:
+                L.append(f"  - What limits: subject to protocol applicability (`{app_note}`).")
+
+    _render_conclusion_group("Observed Evidence", obs_claims + cav_claims)
+    _render_conclusion_group("Model Evidence", inf_claims)
+    _render_conclusion_group("Retrieved Context", ret_claims)
+    _render_conclusion_group("Policy Constraint Evidence", ext_claims + hyp_claims)
+    L.append("")
+
+    # ── 6. Evidence and Technical Basis ──
+    L.append("## 6. Evidence and Technical Basis")
+    L.append("")
+    # Prediction Basis
+    L.append("**Prediction Basis**")
+    L.append(f"- Model: `{algo}` (random_forest capacity, V*I integration energy)")
+    L.append(f"- SOH: `{cap_soh}` | Interval: `[{pi_lo}, {pi_hi}]`")
+    L.append(f"- Uncertainty: aleatoric=`{al_val}`, epistemic=`{ep_val}`")
+    L.append("")
+    # Attribution Basis
+    L.append("**Attribution Basis**")
+    if feature_identified:
+        L.append(f"- Top feature: `{dom_feat_name}` (effect: `{dom_feat_effect}`)")
+        if second_feat_name:
+            L.append(f"- Second feature: `{second_feat_name}` (effect: `{second_feat_effect}`)")
+    else:
+        L.append("- Dominant feature could not be robustly identified.")
+    L.append("- Method: statistical (counterfactual sensitivity); not mechanistic confirmation.")
+    L.append("")
+    # Historical / Retrieval Support
+    L.append("**Historical / Retrieval Support**")
+    if rc.get("retrieval_enabled") and rc.get("same_vehicle_hits", 0) > 0:
+        L.append(f"- Same-vehicle semantic retrieval: `{rc.get('same_vehicle_hits', 0)}` hits.")
+    elif rc.get("retrieval_enabled") and rc.get("cross_vehicle_hits", 0) > 0:
+        L.append(f"- No same-vehicle semantic retrieval matches; `{rc.get('cross_vehicle_hits', 0)}` cross-vehicle references available.")
+    elif rc.get("retrieval_enabled"):
+        L.append("- No same-vehicle semantic retrieval matches found.")
+    else:
+        L.append("- Semantic retrieval not enabled for this assessment.")
+    L.append(f"- Attribution evidence window: `{daw_id}` ({daw_start} to {daw_end}, confidence: `{daw_conf}`).")
+    L.append("")
+    # Policy and Compliance Basis
+    L.append("**Policy and Compliance Basis**")
+    if pc.get("retrieved_hits"):
+        top_ph = pc.get("top_policy_hit", {})
+        n_hits = pc.get("n_total_hits", 0)
+        L.append(f"- Policy hits: `{n_hits}` | Top: {top_ph.get('title', 'N/A')} ({top_ph.get('section_citation', 'N/A')})")
+    else:
+        L.append("- No policy provisions retrieved or policy retrieval unavailable.")
+    if comp_gaps:
+        blocked = [g["blocks_decision_type"] for g in comp_gaps]
+        L.append(f"- Compliance gaps block: {', '.join(blocked)}")
+    else:
+        L.append("- No compliance gaps identified.")
+    L.append("")
+    # Confidence and Uncertainty
+    L.append("**Confidence and Uncertainty**")
+    L.append(f"- Present-State: `{psc}` (direct sensor + model output)")
+    L.append(f"- Attribution: `{atc}` (statistical feature ranking)")
+    L.append(f"- Prognosis: `{prc}` (projected SOH band; limited trajectory data)")
+    L.append("")
+
+    # ── 7. Recommended Actions ──
+    L.append("## 7. Recommended Actions")
+    L.append("")
+    L.append("**For reassessment:**")
+    L.append("- Re-assess within the next 10 charging events under matched protocol conditions.")
+    L.append("")
+    L.append("**For data collection:**")
+    L.append("- Track cell-imbalance trend; obtain balancing-state and BMS-version metadata.")
+    L.append("")
+    L.append("**For restricted use:**")
     L.append("- Treat prognosis as advisory until another in-protocol segment is observed.")
+    if decision_use != "operational":
+        L.append(f"- Decision use is `{decision_use}`; do not use for warranty decisions in current state.")
+    L.append("")
+    L.append("**For human review:**")
     L.append("- Do not use attribution for warranty decisions until balancing metadata become available.")
+    if hyp_claims:
+        L.append("- Unresolved hypotheses require expert review before enforcement-facing conclusions.")
     L.append("")
 
-    # ── 5. Audit Confidence and Limitations ──
-    L.append("## Audit Confidence and Limitations")
+    # ── 8. Audit Confidence and Boundaries ──
+    L.append("## 8. Audit Confidence and Boundaries")
     app_decl = "In distribution" if applicability in ("IN_PROTOCOL", "In Protocol") else applicability.replace("_", " ").lower()
     L.append(f"- Protocol applicability: `{app_decl}`")
+    L.append(f"- Case type: `{case_type}` | Completeness: `{completeness}` | Decision use: `{decision_use}`")
     L.append("- Data sufficient for present-state assessment")
     L.append("- Low confidence for prognosis (limited historical trajectory)")
     L.append("- Observations and model inferences are explicitly separated in the claim trace below")
+    if quality_flags:
+        L.append(f"- Active quality flags: {', '.join(f'`{f}`' for f in quality_flags)}")
     L.append("")
 
-    # ── 6. Readable Summary (non-auditable narrative) ──
-    llm_summary = ""
-    try:
-        llm_summary = _llm_generate(
-            "You are a battery health analyst. Write a 2-3 sentence factual summary. "
-            "Start with 'This vehicle...'. Do not add information not in the data.",
-            f"capacity_soh={cap_soh}, energy_soh={eng_soh}, health_grade={grade}, "
-            f"risk_label={risk}, dominant_feature={dom_feat_name}, "
-            f"present_state_confidence={psc}, prognosis_confidence={prc}. "
-            f"2-3 sentences only."
-        )
-    except Exception:
-        llm_summary = ""
-
-    if llm_summary:
-        L.append("## Readable Summary (non-auditable narrative)")
-        L.append(f"> {llm_summary.strip()}")
-        L.append("")
-
-    # ── 7. Detailed Claim Trace (auditable core) ──
-    L.append("## Detailed Claim Trace")
+    # ── 9. Detailed Claim Trace (auditable core) ──
+    L.append("## 9. Detailed Claim Trace")
     L.append("")
     L.append("| claim_id | claim_type | text | evidence_refs | confidence | applicability | out_of_scope | support_status |")
     L.append("|----------|------------|------|---------------|------------|---------------|--------------|----------------|")
@@ -591,7 +744,7 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         L.append(f"| {c['claim_id']} | {c['claim_type']} | {text} | {refs} | {c['confidence']} | {c['applicability']} | {oos} | {c['support_status']} |")
     L.append("")
 
-    # ── 8. Appendices ──
+    # ── 10. Appendices ──
     L.append("---")
     L.append("<!-- APPENDICES: reference material, not scored -->\n")
 
@@ -650,7 +803,7 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         L.append(f"- Retrieval Model: `{pc.get('retrieval_model_document', 'N/A')}`")
         for i, hit in enumerate(pc.get("retrieved_hits", [])[:3]):
             L.append(f"- Hit {i+1}: [{hit.get('title', 'N/A')}]({hit.get('source_url', '')}) "
-                     f"§{hit.get('section_citation', 'N/A')} "
+                     f"\u00a7{hit.get('section_citation', 'N/A')} "
                      f"(authority: {hit.get('authority_level', 'N/A')}, "
                      f"sim: {hit.get('similarity_score', 'N/A')}, "
                      f"obligation: {hit.get('obligation_level', 'N/A')})")

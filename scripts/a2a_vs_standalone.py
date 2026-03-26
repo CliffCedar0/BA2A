@@ -1637,13 +1637,16 @@ def main():
             ep["retrieval_context"] = build_retrieval_context_fallback(vid) if not retrieval_enabled else {}
 
     # ── Attach policy context to RF + SVR evidence packages ──
-    print("  Building policy context (Australian corpus)...")
+    print("  Building policy context (local corpus → fallback to hardcoded)...")
     try:
         from batteryclaw.policy_retrieval import (
-            build_australian_corpus, build_policy_context,
+            load_local_corpus, build_australian_corpus, build_policy_context,
             build_policy_context_fallback, detect_compliance_gaps,
         )
-        policy_corpus = build_australian_corpus()
+        policy_corpus = load_local_corpus()
+        if policy_corpus is None:
+            print("  Local corpus not found, falling back to hardcoded...")
+            policy_corpus = build_australian_corpus()
         policy_enabled = policy_corpus._embeddings is not None
         print(f"  Policy corpus: {len(policy_corpus.chunks)} chunks, enabled={policy_enabled}")
     except Exception as e:

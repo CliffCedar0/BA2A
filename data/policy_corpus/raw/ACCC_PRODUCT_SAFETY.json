@@ -1,0 +1,24 @@
+{
+  "doc_id": "ACCC_PRODUCT_SAFETY",
+  "title": "ACCC Product Safety: Lithium-ion batteries",
+  "source_url": "https://www.productsafety.gov.au/products/electronics-technology/batteries",
+  "jurisdiction": "Australia",
+  "issuing_body": "ACCC Product Safety",
+  "document_type": "regulator_guidance",
+  "effective_date": "2024-01-01",
+  "version_or_revision": "2024",
+  "accessed_at": "2025-03-01",
+  "sections": [
+    {
+      "citation": "safety_1",
+      "heading": "Lithium-ion battery safety guidance",
+      "text": "Lithium-ion batteries can pose fire and explosion risks if damaged, defective, or improperly used. Suppliers must ensure batteries meet applicable safety standards. Consumers should be warned about risks associated with damaged or degraded batteries.",
+      "domain_tags": [
+        "battery_safety",
+        "product_recall_and_product_safety"
+      ],
+      "obligation_level": "recommended",
+      "human_review_required": true
+    }
+  ]
+}

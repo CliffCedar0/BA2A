@@ -1,0 +1,24 @@
+{
+  "doc_id": "WHS_2011",
+  "title": "Work Health and Safety Act 2011",
+  "source_url": "https://www.legislation.gov.au/C2011A00137",
+  "jurisdiction": "Australia",
+  "issuing_body": "Australian Parliament",
+  "document_type": "statute",
+  "effective_date": "2011-01-01",
+  "version_or_revision": "2024",
+  "accessed_at": "2025-03-01",
+  "sections": [
+    {
+      "citation": "s19",
+      "heading": "Primary duty of care",
+      "text": "A person conducting a business or undertaking must ensure, so far as is reasonably practicable, the health and safety of workers and others. This includes managing risks from lithium-ion battery storage, charging, and handling in workplace settings.",
+      "domain_tags": [
+        "battery_safety",
+        "transport_and_storage"
+      ],
+      "obligation_level": "mandatory",
+      "human_review_required": true
+    }
+  ]
+}

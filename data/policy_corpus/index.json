@@ -1,0 +1,302 @@
+[
+  {
+    "doc_id": "ACL_2010",
+    "chunk_id": "ACL_2010_s54",
+    "title": "Australian Consumer Law (Competition and Consumer Act 2010, Schedule 2)",
+    "source_url": "https://www.legislation.gov.au/C2004A00109/2022-07-01/text",
+    "jurisdiction": "Australia",
+    "issuing_body": "Australian Parliament",
+    "document_type": "statute",
+    "authority_level": 1,
+    "effective_date": "2010-01-01",
+    "version_or_revision": "2022-07-01",
+    "accessed_at": "2025-03-01",
+    "section_citation": "s54",
+    "section_heading": "Guarantee as to acceptable quality",
+    "chunk_text": "Goods supplied to a consumer must be of acceptable quality. Goods are of acceptable quality if they are fit for all the purposes for which goods of that kind are commonly supplied, acceptable in appearance and finish, free from defects, safe, and durable. A reasonable consumer would regard them as acceptable having regard to their nature and price.",
+    "domain_tags": [
+      "consumer_disclosure",
+      "warranty_support"
+    ],
+    "obligation_level": "mandatory",
+    "human_review_required": true
+  },
+  {
+    "doc_id": "ACL_2010",
+    "chunk_id": "ACL_2010_s55",
+    "title": "Australian Consumer Law (Competition and Consumer Act 2010, Schedule 2)",
+    "source_url": "https://www.legislation.gov.au/C2004A00109/2022-07-01/text",
+    "jurisdiction": "Australia",
+    "issuing_body": "Australian Parliament",
+    "document_type": "statute",
+    "authority_level": 1,
+    "effective_date": "2010-01-01",
+    "version_or_revision": "2022-07-01",
+    "accessed_at": "2025-03-01",
+    "section_citation": "s55",
+    "section_heading": "Guarantee as to fitness for any disclosed purpose",
+    "chunk_text": "If a consumer makes known to the supplier any particular purpose for which goods are being acquired, there is a guarantee that the goods are reasonably fit for that purpose.",
+    "domain_tags": [
+      "consumer_disclosure",
+      "warranty_support"
+    ],
+    "obligation_level": "mandatory",
+    "human_review_required": true
+  },
+  {
+    "doc_id": "ACL_2010",
+    "chunk_id": "ACL_2010_s56",
+    "title": "Australian Consumer Law (Competition and Consumer Act 2010, Schedule 2)",
+    "source_url": "https://www.legislation.gov.au/C2004A00109/2022-07-01/text",
+    "jurisdiction": "Australia",
+    "issuing_body": "Australian Parliament",
+    "document_type": "statute",
+    "authority_level": 1,
+    "effective_date": "2010-01-01",
+    "version_or_revision": "2022-07-01",
+    "accessed_at": "2025-03-01",
+    "section_citation": "s56",
+    "section_heading": "Guarantee relating to the supply of goods by description",
+    "chunk_text": "If goods are supplied by description, there is a guarantee that the goods correspond with the description. This includes battery health disclosures provided at point of sale.",
+    "domain_tags": [
+      "consumer_disclosure"
+    ],
+    "obligation_level": "mandatory",
+    "human_review_required": true
+  },
+  {
+    "doc_id": "ACL_2010",
+    "chunk_id": "ACL_2010_s259",
+    "title": "Australian Consumer Law (Competition and Consumer Act 2010, Schedule 2)",
+    "source_url": "https://www.legislation.gov.au/C2004A00109/2022-07-01/text",
+    "jurisdiction": "Australia",
+    "issuing_body": "Australian Parliament",
+    "document_type": "statute",
+    "authority_level": 1,
+    "effective_date": "2010-01-01",
+    "version_or_revision": "2022-07-01",
+    "accessed_at": "2025-03-01",
+    "section_citation": "s259",
+    "section_heading": "Action against suppliers of goods",
+    "chunk_text": "If a guarantee is not complied with, the consumer may recover damages. The supplier is liable for damages suffered by the consumer because of the failure to comply.",
+    "domain_tags": [
+      "warranty_support"
+    ],
+    "obligation_level": "mandatory",
+    "human_review_required": true
+  },
+  {
+    "doc_id": "ACCC_CARS",
+    "chunk_id": "ACCC_CARS_guidance_1",
+    "title": "ACCC Guidance: New and second-hand cars",
+    "source_url": "https://www.accc.gov.au/business/specific-products-and-activities/buying-hiring-and-repairing-cars",
+    "jurisdiction": "Australia",
+    "issuing_body": "Australian Competition and Consumer Commission",
+    "document_type": "regulator_guidance",
+    "authority_level": 3,
+    "effective_date": "2023-01-01",
+    "version_or_revision": "2024",
+    "accessed_at": "2025-03-01",
+    "section_citation": "guidance_1",
+    "section_heading": "Second-hand car disclosures",
+    "chunk_text": "Dealers must not make false or misleading representations about the quality, value, or history of a vehicle. Battery health information, if provided, must be accurate and not misleading. Failing to disclose known defects may constitute misleading conduct.",
+    "domain_tags": [
+      "consumer_disclosure"
+    ],
+    "obligation_level": "recommended",
+    "human_review_required": true
+  },
+  {
+    "doc_id": "ACCC_CARS",
+    "chunk_id": "ACCC_CARS_guidance_2",
+    "title": "ACCC Guidance: New and second-hand cars",
+    "source_url": "https://www.accc.gov.au/business/specific-products-and-activities/buying-hiring-and-repairing-cars",
+    "jurisdiction": "Australia",
+    "issuing_body": "Australian Competition and Consumer Commission",
+    "document_type": "regulator_guidance",
+    "authority_level": 3,
+    "effective_date": "2023-01-01",
+    "version_or_revision": "2024",
+    "accessed_at": "2025-03-01",
+    "section_citation": "guidance_2",
+    "section_heading": "Consumer guarantees for vehicles",
+    "chunk_text": "Consumer guarantees apply to both new and second-hand vehicles purchased from a dealer. The battery, as a component, must be of acceptable quality relative to the age, price, and condition of the vehicle.",
+    "domain_tags": [
+      "warranty_support"
+    ],
+    "obligation_level": "recommended",
+    "human_review_required": true
+  },
+  {
+    "doc_id": "RVSA_2018",
+    "chunk_id": "RVSA_2018_s10",
+    "title": "Road Vehicle Standards Act 2018",
+    "source_url": "https://www.legislation.gov.au/Series/C2021C00555",
+    "jurisdiction": "Australia",
+    "issuing_body": "Australian Parliament",
+    "document_type": "statute",
+    "authority_level": 1,
+    "effective_date": "2018-12-10",
+    "version_or_revision": "2021",
+    "accessed_at": "2025-03-01",
+    "section_citation": "s10",
+    "section_heading": "National road vehicle standards",
+    "chunk_text": "Road vehicles must comply with applicable national road vehicle standards. For electric vehicles, this includes battery system safety and performance requirements.",
+    "domain_tags": [
+      "battery_safety"
+    ],
+    "obligation_level": "mandatory",
+    "human_review_required": false
+  },
+  {
+    "doc_id": "WHS_2011",
+    "chunk_id": "WHS_2011_s19",
+    "title": "Work Health and Safety Act 2011",
+    "source_url": "https://www.legislation.gov.au/C2011A00137",
+    "jurisdiction": "Australia",
+    "issuing_body": "Australian Parliament",
+    "document_type": "statute",
+    "authority_level": 1,
+    "effective_date": "2011-01-01",
+    "version_or_revision": "2024",
+    "accessed_at": "2025-03-01",
+    "section_citation": "s19",
+    "section_heading": "Primary duty of care",
+    "chunk_text": "A person conducting a business or undertaking must ensure, so far as is reasonably practicable, the health and safety of workers and others. This includes managing risks from lithium-ion battery storage, charging, and handling in workplace settings.",
+    "domain_tags": [
+      "battery_safety",
+      "transport_and_storage"
+    ],
+    "obligation_level": "mandatory",
+    "human_review_required": true
+  },
+  {
+    "doc_id": "ADG_CODE",
+    "chunk_id": "ADG_CODE_class_9",
+    "title": "Australian Dangerous Goods Code",
+    "source_url": "https://www.ntc.gov.au/codes-and-guidelines/australian-dangerous-goods-code",
+    "jurisdiction": "Australia",
+    "issuing_body": "National Transport Commission",
+    "document_type": "standard",
+    "authority_level": 2,
+    "effective_date": "2022-01-01",
+    "version_or_revision": "7.8",
+    "accessed_at": "2025-03-01",
+    "section_citation": "class_9",
+    "section_heading": "Lithium-ion battery classification",
+    "chunk_text": "Lithium-ion batteries are classified as Class 9 miscellaneous dangerous goods. Transport, packaging, and labeling requirements apply. Damaged or defective batteries may require additional safety measures.",
+    "domain_tags": [
+      "transport_and_storage",
+      "battery_safety"
+    ],
+    "obligation_level": "mandatory",
+    "human_review_required": false
+  },
+  {
+    "doc_id": "RWRA_2020",
+    "chunk_id": "RWRA_2020_part_4",
+    "title": "Recycling and Waste Reduction Act 2020",
+    "source_url": "https://www.legislation.gov.au/C2020A00119/latest",
+    "jurisdiction": "Australia",
+    "issuing_body": "Australian Parliament",
+    "document_type": "statute",
+    "authority_level": 1,
+    "effective_date": "2020-12-16",
+    "version_or_revision": "2024",
+    "accessed_at": "2025-03-01",
+    "section_citation": "part_4",
+    "section_heading": "Product stewardship",
+    "chunk_text": "Products with significant environmental impact at end-of-life may be subject to product stewardship obligations. This includes batteries. Manufacturers and importers may need to participate in approved stewardship schemes.",
+    "domain_tags": [
+      "recycling_and_end_of_life"
+    ],
+    "obligation_level": "mandatory",
+    "human_review_required": false
+  },
+  {
+    "doc_id": "BCYCLE",
+    "chunk_id": "BCYCLE_scheme_1",
+    "title": "B-cycle Battery Stewardship Scheme",
+    "source_url": "https://bcycle.com.au/",
+    "jurisdiction": "Australia",
+    "issuing_body": "Battery Stewardship Council",
+    "document_type": "industry_scheme_rule",
+    "authority_level": 5,
+    "effective_date": "2022-01-01",
+    "version_or_revision": "2024",
+    "accessed_at": "2025-03-01",
+    "section_citation": "scheme_1",
+    "section_heading": "Battery collection and recycling obligations",
+    "chunk_text": "B-cycle is Australia's national battery stewardship scheme. Participating manufacturers and importers fund the collection and recycling of used batteries. End-of-life batteries should be returned through approved collection points.",
+    "domain_tags": [
+      "recycling_and_end_of_life"
+    ],
+    "obligation_level": "recommended",
+    "human_review_required": false
+  },
+  {
+    "doc_id": "CHB_PROGRAM",
+    "chunk_id": "CHB_PROGRAM_eligibility_1",
+    "title": "Cheaper Home Batteries Program",
+    "source_url": "https://www.dcceew.gov.au/energy/programs/cheaper-home-batteries/eligibility-information",
+    "jurisdiction": "Australia",
+    "issuing_body": "DCCEEW",
+    "document_type": "government_program_rule",
+    "authority_level": 4,
+    "effective_date": "2024-01-01",
+    "version_or_revision": "2024",
+    "accessed_at": "2025-03-01",
+    "section_citation": "eligibility_1",
+    "section_heading": "Battery eligibility requirements",
+    "chunk_text": "To be eligible for the Cheaper Home Batteries subsidy, batteries must be listed on the Clean Energy Council approved products list. Batteries must meet relevant Australian Standards for safety and performance. Installation must be performed by a CEC-accredited installer.",
+    "domain_tags": [
+      "installation_and_stationary_use"
+    ],
+    "obligation_level": "mandatory",
+    "human_review_required": false
+  },
+  {
+    "doc_id": "CEC_APPROVED",
+    "chunk_id": "CEC_APPROVED_approval_1",
+    "title": "Clean Energy Council Approved Batteries",
+    "source_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/batteries",
+    "jurisdiction": "Australia",
+    "issuing_body": "Clean Energy Council",
+    "document_type": "industry_scheme_rule",
+    "authority_level": 5,
+    "effective_date": "2023-01-01",
+    "version_or_revision": "2024",
+    "accessed_at": "2025-03-01",
+    "section_citation": "approval_1",
+    "section_heading": "Battery approval criteria",
+    "chunk_text": "Batteries approved by the Clean Energy Council must demonstrate compliance with IEC 62619 or equivalent safety standards. Performance testing and quality documentation are required for product listing. SOH reporting is not currently a mandatory requirement for CEC listing but may become relevant for second-life applications.",
+    "domain_tags": [
+      "installation_and_stationary_use",
+      "battery_safety"
+    ],
+    "obligation_level": "recommended",
+    "human_review_required": false
+  },
+  {
+    "doc_id": "ACCC_PRODUCT_SAFETY",
+    "chunk_id": "ACCC_PRODUCT_SAFETY_safety_1",
+    "title": "ACCC Product Safety: Lithium-ion batteries",
+    "source_url": "https://www.productsafety.gov.au/products/electronics-technology/batteries",
+    "jurisdiction": "Australia",
+    "issuing_body": "ACCC Product Safety",
+    "document_type": "regulator_guidance",
+    "authority_level": 3,
+    "effective_date": "2024-01-01",
+    "version_or_revision": "2024",
+    "accessed_at": "2025-03-01",
+    "section_citation": "safety_1",
+    "section_heading": "Lithium-ion battery safety guidance",
+    "chunk_text": "Lithium-ion batteries can pose fire and explosion risks if damaged, defective, or improperly used. Suppliers must ensure batteries meet applicable safety standards. Consumers should be warned about risks associated with damaged or degraded batteries.",
+    "domain_tags": [
+      "battery_safety",
+      "product_recall_and_product_safety"
+    ],
+    "obligation_level": "recommended",
+    "human_review_required": true
+  }
+]

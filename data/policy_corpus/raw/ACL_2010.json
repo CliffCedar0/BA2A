@@ -1,0 +1,55 @@
+{
+  "doc_id": "ACL_2010",
+  "title": "Australian Consumer Law (Competition and Consumer Act 2010, Schedule 2)",
+  "source_url": "https://www.legislation.gov.au/C2004A00109/2022-07-01/text",
+  "jurisdiction": "Australia",
+  "issuing_body": "Australian Parliament",
+  "document_type": "statute",
+  "effective_date": "2010-01-01",
+  "version_or_revision": "2022-07-01",
+  "accessed_at": "2025-03-01",
+  "sections": [
+    {
+      "citation": "s54",
+      "heading": "Guarantee as to acceptable quality",
+      "text": "Goods supplied to a consumer must be of acceptable quality. Goods are of acceptable quality if they are fit for all the purposes for which goods of that kind are commonly supplied, acceptable in appearance and finish, free from defects, safe, and durable. A reasonable consumer would regard them as acceptable having regard to their nature and price.",
+      "domain_tags": [
+        "consumer_disclosure",
+        "warranty_support"
+      ],
+      "obligation_level": "mandatory",
+      "human_review_required": true
+    },
+    {
+      "citation": "s55",
+      "heading": "Guarantee as to fitness for any disclosed purpose",
+      "text": "If a consumer makes known to the supplier any particular purpose for which goods are being acquired, there is a guarantee that the goods are reasonably fit for that purpose.",
+      "domain_tags": [
+        "consumer_disclosure",
+        "warranty_support"
+      ],
+      "obligation_level": "mandatory",
+      "human_review_required": true
+    },
+    {
+      "citation": "s56",
+      "heading": "Guarantee relating to the supply of goods by description",
+      "text": "If goods are supplied by description, there is a guarantee that the goods correspond with the description. This includes battery health disclosures provided at point of sale.",
+      "domain_tags": [
+        "consumer_disclosure"
+      ],
+      "obligation_level": "mandatory",
+      "human_review_required": true
+    },
+    {
+      "citation": "s259",
+      "heading": "Action against suppliers of goods",
+      "text": "If a guarantee is not complied with, the consumer may recover damages. The supplier is liable for damages suffered by the consumer because of the failure to comply.",
+      "domain_tags": [
+        "warranty_support"
+      ],
+      "obligation_level": "mandatory",
+      "human_review_required": true
+    }
+  ]
+}

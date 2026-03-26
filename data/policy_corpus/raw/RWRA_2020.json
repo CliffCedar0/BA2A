@@ -1,0 +1,23 @@
+{
+  "doc_id": "RWRA_2020",
+  "title": "Recycling and Waste Reduction Act 2020",
+  "source_url": "https://www.legislation.gov.au/C2020A00119/latest",
+  "jurisdiction": "Australia",
+  "issuing_body": "Australian Parliament",
+  "document_type": "statute",
+  "effective_date": "2020-12-16",
+  "version_or_revision": "2024",
+  "accessed_at": "2025-03-01",
+  "sections": [
+    {
+      "citation": "part_4",
+      "heading": "Product stewardship",
+      "text": "Products with significant environmental impact at end-of-life may be subject to product stewardship obligations. This includes batteries. Manufacturers and importers may need to participate in approved stewardship schemes.",
+      "domain_tags": [
+        "recycling_and_end_of_life"
+      ],
+      "obligation_level": "mandatory",
+      "human_review_required": false
+    }
+  ]
+}

@@ -16,9 +16,11 @@ Architecture:
 """
 from __future__ import annotations
 
+import json
 import logging
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -111,6 +113,7 @@ class PolicyChunk:
     section_citation: str
     section_heading: str
     chunk_text: str
+    accessed_at: str = ""
     domain_tags: list[str] = field(default_factory=list)
     obligation_level: str = "informational"  # mandatory / recommended / informational
     human_review_required: bool = False
@@ -176,6 +179,93 @@ class PolicyCorpus:
         results.sort(key=lambda x: (-0.7 * x[1] - 0.3 * (1.0 / max(x[0].authority_level, 1))))
 
         return results[:top_k]
+
+
+# ── Local Corpus Loader ──
+
+_CORPUS_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "policy_corpus"
+_INDEX_PATH = _CORPUS_DIR / "index.json"
+_EMBEDDINGS_PATH = _CORPUS_DIR / "embeddings.npy"
+_MANIFEST_PATH = _CORPUS_DIR / "manifest.json"
+
+
+def _read_manifest() -> dict | None:
+    """Read the corpus manifest, returning None if unavailable."""
+    if not _MANIFEST_PATH.exists():
+        return None
+    try:
+        with open(_MANIFEST_PATH) as fh:
+            return json.load(fh)
+    except Exception as exc:
+        logger.warning("Failed to read corpus manifest: %s", exc)
+        return None
+
+
+def load_local_corpus() -> PolicyCorpus | None:
+    """Load the pre-built local policy corpus from data/policy_corpus/.
+
+    Returns a populated PolicyCorpus with pre-computed embeddings (if
+    available) or None if the local corpus does not exist.
+    """
+    if not _INDEX_PATH.exists():
+        logger.info("Local policy corpus not found at %s", _INDEX_PATH)
+        return None
+
+    try:
+        with open(_INDEX_PATH) as fh:
+            chunk_dicts = json.load(fh)
+    except Exception as exc:
+        logger.warning("Failed to read local index: %s", exc)
+        return None
+
+    corpus = PolicyCorpus()
+    for cd in chunk_dicts:
+        corpus.add(PolicyChunk(
+            doc_id=cd["doc_id"],
+            chunk_id=cd["chunk_id"],
+            title=cd["title"],
+            source_url=cd["source_url"],
+            jurisdiction=cd["jurisdiction"],
+            issuing_body=cd["issuing_body"],
+            document_type=cd["document_type"],
+            authority_level=cd.get("authority_level", AUTHORITY_LEVELS.get(cd["document_type"], 6)),
+            effective_date=cd.get("effective_date", ""),
+            version_or_revision=cd.get("version_or_revision", ""),
+            section_citation=cd.get("section_citation", ""),
+            section_heading=cd.get("section_heading", ""),
+            chunk_text=cd["chunk_text"],
+            accessed_at=cd.get("accessed_at", ""),
+            domain_tags=cd.get("domain_tags", []),
+            obligation_level=cd.get("obligation_level", "informational"),
+            human_review_required=cd.get("human_review_required", False),
+        ))
+
+    # Load pre-computed embeddings if available
+    if _EMBEDDINGS_PATH.exists():
+        try:
+            embs = np.load(str(_EMBEDDINGS_PATH))
+            if embs.shape[0] == len(corpus.chunks):
+                corpus._embeddings = embs
+                for chunk, emb in zip(corpus.chunks, embs):
+                    chunk.embedding = emb
+                logger.info(
+                    "Loaded local corpus: %d chunks with embeddings (dim=%d)",
+                    len(corpus.chunks), embs.shape[1],
+                )
+            else:
+                logger.warning(
+                    "Embedding count mismatch (%d vs %d chunks); re-encoding.",
+                    embs.shape[0], len(corpus.chunks),
+                )
+                corpus.build_index()
+        except Exception as exc:
+            logger.warning("Failed to load embeddings: %s; re-encoding.", exc)
+            corpus.build_index()
+    else:
+        # Try to build embeddings on the fly
+        corpus.build_index()
+
+    return corpus
 
 
 # ── Built-in Australian Policy Corpus (v1) ──
@@ -509,6 +599,9 @@ def build_policy_context(
                 "section_citation": chunk.section_citation,
                 "document_type": chunk.document_type,
                 "authority_level": chunk.authority_level,
+                "effective_date": chunk.effective_date,
+                "version_or_revision": chunk.version_or_revision,
+                "accessed_at": chunk.accessed_at,
                 "similarity_score": round(score, 4),
                 "support_text": chunk.chunk_text[:200] + "..." if len(chunk.chunk_text) > 200 else chunk.chunk_text,
                 "support_role": q["domain"],
@@ -536,12 +629,17 @@ def build_policy_context(
     confidence = "HIGH" if top_hit and top_hit["similarity_score"] > 0.7 else \
                  "MEDIUM" if top_hit and top_hit["similarity_score"] > 0.5 else "LOW"
 
+    # Read manifest for version / build-time metadata
+    manifest = _read_manifest()
+
     return {
         "query_id": f"policy_audit_{jurisdiction}",
         "queries": queries,
         "jurisdiction": jurisdiction,
         "retrieval_model_query": _QUERY_MODEL_NAME,
         "retrieval_model_document": _CONTEXT_MODEL_NAME,
+        "policy_index_version": manifest["policy_index_version"] if manifest else "hardcoded-v1",
+        "corpus_built_at": manifest["corpus_built_at"] if manifest else None,
         "retrieved_hits": unique_hits[:top_k],
         "top_policy_hit": top_hit,
         "retrieval_confidence": confidence,
@@ -561,6 +659,8 @@ def build_policy_context_fallback(jurisdiction: str = "Australia",
         "jurisdiction": jurisdiction,
         "retrieval_model_query": _QUERY_MODEL_NAME,
         "retrieval_model_document": _CONTEXT_MODEL_NAME,
+        "policy_index_version": None,
+        "corpus_built_at": None,
         "retrieved_hits": [],
         "top_policy_hit": None,
         "retrieval_confidence": "unavailable",
@@ -569,6 +669,32 @@ def build_policy_context_fallback(jurisdiction: str = "Australia",
         "n_total_hits": 0,
         "retrieval_time_s": 0,
     }
+
+
+# ── Convenience: build policy context from local corpus ──
+
+def build_policy_context_from_local(
+    evidence_package: dict,
+    jurisdiction: str = "Australia",
+    top_k: int = 5,
+) -> dict:
+    """Build policy_context using the local file-based corpus.
+
+    Falls back to the hardcoded corpus if the local corpus is not found,
+    and to a stub fallback if neither is available.
+    """
+    corpus = load_local_corpus()
+    if corpus is not None:
+        logger.info("Using local file-based policy corpus.")
+        return build_policy_context(evidence_package, corpus, jurisdiction, top_k)
+
+    logger.info("Local corpus unavailable; falling back to hardcoded corpus.")
+    try:
+        corpus = build_australian_corpus()
+        return build_policy_context(evidence_package, corpus, jurisdiction, top_k)
+    except Exception as exc:
+        logger.warning("Hardcoded corpus also failed: %s", exc)
+        return build_policy_context_fallback(jurisdiction, reason=str(exc))
 
 
 # ── Compliance Gap Detection ──

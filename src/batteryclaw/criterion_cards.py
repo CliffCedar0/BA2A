@@ -24,6 +24,13 @@ class CriterionCard:
     applicability: str  # "in_protocol", "partially_out_of_protocol", "out_of_scope"
     out_of_scope: str | None
     notes: str | None
+    # ── Optional policy fields (populated when policy retrieval is active) ──
+    policy_refs: list[str] | None = None
+    policy_support_text: str | None = None
+    policy_authority_level: int | None = None
+    policy_confidence: str | None = None  # "HIGH", "MEDIUM", "LOW", "unavailable"
+    compliance_gap_refs: list[str] | None = None
+    human_review_required: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
