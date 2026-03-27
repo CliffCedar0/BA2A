@@ -22,7 +22,7 @@ os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "qwen3:8b")
 os.environ.setdefault("OPENAI_API_KEY", "ollama")
 os.environ.setdefault("OPENAI_BASE_URL", "http://localhost:11434/v1")
 
-# ── Data loading (reuse from a2a_vs_standalone) ──
+# ── Data loading (reuse from a2a_vs_standalone script) ──
 DATA_DIR = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/data")
 LABEL_CSV = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/label/label.csv")
 LIU_CSV = Path("/Users/cliffcedar/Desktop/code/data/vin93.csv")
@@ -120,6 +120,7 @@ from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
 from sklearn.linear_model import Ridge
+from xgboost import XGBRegressor
 import torch, torch.nn as nn
 
 def train_and_time_sklearn(name, cls, X_tr, y_tr, X_te, y_te, **kw):
@@ -229,7 +230,7 @@ def feature_select(X, y, threshold=0.005):
     mask = rf.feature_importances_ >= threshold
     return mask
 
-def train_a2a_timed(name, backbone_cls, X_hybrid_tr, X_hybrid_val, X_hybrid_te,
+def train_saber_timed(name, backbone_cls, X_hybrid_tr, X_hybrid_val, X_hybrid_te,
                      X_raw_tr, X_raw_val, X_raw_te,
                      X_mech_tr, X_mech_val, X_mech_te,
                      y_tr, y_val, y_te, sel_mask, **kw):
@@ -334,6 +335,7 @@ def main():
         ("SVR", SVR, {"kernel": "rbf", "C": 50, "epsilon": 0.002}),
         ("Random Forest", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "random_state": 42}),
         ("GPR", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0)*RBF(1.0)+WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
+        ("XGBoost", XGBRegressor, {"n_estimators": 500, "max_depth": 6, "learning_rate": 0.03, "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42}),
     ]:
         r = train_and_time_sklearn(name, cls, X_r[tr], y[tr], X_r[te], y[te], **kw)
         results.append(r)
@@ -348,15 +350,16 @@ def main():
         results.append(r)
         print(f"  {name:<25} train={r['train_s']:.3f}s  predict={r['predict_s']:.4f}s  MAPE={r['mape']:.4f}%  RMSE={r['rmse']:.6f}")
 
-    # A2A models
-    a2a_configs = [
-        ("SVR (A2A)", SVR, {"kernel": "rbf", "C": 50, "epsilon": 0.002}),
-        ("RF (A2A)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "random_state": 42}),
-        ("GB (A2A)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
-        ("GPR (A2A)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0)*RBF(1.0)+WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
+    # SABER models
+    saber_configs = [
+        ("SVR (SABER)", SVR, {"kernel": "rbf", "C": 50, "epsilon": 0.002}),
+        ("RF (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "random_state": 42}),
+        ("GB (SABER)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
+        ("GPR (SABER)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0)*RBF(1.0)+WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
+        ("XGB (SABER)", XGBRegressor, {"n_estimators": 500, "max_depth": 6, "learning_rate": 0.03, "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42}),
     ]
-    for name, cls, kw in a2a_configs:
-        r = train_a2a_timed(name, cls,
+    for name, cls, kw in saber_configs:
+        r = train_saber_timed(name, cls,
                             X_h[tr], X_h[va], X_h[te],
                             X_r[tr], X_r[va], X_r[te],
                             X_m[tr], X_m[va], X_m[te],
@@ -366,11 +369,11 @@ def main():
         print(f"  {name:<25} train={r['train_s']:.3f}s (prior={td.get('prior',0):.3f} tab={td.get('tabular',0):.3f} seq={td.get('sequence',0):.3f} blend={td.get('blender',0):.3f})  predict={r['predict_s']:.4f}s  MAPE={r['mape']:.4f}%  RMSE={r['rmse']:.6f}")
 
     # ── LLM Audit timing ──
-    print("\n[3/4] LLM Audit timing (2 reports per A2A model)...")
+    print("\n[3/4] LLM Audit timing (2 reports per SABER model)...")
     audit_times = {}
     for r in results:
         name = r["name"]
-        if "(A2A)" not in name:
+        if "(SABER)" not in name:
             audit_times[name] = {"per_report_s": "N/A", "n_reports": 0}
             continue
         # Build a minimal evidence package for timing
@@ -417,14 +420,14 @@ def main():
     print("-" * 95)
     for r in results:
         name = r["name"]
-        fw = "A2A (ours)" if "(A2A)" in name else "Standalone"
+        fw = "SABER (ours)" if "(SABER)" in name else "Standalone"
         audit_s = audit_times.get(name, {}).get("per_report_s", "N/A")
         audit_str = f"{audit_s}" if isinstance(audit_s, str) else f"{audit_s:.2f}"
         print(f"{name:<25} {fw:<12} {r['train_s']:<12.3f} {r['predict_s']:<12.4f} {audit_str:<14} {r['mape']:<10.4f} {r['rmse']:<10.6f}")
 
-    # A2A train detail
+    # SABER train detail
     print("\n" + "=" * 100)
-    print("A2A TRAIN DETAIL — 3-Head Breakdown")
+    print("SABER TRAIN DETAIL — 3-Head Breakdown")
     print("=" * 100)
     print(f"{'Model':<25} {'Prior(s)':<10} {'Tabular(s)':<12} {'Sequence(s)':<12} {'Blender(s)':<12} {'Total(s)':<10}")
     print("-" * 81)

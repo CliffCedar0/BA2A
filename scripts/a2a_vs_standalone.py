@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""A2A Framework vs Standalone Model Comparison.
+"""SABER Framework vs Standalone Model Comparison.
 
-Baselines (no A2A): 7 standalone models — raw features → model → SOH point estimate
-Ours (A2A):         SVR + RF + GPR + LSTM — Perception Agent (protocol binding + env compensation)
-                    → Computation Agent (evidence package) → Audit Agent (Qwen LLM report)
+Baselines (no SABER): 7 standalone models — raw features → model → SOH point estimate
+Ours (SABER):         SVR + RF + GPR + LSTM + XGB — Perception Agent (protocol binding + env compensation)
+                      → Computation Agent (evidence package) → Audit Agent (Qwen LLM report)
 
-The A2A perception layer adds:
+The SABER perception layer adds:
   1. Protocol binding: normalize to standard conditions (25°C, CC-CV, 20-80% SOC)
   2. Environment compensation: temperature/power/SOC-range correction
   3. Multi-dimensional SOH: capacity + energy + uncertainty decomposition
@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 N_SAMPLES = 1000
 DATA_DIR = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/data")
 LABEL_CSV = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/label/label.csv")
-OUTPUT_DIR = Path("/tmp/batteryclaw-a2a-comparison")
+OUTPUT_DIR = Path("/tmp/batteryclaw-saber-comparison")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 os.environ["BATTERYCLAW_LLM_BACKEND"] = "openai"
@@ -49,7 +49,7 @@ FEATURE_NAMES_RAW = [
     "charge_capacity_ah_proxy",
 ]
 
-FEATURE_NAMES_A2A = FEATURE_NAMES_RAW + [
+FEATURE_NAMES_SABER = FEATURE_NAMES_RAW + [
     "capacity_decay_rate",    # degradation: capacity / mileage
     "resistance_proxy",       # degradation: imbalance / current
     "charge_curve_slope",     # degradation: dV/dSOC
@@ -99,8 +99,8 @@ def extract_raw_features(arr, meta):
     ])
 
 
-def extract_a2a_features(arr, meta):
-    """Extract features WITH A2A Perception Agent processing.
+def extract_saber_features(arr, meta):
+    """Extract features WITH SABER Perception Agent processing.
 
     Simulates the three perception skills:
       Skill 1 (Timeseries Cleaning): outlier removal, interpolation
@@ -281,12 +281,12 @@ def load_dataset():
         label = label_map.get(car, 0)
 
         raw_feat = extract_raw_features(arr, meta)
-        a2a_feat, protocol_meta, raw_arrays = extract_a2a_features(arr, meta)
+        saber_feat, protocol_meta, raw_arrays = extract_saber_features(arr, meta)
 
         records.append({
             "car": car, "label": label, "mileage": mileage,
             "raw_features": raw_feat,
-            "a2a_features": a2a_feat,
+            "saber_features": saber_feat,
             "protocol_meta": protocol_meta,
             "raw_arrays": raw_arrays,
             "mean_temp": float((arr[:, 5] + arr[:, 6]).mean() / 2),
@@ -499,11 +499,11 @@ def counterfactual_sensitivity_analysis(feat_dict, y_pred, y_std, importance, re
     """
     import datetime
 
-    feat_vec = rec["a2a_features"][selected_mask].reshape(1, -1)
+    feat_vec = rec["saber_features"][selected_mask].reshape(1, -1)
     y_actual = float(y_pred)
 
     # Get feature names for selected features
-    sel_names = [FEATURE_NAMES_A2A[i] for i in range(len(FEATURE_NAMES_A2A)) if i < len(selected_mask) and selected_mask[i]]
+    sel_names = [FEATURE_NAMES_SABER[i] for i in range(len(FEATURE_NAMES_SABER)) if i < len(selected_mask) and selected_mask[i]]
 
     # Compute counterfactual SOH for each feature
     sensitivity_contributions = {}
@@ -650,7 +650,7 @@ def compute_mechanism_outputs(rec, y_pred, fleet_records=None):
         capacities = []
         for fr in fleet_records:
             m = fr["mileage"]
-            c = fr["a2a_features"][14]  # compensated_charge_ah
+            c = fr["saber_features"][14]  # compensated_charge_ah
             if m > 100 and c > 0:
                 mileages.append(m)
                 capacities.append(c)
@@ -679,7 +679,7 @@ def compute_mechanism_outputs(rec, y_pred, fleet_records=None):
 
 
 # ══════════════════════════════════════════════════════════════════════════
-# A2A LAYER 2 & 3: Evidence + LLM Audit
+# SABER LAYER 2 & 3: Evidence + LLM Audit
 # ══════════════════════════════════════════════════════════════════════════
 
 ATTRIBUTION_TEMPLATES = {
@@ -748,8 +748,8 @@ def build_evidence_package(rec, y_pred, y_std, algo_family, importance=None,
     Gap #5: Mechanism model outputs replace proxy values
     """
     import datetime
-    feat = rec["a2a_features"]
-    feat_dict = dict(zip(FEATURE_NAMES_A2A, feat))
+    feat = rec["saber_features"]
+    feat_dict = dict(zip(FEATURE_NAMES_SABER, feat))
     pmeta = rec["protocol_meta"]
 
     aleatoric = max(0.005, y_std * 0.6) if y_std > 0 else 0.01
@@ -812,7 +812,7 @@ def build_evidence_package(rec, y_pred, y_std, algo_family, importance=None,
     if importance is not None:
         top_idx = np.argsort(importance)[-3:][::-1]
         for rank, i in enumerate(top_idx, 1):
-            fname = FEATURE_NAMES_A2A[i] if i < len(FEATURE_NAMES_A2A) else f"feature_{i}"
+            fname = FEATURE_NAMES_SABER[i] if i < len(FEATURE_NAMES_SABER) else f"feature_{i}"
             if fname in ATTRIBUTION_TEMPLATES:
                 attributions.append({
                     "rank": rank,
@@ -1015,11 +1015,11 @@ def run_llm_audit(evidence_packages, n_audit=10, retrieval_index=None, policy_co
 # GAP 1: PROTOCOL BINDING BEFORE/AFTER COMPARISON
 # ══════════════════════════════════════════════════════════════════════════
 
-def protocol_binding_experiment(test_records, raw_model, raw_scaler, a2a_model, a2a_scaler, selected_mask):
+def protocol_binding_experiment(test_records, raw_model, raw_scaler, saber_model, saber_scaler, selected_mask):
     """RQ1-a: Compare SOH prediction variance WITH and WITHOUT protocol binding.
 
     Groups vehicles by temperature band and computes within-group SOH variance
-    before (raw features) and after (A2A compensated features) protocol binding.
+    before (raw features) and after (SABER compensated features) protocol binding.
     """
     # Classify each test record into temperature bands
     temp_groups = {"Cold (<15C)": [], "Normal (15-35C)": [], "Hot (>35C)": []}
@@ -1048,15 +1048,15 @@ def protocol_binding_experiment(test_records, raw_model, raw_scaler, a2a_model, 
         y_raw_pred = raw_model.predict(raw_scaler.transform(X_raw)).clip(0.5, 1.0)
         soh_std_before = float(np.std(y_raw_pred))
 
-        # SOH predictions using A2A hybrid features (raw + mechanistic)
-        mech_idx_local = [i for i, name in enumerate(FEATURE_NAMES_A2A) if name in [
+        # SOH predictions using SABER hybrid features (raw + mechanistic)
+        mech_idx_local = [i for i, name in enumerate(FEATURE_NAMES_SABER) if name in [
             "capacity_decay_rate", "resistance_proxy", "charge_curve_slope",
             "voltage_trend_slope", "voltage_rolling_std", "ic_peak_height",
         ]]
-        X_hybrid = np.hstack([X_raw, np.array([r["a2a_features"] for r in recs])[:, mech_idx_local]])
-        X_a2a = X_hybrid[:, selected_mask]
-        y_a2a_pred = a2a_model.predict(a2a_scaler.transform(X_a2a)).clip(0.5, 1.0)
-        soh_std_after = float(np.std(y_a2a_pred))
+        X_hybrid = np.hstack([X_raw, np.array([r["saber_features"] for r in recs])[:, mech_idx_local]])
+        X_saber = X_hybrid[:, selected_mask]
+        y_saber_pred = saber_model.predict(saber_scaler.transform(X_saber)).clip(0.5, 1.0)
+        soh_std_after = float(np.std(y_saber_pred))
 
         reduction_pct = ((soh_std_before - soh_std_after) / max(soh_std_before, 1e-8)) * 100
 
@@ -1069,16 +1069,16 @@ def protocol_binding_experiment(test_records, raw_model, raw_scaler, a2a_model, 
 
     # Overall reduction
     all_raw = np.array([r["raw_features"] for r in test_records])
-    mech_idx_all = [i for i, name in enumerate(FEATURE_NAMES_A2A) if name in [
+    mech_idx_all = [i for i, name in enumerate(FEATURE_NAMES_SABER) if name in [
         "capacity_decay_rate", "resistance_proxy", "charge_curve_slope",
         "voltage_trend_slope", "voltage_rolling_std", "ic_peak_height",
     ]]
-    all_hybrid = np.hstack([all_raw, np.array([r["a2a_features"] for r in test_records])[:, mech_idx_all]])
-    all_a2a = all_hybrid[:, selected_mask]
+    all_hybrid = np.hstack([all_raw, np.array([r["saber_features"] for r in test_records])[:, mech_idx_all]])
+    all_saber = all_hybrid[:, selected_mask]
     y_all_raw = raw_model.predict(raw_scaler.transform(all_raw)).clip(0.5, 1.0)
-    y_all_a2a = a2a_model.predict(a2a_scaler.transform(all_a2a)).clip(0.5, 1.0)
+    y_all_saber = saber_model.predict(saber_scaler.transform(all_saber)).clip(0.5, 1.0)
     overall_before = float(np.std(y_all_raw))
-    overall_after = float(np.std(y_all_a2a))
+    overall_after = float(np.std(y_all_saber))
     overall_reduction = ((overall_before - overall_after) / max(overall_before, 1e-8)) * 100
 
     results["Overall"] = {
@@ -1314,7 +1314,7 @@ def build_predictor_bundle(prior_soh, tabular_pred, seq_residual_pred, prior_for
 
 def main():
     print("=" * 90)
-    print("BatteryClaw: A2A Framework vs Standalone Baseline Comparison")
+    print("BatteryClaw: SABER Framework vs Standalone Baseline Comparison")
     print("=" * 90)
 
     # ── Load ──
@@ -1325,19 +1325,20 @@ def main():
 
     X_raw_train = np.array([r["raw_features"] for r in train])
     X_raw_test  = np.array([r["raw_features"] for r in test])
-    X_a2a_train = np.array([r["a2a_features"] for r in train])
-    X_a2a_test  = np.array([r["a2a_features"] for r in test])
+    X_saber_train = np.array([r["saber_features"] for r in train])
+    X_saber_test  = np.array([r["saber_features"] for r in test])
     y_train = np.array([r["soh_proxy"] for r in train])
     y_test  = np.array([r["soh_proxy"] for r in test])
 
     print(f"  Train={len(train)} Val={len(val)} Test={len(test)}")
 
     # ── Train STANDALONE baselines (raw features) ──
-    print("\n[2/7] Training 7 standalone baselines (raw features, no A2A)...")
+    print("\n[2/7] Training 7 standalone baselines (raw features, no SABER)...")
     from sklearn.gaussian_process import GaussianProcessRegressor
     from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
     from sklearn.ensemble import RandomForestRegressor
     from sklearn.svm import SVR
+    from xgboost import XGBRegressor
 
     standalone = {}
 
@@ -1379,19 +1380,25 @@ def main():
     p, _ = predict_torch(ms, s, X_raw_test)
     standalone["Multi-modal (Liu SOTA)"] = compute_metrics(y_test, p)
 
-    # ── Train A2A models (Raw + Mechanistic hybrid features) ──
+    print("  XGBoost...")
+    m_xgb_raw, s_xgb_raw = train_sklearn(XGBRegressor, X_raw_train, y_train,
+                                           n_estimators=500, max_depth=6, learning_rate=0.03,
+                                           subsample=0.8, colsample_bytree=0.8, random_state=42)
+    standalone["XGBoost"] = compute_metrics(y_test, predict_sklearn(m_xgb_raw, s_xgb_raw, X_raw_test))
+
+    # ── Train SABER models (Raw + Mechanistic hybrid features) ──
     # Key insight from TABLE 5 ablation: Raw+Mechanistic is the best combo.
-    # A2A adds mechanistic features as augmentation, not replacement.
-    print("\n[3/7] Training A2A models (Raw + Mechanistic hybrid features)...")
+    # SABER adds mechanistic features as augmentation, not replacement.
+    print("\n[3/7] Training SABER models (Raw + Mechanistic hybrid features)...")
 
     # Build hybrid feature matrix: Raw(15) + Mechanistic(6) = 21
-    mech_idx = [i for i, name in enumerate(FEATURE_NAMES_A2A) if name in [
+    mech_idx = [i for i, name in enumerate(FEATURE_NAMES_SABER) if name in [
         "capacity_decay_rate", "resistance_proxy", "charge_curve_slope",
         "voltage_trend_slope", "voltage_rolling_std", "ic_peak_height",
     ]]
-    X_hybrid_train = np.hstack([X_raw_train, X_a2a_train[:, mech_idx]])
-    X_hybrid_test = np.hstack([X_raw_test, X_a2a_test[:, mech_idx]])
-    FEATURE_NAMES_HYBRID = FEATURE_NAMES_RAW + [FEATURE_NAMES_A2A[i] for i in mech_idx]
+    X_hybrid_train = np.hstack([X_raw_train, X_saber_train[:, mech_idx]])
+    X_hybrid_test = np.hstack([X_raw_test, X_saber_test[:, mech_idx]])
+    FEATURE_NAMES_HYBRID = FEATURE_NAMES_RAW + [FEATURE_NAMES_SABER[i] for i in mech_idx]
     n_hybrid = X_hybrid_train.shape[1]
     print(f"  Hybrid features: {n_hybrid} (15 raw + {len(mech_idx)} mechanistic)")
 
@@ -1411,76 +1418,85 @@ def main():
         print(f"    Dropped: {dropped}")
     print(f"    Kept: {kept}")
 
-    X_a2a_train_sel = X_hybrid_train[:, selected_mask]
-    X_a2a_test_sel = X_hybrid_test[:, selected_mask]
+    X_saber_train_sel = X_hybrid_train[:, selected_mask]
+    X_saber_test_sel = X_hybrid_test[:, selected_mask]
     # Also keep full hybrid for evidence packages
-    n_a2a_feat = n_hybrid
+    n_saber_feat = n_hybrid
 
-    a2a_results = {}
+    saber_results = {}
 
-    # SVR (A2A) — tuned
-    print("  SVR (A2A)...")
-    m_svr_sel, s_svr_sel = train_sklearn(SVR, X_a2a_train_sel, y_train,
+    # SVR (SABER) — tuned
+    print("  SVR (SABER)...")
+    m_svr_sel, s_svr_sel = train_sklearn(SVR, X_saber_train_sel, y_train,
                                           kernel="rbf", C=50.0, epsilon=0.002, gamma="scale")
-    y_pred_svr_a2a = predict_sklearn(m_svr_sel, s_svr_sel, X_a2a_test_sel)
-    y_std_svr_a2a = np.full(len(y_pred_svr_a2a), 0.015)
-    a2a_results["SVR (A2A)"] = compute_metrics(y_test, y_pred_svr_a2a)
+    y_pred_svr_saber = predict_sklearn(m_svr_sel, s_svr_sel, X_saber_test_sel)
+    y_std_svr_saber = np.full(len(y_pred_svr_saber), 0.015)
+    saber_results["SVR (SABER)"] = compute_metrics(y_test, y_pred_svr_saber)
 
-    # RF (A2A) — tuned deeper trees
-    print("  RF (A2A)...")
-    m_rf_sel, s_rf_sel = train_sklearn(RandomForestRegressor, X_a2a_train_sel, y_train,
+    # RF (SABER) — tuned deeper trees
+    print("  RF (SABER)...")
+    m_rf_sel, s_rf_sel = train_sklearn(RandomForestRegressor, X_saber_train_sel, y_train,
                                         n_estimators=500, max_depth=12, random_state=42,
                                         min_samples_leaf=2, min_samples_split=4)
-    y_pred_rf_a2a = predict_sklearn(m_rf_sel, s_rf_sel, X_a2a_test_sel)
-    preds_trees_sel = np.array([t.predict(s_rf_sel.transform(X_a2a_test_sel)) for t in m_rf_sel.estimators_])
-    y_std_rf_a2a = preds_trees_sel.std(axis=0)
+    y_pred_rf_saber = predict_sklearn(m_rf_sel, s_rf_sel, X_saber_test_sel)
+    preds_trees_sel = np.array([t.predict(s_rf_sel.transform(X_saber_test_sel)) for t in m_rf_sel.estimators_])
+    y_std_rf_saber = preds_trees_sel.std(axis=0)
     rf_importance = m_rf_sel.feature_importances_
-    a2a_results["Random Forest (A2A)"] = compute_metrics(y_test, y_pred_rf_a2a)
+    saber_results["Random Forest (SABER)"] = compute_metrics(y_test, y_pred_rf_saber)
 
-    # GB (A2A) — tuned
+    # GB (SABER) — tuned
     from sklearn.ensemble import GradientBoostingRegressor
-    print("  GB (A2A)...")
-    m_gb_a2a, s_gb_a2a = train_sklearn(GradientBoostingRegressor, X_a2a_train_sel, y_train,
+    print("  GB (SABER)...")
+    m_gb_saber, s_gb_saber = train_sklearn(GradientBoostingRegressor, X_saber_train_sel, y_train,
                                         n_estimators=500, max_depth=4, learning_rate=0.03,
                                         subsample=0.8, random_state=42, min_samples_leaf=3)
-    y_pred_gb_a2a = predict_sklearn(m_gb_a2a, s_gb_a2a, X_a2a_test_sel)
-    y_std_gb_a2a = np.full(len(y_pred_gb_a2a), 0.012)
-    a2a_results["GB (A2A)"] = compute_metrics(y_test, y_pred_gb_a2a)
+    y_pred_gb_saber = predict_sklearn(m_gb_saber, s_gb_saber, X_saber_test_sel)
+    y_std_gb_saber = np.full(len(y_pred_gb_saber), 0.012)
+    saber_results["GB (SABER)"] = compute_metrics(y_test, y_pred_gb_saber)
 
-    # GPR (A2A) — native posterior
-    print("  GPR (A2A)...")
-    k_a2a = ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01)
-    m_gpr_a2a, s_gpr_a2a = train_sklearn(GaussianProcessRegressor, X_a2a_train_sel, y_train,
-                                           kernel=k_a2a, n_restarts_optimizer=3, alpha=1e-6)
-    X_a2a_test_scaled = s_gpr_a2a.transform(X_a2a_test_sel)
-    y_pred_gpr_a2a, y_std_gpr_a2a = m_gpr_a2a.predict(X_a2a_test_scaled, return_std=True)
-    y_pred_gpr_a2a = y_pred_gpr_a2a.clip(0.5, 1.0)
-    a2a_results["GPR (A2A)"] = compute_metrics(y_test, y_pred_gpr_a2a)
-    print(f"    GPR posterior std: mean={y_std_gpr_a2a.mean():.6f} max={y_std_gpr_a2a.max():.6f}")
+    # GPR (SABER) — native posterior
+    print("  GPR (SABER)...")
+    k_saber = ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01)
+    m_gpr_saber, s_gpr_saber = train_sklearn(GaussianProcessRegressor, X_saber_train_sel, y_train,
+                                           kernel=k_saber, n_restarts_optimizer=3, alpha=1e-6)
+    X_saber_test_scaled = s_gpr_saber.transform(X_saber_test_sel)
+    y_pred_gpr_saber, y_std_gpr_saber = m_gpr_saber.predict(X_saber_test_scaled, return_std=True)
+    y_pred_gpr_saber = y_pred_gpr_saber.clip(0.5, 1.0)
+    saber_results["GPR (SABER)"] = compute_metrics(y_test, y_pred_gpr_saber)
+    print(f"    GPR posterior std: mean={y_std_gpr_saber.mean():.6f} max={y_std_gpr_saber.max():.6f}")
 
-    # LSTM (A2A)
-    print("  LSTM (A2A)...")
+    # LSTM (SABER)
+    print("  LSTM (SABER)...")
     n_sel = int(selected_mask.sum())
-    ms_lstm_a2a, s_lstm_a2a = train_torch_ensemble(
-        lambda: build_lstm(n=n_sel), X_a2a_train_sel, y_train, epochs=300, n_ens=5
+    ms_lstm_saber, s_lstm_saber = train_torch_ensemble(
+        lambda: build_lstm(n=n_sel), X_saber_train_sel, y_train, epochs=300, n_ens=5
     )
-    y_pred_lstm_a2a, y_std_lstm_a2a = predict_torch(ms_lstm_a2a, s_lstm_a2a, X_a2a_test_sel)
-    a2a_results["LSTM (A2A)"] = compute_metrics(y_test, y_pred_lstm_a2a)
+    y_pred_lstm_saber, y_std_lstm_saber = predict_torch(ms_lstm_saber, s_lstm_saber, X_saber_test_sel)
+    saber_results["LSTM (SABER)"] = compute_metrics(y_test, y_pred_lstm_saber)
 
-    # ── A2A 3-Head Ensemble (integrated into default A2A pipeline) ──
-    print("\n[3b/7] Training A2A 3-head ensemble (Prior + Tabular + Sequence + Blender)...")
+    # XGB (SABER) — tuned
+    print("  XGB (SABER)...")
+    m_xgb_saber, s_xgb_saber = train_sklearn(XGBRegressor, X_saber_train_sel, y_train,
+                                               n_estimators=500, max_depth=6, learning_rate=0.03,
+                                               subsample=0.8, colsample_bytree=0.8, random_state=42)
+    y_pred_xgb_saber = predict_sklearn(m_xgb_saber, s_xgb_saber, X_saber_test_sel)
+    y_std_xgb_saber = np.full(len(y_pred_xgb_saber), 0.012)
+    saber_results["XGB (SABER)"] = compute_metrics(y_test, y_pred_xgb_saber)
+
+    # ── SABER 3-Head Ensemble (integrated into default SABER pipeline) ──
+    print("\n[3b/7] Training SABER 3-head ensemble (Prior + Tabular + Sequence + Blender)...")
 
     # Validation set arrays needed for blender training
     X_raw_val   = np.array([r["raw_features"] for r in val])
-    X_a2a_val   = np.array([r["a2a_features"] for r in val])
+    X_saber_val   = np.array([r["saber_features"] for r in val])
     y_val       = np.array([r["soh_proxy"] for r in val])
 
     # ── Head 1: Mechanistic Prior (Ridge on 6 mech features) ──
     print("  Head 1: Mechanistic Prior (Ridge on mech features)...")
-    mech_idx_prior = [i for i, name in enumerate(FEATURE_NAMES_A2A) if name in MECH_FEATURE_NAMES]
-    X_mech_train = X_a2a_train[:, mech_idx_prior]
-    X_mech_val   = X_a2a_val[:, mech_idx_prior]
-    X_mech_test  = X_a2a_test[:, mech_idx_prior]
+    mech_idx_prior = [i for i, name in enumerate(FEATURE_NAMES_SABER) if name in MECH_FEATURE_NAMES]
+    X_mech_train = X_saber_train[:, mech_idx_prior]
+    X_mech_val   = X_saber_val[:, mech_idx_prior]
+    X_mech_test  = X_saber_test[:, mech_idx_prior]
 
     m_prior, s_prior = train_mechanistic_prior(X_mech_train, y_train)
     prior_train_pred = predict_mechanistic_prior(m_prior, s_prior, X_mech_train)
@@ -1488,12 +1504,12 @@ def main():
     prior_test_pred  = predict_mechanistic_prior(m_prior, s_prior, X_mech_test)
     print(f"    Prior RMSE (train): {float(np.sqrt(np.mean((prior_train_pred - y_train)**2))):.6f}")
 
-    # ── Head 2: Tabular Residual (RF (A2A)) — already trained as m_rf_sel / s_rf_sel ──
-    print("  Head 2: Tabular Residual = RF (A2A) (already trained)...")
-    X_a2a_val_hybrid = np.hstack([X_raw_val, X_a2a_val[:, mech_idx]])
-    X_a2a_val_sel    = X_a2a_val_hybrid[:, selected_mask]
-    tabular_val_pred  = predict_sklearn(m_rf_sel, s_rf_sel, X_a2a_val_sel)
-    tabular_test_pred = y_pred_rf_a2a  # already computed
+    # ── Head 2: Tabular Residual (RF (SABER)) — already trained as m_rf_sel / s_rf_sel ──
+    print("  Head 2: Tabular Residual = RF (SABER) (already trained)...")
+    X_saber_val_hybrid = np.hstack([X_raw_val, X_saber_val[:, mech_idx]])
+    X_saber_val_sel    = X_saber_val_hybrid[:, selected_mask]
+    tabular_val_pred  = predict_sklearn(m_rf_sel, s_rf_sel, X_saber_val_sel)
+    tabular_test_pred = y_pred_rf_saber  # already computed
 
     # ── Head 3: Sequence Residual (1D CNN on raw 15 features) ──
     print("  Head 3: Sequence Residual (1D CNN on raw features)...")
@@ -1517,29 +1533,29 @@ def main():
     blended_metrics = compute_metrics(y_test, y_pred_blended)
     print(f"    Blended RMSE: {blended_metrics['RMSE']}")
 
-    # ── GB (A2A): GB tabular residual with 3-head blended final output ──
-    # Tabular GB residual already predicted as y_pred_gb_a2a; blend it too
-    gb_val_pred = predict_sklearn(m_gb_a2a, s_gb_a2a, X_a2a_val_sel)
+    # ── GB (SABER): GB tabular residual with 3-head blended final output ──
+    # Tabular GB residual already predicted as y_pred_gb_saber; blend it too
+    gb_val_pred = predict_sklearn(m_gb_saber, s_gb_saber, X_saber_val_sel)
     m_blender_gb, s_blender_gb = train_blender(
         prior_val_pred, gb_val_pred, seq_res_val_pred, prior_val_pred, y_val
     )
     y_pred_gb_hybrid = predict_blended(
         m_blender_gb, s_blender_gb,
-        prior_test_pred, y_pred_gb_a2a, seq_res_test_pred, prior_test_pred,
+        prior_test_pred, y_pred_gb_saber, seq_res_test_pred, prior_test_pred,
     )
     gb_hybrid_metrics = compute_metrics(y_test, y_pred_gb_hybrid)
 
-    # 3-head blended IS the A2A default — replace single-head results
-    a2a_results["Random Forest (A2A)"] = blended_metrics
-    a2a_results["GB (A2A)"] = gb_hybrid_metrics
-    print(f"    RF (A2A) [3-head blended]: MAPE={blended_metrics['MAPE_%']} RMSE={blended_metrics['RMSE']}")
-    print(f"    GB (A2A) [3-head blended]: MAPE={gb_hybrid_metrics['MAPE_%']} RMSE={gb_hybrid_metrics['RMSE']}")
+    # 3-head blended IS the SABER default — replace single-head results
+    saber_results["Random Forest (SABER)"] = blended_metrics
+    saber_results["GB (SABER)"] = gb_hybrid_metrics
+    print(f"    RF (SABER) [3-head blended]: MAPE={blended_metrics['MAPE_%']} RMSE={blended_metrics['RMSE']}")
+    print(f"    GB (SABER) [3-head blended]: MAPE={gb_hybrid_metrics['MAPE_%']} RMSE={gb_hybrid_metrics['RMSE']}")
 
     # ── Collapse Risk Diagnostics ──
     collapse_rf_hybrid = compute_collapse_risk(y_pred_blended)
     collapse_gb_hybrid = compute_collapse_risk(y_pred_gb_hybrid)
-    print(f"    RF (A2A) collapse_flag={collapse_rf_hybrid['collapse_flag']} rate={collapse_rf_hybrid['collapse_rate']}")
-    print(f"    GB (A2A) collapse_flag={collapse_gb_hybrid['collapse_flag']} rate={collapse_gb_hybrid['collapse_rate']}")
+    print(f"    RF (SABER) collapse_flag={collapse_rf_hybrid['collapse_flag']} rate={collapse_rf_hybrid['collapse_rate']}")
+    print(f"    GB (SABER) collapse_flag={collapse_gb_hybrid['collapse_flag']} rate={collapse_gb_hybrid['collapse_rate']}")
 
     # ── Per-sample head agreement for first 5 test samples ──
     head_agreement_samples = []
@@ -1558,7 +1574,7 @@ def main():
             tabular_pred=tabular_test_pred[i],
             seq_residual_pred=seq_res_test_pred[i],
             prior_for_seq=prior_test_pred[i],
-            y_std=y_std_rf_a2a[i],
+            y_std=y_std_rf_saber[i],
             shift_severity=0.0,  # source benchmark; updated later for cross-dataset
             adapter_flags={},    # empty for source data
         )
@@ -1590,23 +1606,26 @@ def main():
 
     # ── Build evidence packages ──
     print("\n[5/7] Building evidence packages (Computation Agent)...")
-    evidence_svr = [build_evidence_package(test[i], y_pred_svr_a2a[i], y_std_svr_a2a[i], "svr",
+    evidence_svr = [build_evidence_package(test[i], y_pred_svr_saber[i], y_std_svr_saber[i], "svr",
                                             fleet_records=records)
                     for i in range(len(test))]
-    evidence_rf = [build_evidence_package(test[i], y_pred_rf_a2a[i], y_std_rf_a2a[i], "random_forest",
+    evidence_rf = [build_evidence_package(test[i], y_pred_rf_saber[i], y_std_rf_saber[i], "random_forest",
                                            rf_importance, rf_model=m_rf_sel, rf_scaler=s_rf_sel,
                                            selected_mask=selected_mask, fleet_records=records,
                                            predictor_bundle=predictor_bundles[i])
                    for i in range(len(test))]
-    evidence_gb = [build_evidence_package(test[i], y_pred_gb_a2a[i], y_std_gb_a2a[i], "gradient_boosting",
+    evidence_gb = [build_evidence_package(test[i], y_pred_gb_saber[i], y_std_gb_saber[i], "gradient_boosting",
                                            fleet_records=records)
                    for i in range(len(test))]
-    evidence_gpr = [build_evidence_package(test[i], y_pred_gpr_a2a[i], y_std_gpr_a2a[i], "gpr",
+    evidence_gpr = [build_evidence_package(test[i], y_pred_gpr_saber[i], y_std_gpr_saber[i], "gpr",
                                             fleet_records=records)
                     for i in range(len(test))]
-    evidence_lstm = [build_evidence_package(test[i], y_pred_lstm_a2a[i], y_std_lstm_a2a[i], "lstm",
+    evidence_lstm = [build_evidence_package(test[i], y_pred_lstm_saber[i], y_std_lstm_saber[i], "lstm",
                                              fleet_records=records)
                      for i in range(len(test))]
+    evidence_xgb = [build_evidence_package(test[i], y_pred_xgb_saber[i], y_std_xgb_saber[i], "xgboost",
+                                            fleet_records=records)
+                    for i in range(len(test))]
 
     # ── Load policy corpus (setup only — per-package injection handled by run_audit_agent) ──
     print("  Loading policy corpus (local corpus → fallback to hardcoded)...")
@@ -1640,6 +1659,8 @@ def main():
                "consistency": np.mean([1 if _run_consistency_check(ep).passed else 0 for ep in evidence_gpr])}
     rq2_lstm = {"fill": np.mean([sum(1 for f in REQUIRED_FIELDS if ep.get(f) is not None)/len(REQUIRED_FIELDS) for ep in evidence_lstm]),
                 "consistency": np.mean([1 if _run_consistency_check(ep).passed else 0 for ep in evidence_lstm])}
+    rq2_xgb = {"fill": np.mean([sum(1 for f in REQUIRED_FIELDS if ep.get(f) is not None)/len(REQUIRED_FIELDS) for ep in evidence_xgb]),
+               "consistency": np.mean([1 if _run_consistency_check(ep).passed else 0 for ep in evidence_xgb])}
 
     # ── LLM Audit ──
     SKIP_LLM = os.environ.get("SKIP_LLM", "0") == "1"
@@ -1648,10 +1669,10 @@ def main():
         llm_rf, llm_svr = [], []
     else:
         print("\n[6/7] Running LLM Audit Agent (Qwen 2.5:7b)...")
-        print("  RF (A2A) audit reports...")
+        print("  RF (SABER) audit reports...")
         llm_rf = run_llm_audit(evidence_rf, n_audit=10,
                                retrieval_index=retrieval_index, policy_corpus=policy_corpus)
-        print("  SVR (A2A) audit reports...")
+        print("  SVR (SABER) audit reports...")
         llm_svr = run_llm_audit(evidence_svr, n_audit=5,
                                 retrieval_index=retrieval_index, policy_corpus=policy_corpus)
 
@@ -1660,7 +1681,7 @@ def main():
     # ══════════════════════════════════════════════════════════════════════
 
     print("\n\n" + "=" * 95)
-    print("TABLE 1: RQ1 — SOH Estimation Accuracy: Standalone vs A2A (150 test segments)")
+    print("TABLE 1: RQ1 — SOH Estimation Accuracy: Standalone vs SABER (150 test segments)")
     print("=" * 95)
     n_raw = X_raw_train.shape[1]
     n_sel = int(selected_mask.sum())
@@ -1668,27 +1689,27 @@ def main():
     print("-" * 95)
 
     # Standalone baselines
-    for name in ["SVR", "Random Forest", "GPR", "CNN", "RNN", "LSTM", "3-Modal ResNet (Lu SOTA)", "Multi-modal (Liu SOTA)"]:
+    for name in ["SVR", "Random Forest", "GPR", "XGBoost", "CNN", "RNN", "LSTM", "3-Modal ResNet (Lu SOTA)", "Multi-modal (Liu SOTA)"]:
         r = standalone[name]
         print(f"{name:<28} {'Standalone':<14} {f'{n_raw} raw':<10} {r['MAPE_%']:<11} {r['RMSE']:<11} {r['Max_AE']:<11}")
 
     print("-" * 95)
 
-    # A2A models
-    for name, res in a2a_results.items():
-        print(f"{name:<28} {'A2A (ours)':<14} {f'{n_sel} sel':<10} {res['MAPE_%']:<11} {res['RMSE']:<11} {res['Max_AE']:<11}")
+    # SABER models
+    for name, res in saber_results.items():
+        print(f"{name:<28} {'SABER (ours)':<14} {f'{n_sel} sel':<10} {res['MAPE_%']:<11} {res['RMSE']:<11} {res['Max_AE']:<11}")
 
     # Improvement
     best_standalone_rmse = min(standalone.values(), key=lambda x: x["RMSE"])
     best_standalone_name = [k for k, v in standalone.items() if v == best_standalone_rmse][0]
-    best_a2a_rmse = min(a2a_results.values(), key=lambda x: x["RMSE"])
-    best_a2a_name = [k for k, v in a2a_results.items() if v == best_a2a_rmse][0]
+    best_saber_rmse = min(saber_results.values(), key=lambda x: x["RMSE"])
+    best_saber_name = [k for k, v in saber_results.items() if v == best_saber_rmse][0]
 
     print(f"\n  Best standalone: {best_standalone_name} (RMSE={best_standalone_rmse['RMSE']})")
-    print(f"  Best A2A (ours): {best_a2a_name} (RMSE={best_a2a_rmse['RMSE']})")
-    d_rmse = best_standalone_rmse["RMSE"] - best_a2a_rmse["RMSE"]
-    d_mape = best_standalone_rmse["MAPE_%"] - best_a2a_rmse["MAPE_%"]
-    print(f"  A2A improvement: MAPE {d_mape:+.4f}% | RMSE {d_rmse:+.6f}")
+    print(f"  Best SABER (ours): {best_saber_name} (RMSE={best_saber_rmse['RMSE']})")
+    d_rmse = best_standalone_rmse["RMSE"] - best_saber_rmse["RMSE"]
+    d_mape = best_standalone_rmse["MAPE_%"] - best_saber_rmse["MAPE_%"]
+    print(f"  SABER improvement: MAPE {d_mape:+.4f}% | RMSE {d_rmse:+.6f}")
 
     # ── TABLE 1b: Heterogeneous Effect Analysis (not causal) ──
     print("\n" + "=" * 95)
@@ -1709,13 +1730,14 @@ def main():
     print(f"{'Model':<28} {'Framework':<14} {'Schema Fill':<12} {'Consistency':<14} {'Evidence Pkg':<14} {'Attribution':<12}")
     print("-" * 94)
 
-    for name in ["SVR", "Random Forest", "GPR", "CNN", "RNN", "LSTM", "3-Modal ResNet (Lu SOTA)", "Multi-modal (Liu SOTA)"]:
+    for name in ["SVR", "Random Forest", "GPR", "XGBoost", "CNN", "RNN", "LSTM", "3-Modal ResNet (Lu SOTA)", "Multi-modal (Liu SOTA)"]:
         print(f"{name:<28} {'Standalone':<14} {'N/A':<12} {'N/A':<14} {'x':<14} {'x':<12}")
     print("-" * 94)
-    print(f"{'SVR (A2A)':<28} {'A2A (ours)':<14} {rq2_svr['fill']:<12.4f} {rq2_svr['consistency']:<14.4f} {'yes':<14} {'yes':<12}")
-    print(f"{'RF (A2A)':<28} {'A2A (ours)':<14} {rq2_rf['fill']:<12.4f} {rq2_rf['consistency']:<14.4f} {'yes':<14} {'yes':<12}")
-    print(f"{'GPR (A2A)':<28} {'A2A (ours)':<14} {rq2_gpr['fill']:<12.4f} {rq2_gpr['consistency']:<14.4f} {'yes':<14} {'yes':<12}")
-    print(f"{'LSTM (A2A)':<28} {'A2A (ours)':<14} {rq2_lstm['fill']:<12.4f} {rq2_lstm['consistency']:<14.4f} {'yes':<14} {'yes':<12}")
+    print(f"{'SVR (SABER)':<28} {'SABER (ours)':<14} {rq2_svr['fill']:<12.4f} {rq2_svr['consistency']:<14.4f} {'yes':<14} {'yes':<12}")
+    print(f"{'RF (SABER)':<28} {'SABER (ours)':<14} {rq2_rf['fill']:<12.4f} {rq2_rf['consistency']:<14.4f} {'yes':<14} {'yes':<12}")
+    print(f"{'GPR (SABER)':<28} {'SABER (ours)':<14} {rq2_gpr['fill']:<12.4f} {rq2_gpr['consistency']:<14.4f} {'yes':<14} {'yes':<12}")
+    print(f"{'LSTM (SABER)':<28} {'SABER (ours)':<14} {rq2_lstm['fill']:<12.4f} {rq2_lstm['consistency']:<14.4f} {'yes':<14} {'yes':<12}")
+    print(f"{'XGB (SABER)':<28} {'SABER (ours)':<14} {rq2_xgb['fill']:<12.4f} {rq2_xgb['consistency']:<14.4f} {'yes':<14} {'yes':<12}")
 
     print("\n" + "=" * 95)
     print("TABLE 3: RQ3 — LLM Audit: Unconstrained vs Constrained (Qwen 2.5:7b)")
@@ -1758,7 +1780,7 @@ def main():
     print(f"    Recommended Actions:   EXCLUDED from scoring (auxiliary appendix)")
     print(f"    Mechanism Appendix:    EXCLUDED from scoring (auxiliary appendix)")
 
-    print(f"\n{'Metric':<40} {'Standalone (no report)':<24} {'Path A (Unconstrained)':<24} {'Path B A2A (ours)':<24}")
+    print(f"\n{'Metric':<40} {'Standalone (no report)':<24} {'Path A (Unconstrained)':<24} {'Path B SABER (ours)':<24}")
     print("-" * 112)
 
     if rq3_rf and rq3_rf.get("n", 0) > 0:
@@ -1807,14 +1829,14 @@ def main():
 
     # ── Sample reports ──
     print("\n" + "=" * 95)
-    print("SAMPLE AUDIT REPORTS (RF A2A)")
+    print("SAMPLE AUDIT REPORTS (RF SABER)")
     print("=" * 95)
     for r in llm_rf[:2]:
         if "error" in r:
             continue
         print(f"\n--- {r['vehicle_id']} ---")
         print(f"[PATH A - Unconstrained LLM]\n{r['unconstrained_report'][:400]}\n...")
-        print(f"\n[PATH B - Constrained A2A (ours)]\n{r['constrained_report'][:400]}\n...")
+        print(f"\n[PATH B - Constrained SABER (ours)]\n{r['constrained_report'][:400]}\n...")
         print(f"  Scores A: {r['path_a']}")
         print(f"  Scores B: {r['path_b']}")
 
@@ -1827,21 +1849,21 @@ def main():
 
     # Define feature groups
     raw_idx = list(range(15))  # base 15
-    comp_idx = list(range(15))  # compensated versions of base 15 (from A2A features)
-    mech_idx = [i for i, name in enumerate(FEATURE_NAMES_A2A) if name in [
+    comp_idx = list(range(15))  # compensated versions of base 15 (from SABER features)
+    mech_idx = [i for i, name in enumerate(FEATURE_NAMES_SABER) if name in [
         "capacity_decay_rate", "resistance_proxy", "charge_curve_slope",
         "voltage_trend_slope", "voltage_rolling_std", "ic_peak_height",
     ]]
 
     ablation_configs = [
         ("Raw only", X_raw_train, X_raw_test),
-        ("Compensated only", X_a2a_train[:, comp_idx], X_a2a_test[:, comp_idx]),
-        ("Mechanistic only", X_a2a_train[:, mech_idx], X_a2a_test[:, mech_idx]),
-        ("Raw + Mechanistic", np.hstack([X_raw_train, X_a2a_train[:, mech_idx]]),
-                              np.hstack([X_raw_test, X_a2a_test[:, mech_idx]])),
-        ("Comp + Mechanistic", np.hstack([X_a2a_train[:, comp_idx], X_a2a_train[:, mech_idx]]),
-                               np.hstack([X_a2a_test[:, comp_idx], X_a2a_test[:, mech_idx]])),
-        ("A2A selected", X_a2a_train_sel, X_a2a_test_sel),
+        ("Compensated only", X_saber_train[:, comp_idx], X_saber_test[:, comp_idx]),
+        ("Mechanistic only", X_saber_train[:, mech_idx], X_saber_test[:, mech_idx]),
+        ("Raw + Mechanistic", np.hstack([X_raw_train, X_saber_train[:, mech_idx]]),
+                              np.hstack([X_raw_test, X_saber_test[:, mech_idx]])),
+        ("Comp + Mechanistic", np.hstack([X_saber_train[:, comp_idx], X_saber_train[:, mech_idx]]),
+                               np.hstack([X_saber_test[:, comp_idx], X_saber_test[:, mech_idx]])),
+        ("SABER selected", X_saber_train_sel, X_saber_test_sel),
     ]
 
     ablation_results = {}
@@ -1859,7 +1881,7 @@ def main():
     # P3: CRITERION CARDS (Layer 2 first-class artifact)
     # ══════════════════════════════════════════════════════════════════════
     print("\n" + "=" * 95)
-    print("TABLE 6: Criterion Card Summary (RF A2A, first 5 test vehicles)")
+    print("TABLE 6: Criterion Card Summary (RF SABER, first 5 test vehicles)")
     print("=" * 95)
 
     from batteryclaw.criterion_cards import generate_criterion_cards, criterion_summary
@@ -2020,14 +2042,14 @@ def main():
     print("\n" + "=" * 95)
     print("TABLE 7: Predictor Ablation — Prior / Tabular / Sequence heads (test set)")
     print("=" * 95)
-    print(f"  Heads: Prior=Ridge(mech6), Tabular=RF(A2A-selected), Sequence=1D-CNN(raw15)+residual")
+    print(f"  Heads: Prior=Ridge(mech6), Tabular=RF(SABER-selected), Sequence=1D-CNN(raw15)+residual")
     print(f"  Blender=Ridge trained on val-set predictions only (no test leakage)")
     print()
 
     # Prior-only
     prior_only_metrics = compute_metrics(y_test, prior_test_pred)
-    # Tabular-only (= RF A2A, already in a2a_results)
-    tabular_only_metrics = a2a_results["Random Forest (A2A)"]
+    # Tabular-only (= RF SABER, already in saber_results)
+    tabular_only_metrics = saber_results["Random Forest (SABER)"]
     # Sequence-only: prior + residual (no blending)
     sequence_only_metrics = compute_metrics(y_test, seq_test_soh)
     # Prior + Tabular (simple average)
@@ -2075,9 +2097,9 @@ def main():
 
     # ── Collapse Risk ──
     print(f"\n  Collapse Risk:")
-    print(f"    RF (A2A): collapse_rate={collapse_rf_hybrid['collapse_rate']:.4f} "
+    print(f"    RF (SABER): collapse_rate={collapse_rf_hybrid['collapse_rate']:.4f} "
           f"flag={collapse_rf_hybrid['collapse_flag']}")
-    print(f"    GB (A2A): collapse_rate={collapse_gb_hybrid['collapse_rate']:.4f} "
+    print(f"    GB (SABER): collapse_rate={collapse_gb_hybrid['collapse_rate']:.4f} "
           f"flag={collapse_gb_hybrid['collapse_flag']}")
 
     # ── Transfer Shift Severity Summary ──
@@ -2109,16 +2131,16 @@ def main():
     print("\n[7/7] Saving results...")
     output = {
         "rq1_standalone": standalone,
-        "rq1_a2a": a2a_results,
+        "rq1_saber": saber_results,
         "rq1a_protocol_binding": binding_results,
         "rq2": {
-            "svr_a2a": rq2_svr, "rf_a2a": rq2_rf,
-            "gpr_a2a": rq2_gpr, "lstm_a2a": rq2_lstm,
+            "svr_saber": rq2_svr, "rf_saber": rq2_rf,
+            "gpr_saber": rq2_gpr, "lstm_saber": rq2_lstm, "xgb_saber": rq2_xgb,
         },
         "rq3_rf": rq3_rf, "rq3_svr": rq3_svr,
         "llm_reports_rf": llm_rf, "llm_reports_svr": llm_svr,
         "feature_engineering": {
-            "total_a2a_features": n_a2a_feat,
+            "total_saber_features": n_saber_feat,
             "selected_features": n_selected,
             "selection_method": "RF feature_importances_ >= 0.01",
             "new_features": [
@@ -2134,8 +2156,8 @@ def main():
         "feature_compatibility_contract": FEATURE_COMPATIBILITY_CONTRACT,
         "predictor_head_agreement_samples": head_agreement_samples,
         "collapse_risk": {
-            "rf_a2a": collapse_rf_hybrid,
-            "gb_a2a": collapse_gb_hybrid,
+            "rf_saber": collapse_rf_hybrid,
+            "gb_saber": collapse_gb_hybrid,
         },
         "transfer_shift_severity_samples": shift_results,
         "predictor_bundles_samples": predictor_bundles[:5],

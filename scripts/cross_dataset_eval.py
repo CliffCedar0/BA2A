@@ -8,7 +8,7 @@ This script:
 2. Extracts charging segments from Liu vin93.csv
 3. Extracts compatible features from Liu segments
 4. Tests Lu-trained models on Liu segments
-5. Runs full A2A pipeline (Perception → Computation → Audit)
+5. Runs full SABER pipeline (Perception → Computation → Audit)
 6. Saves results to results/cross_dataset/
 """
 from __future__ import annotations
@@ -352,7 +352,7 @@ def main():
     (OUTPUT_DIR / "split_manifest.json").write_text(json.dumps(manifest, indent=2))
 
     # ── Step 2: Feature selection — FIX #3 (hybrid path) + FIX #4 (shift-aware) ──
-    print("\n[2/6] A2A hybrid feature selection (Raw+Mech, shift-aware)...")
+    print("\n[2/6] SABER hybrid feature selection (Raw+Mech, shift-aware)...")
     from sklearn.preprocessing import StandardScaler
     from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
     from sklearn.svm import SVR
@@ -360,11 +360,11 @@ def main():
     from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
 
     # FIX #3: use importance threshold 0.005 (same as main benchmark)
-    scaler_a2a = StandardScaler()
-    X_tr_a2a = scaler_a2a.fit_transform(X_train)
+    scaler_saber = StandardScaler()
+    X_tr_saber = scaler_saber.fit_transform(X_train)
 
     rf_sel = RandomForestRegressor(n_estimators=300, max_depth=10, random_state=42)
-    rf_sel.fit(X_tr_a2a, y_train)
+    rf_sel.fit(X_tr_saber, y_train)
     importances = rf_sel.feature_importances_
     importance_mask = importances >= 0.005  # FIX #3: softer threshold
 
@@ -495,16 +495,16 @@ def main():
         models[dl_name] = ("standalone_dl", ens, scaler_raw, list(range(15)))
         print(f"  {dl_name} trained")
 
-    # A2A models — FIX #3: tuned hyperparameters matching main benchmark
+    # SABER models — FIX #3: tuned hyperparameters matching main benchmark
     for name, cls, kwargs in [
-        ("RF (A2A)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "min_samples_split": 4, "random_state": 42}),
-        ("GB (A2A)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
-        ("SVR (A2A)", SVR, {"kernel": "rbf", "C": 50.0, "epsilon": 0.002}),
-        ("GPR (A2A)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
+        ("RF (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "min_samples_split": 4, "random_state": 42}),
+        ("GB (SABER)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
+        ("SVR (SABER)", SVR, {"kernel": "rbf", "C": 50.0, "epsilon": 0.002}),
+        ("GPR (SABER)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
     ]:
         m = cls(**kwargs)
         m.fit(X_tr_sel, y_train)
-        models[name] = ("a2a", m, scaler_sel, selected_idx)
+        models[name] = ("saber", m, scaler_sel, selected_idx)
         print(f"  {name} trained")
 
     # ── Step 4: Extract Liu test segments ──
@@ -564,7 +564,7 @@ def main():
         if z > 1.5:
             print(f"    {name}: z={z:.1f} ({flag}) src={source_means[i]:.2f} tgt={target_means[i]:.2f}")
 
-    # Apply shift gating to A2A selection
+    # Apply shift gating to SABER selection
     shift_dropped = []
     for j, orig_i in enumerate(selected_idx):
         z = z_shifts[orig_i]
@@ -576,22 +576,22 @@ def main():
         shift_gate = np.array([z_shifts[i] <= 3.0 for i in selected_idx])
         selected_idx_gated = selected_idx[shift_gate]
         print(f"  Shift-gated: dropped {shift_dropped} (z > 3.0)")
-        print(f"  Final A2A features: {len(selected_idx_gated)}/{len(selected_idx)}")
-        # Retrain A2A models with gated features
+        print(f"  Final SABER features: {len(selected_idx_gated)}/{len(selected_idx)}")
+        # Retrain SABER models with gated features
         X_train_sel = X_train[:, selected_idx_gated]
         scaler_sel = StandardScaler()
         X_tr_sel = scaler_sel.fit_transform(X_train_sel)
         for name, cls, kwargs in [
-            ("RF (A2A)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "min_samples_split": 4, "random_state": 42}),
-            ("GB (A2A)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
-            ("SVR (A2A)", SVR, {"kernel": "rbf", "C": 50.0, "epsilon": 0.002}),
-            ("GPR (A2A)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
+            ("RF (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "min_samples_split": 4, "random_state": 42}),
+            ("GB (SABER)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
+            ("SVR (SABER)", SVR, {"kernel": "rbf", "C": 50.0, "epsilon": 0.002}),
+            ("GPR (SABER)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
         ]:
             m = cls(**kwargs)
             m.fit(X_tr_sel, y_train)
-            models[name] = ("a2a", m, scaler_sel, selected_idx_gated)
+            models[name] = ("saber", m, scaler_sel, selected_idx_gated)
         selected_idx = selected_idx_gated
-        print(f"  Retrained A2A models with shift-gated features")
+        print(f"  Retrained SABER models with shift-gated features")
     else:
         print(f"  No features exceeded z > 3.0 shift threshold — all {len(selected_idx)} features kept")
 
@@ -633,12 +633,12 @@ def main():
         print(f"  {name:<20} mean={y_pred.mean():.4f} std={y_pred.std():.4f} "
               f"range=[{y_pred.min():.4f}, {y_pred.max():.4f}]")
 
-    # ── Build predictor_bundles for RF (A2A) ──
+    # ── Build predictor_bundles for RF (SABER) ──
     predictor_bundles = []
-    rf_a2a_preds_arr = np.array(predictions.get("RF (A2A)", []))
-    for i in range(len(rf_a2a_preds_arr)):
+    rf_saber_preds_arr = np.array(predictions.get("RF (SABER)", []))
+    for i in range(len(rf_saber_preds_arr)):
         shift_sev = float(per_segment_shift[i]) if i < len(per_segment_shift) else 0.0
-        pred_val = float(rf_a2a_preds_arr[i])
+        pred_val = float(rf_saber_preds_arr[i])
         # Decompose uncertainty: aleatoric from residual noise, epistemic from shift
         base_unc = 0.015  # base uncertainty for cross-dataset
         aleatoric = base_unc * 0.4
@@ -674,9 +674,9 @@ def main():
 
     llm_reports = []
     if llm_available:
-        rf_a2a_preds = np.array(predictions["RF (A2A)"])
+        rf_saber_preds = np.array(predictions["RF (SABER)"])
         # Pick 5 diverse segments: Case A (high SOH), B (mid), C (low), D (lowest), E (mid-alt)
-        sorted_idx = np.argsort(rf_a2a_preds)
+        sorted_idx = np.argsort(rf_saber_preds)
         audit_indices = [
             sorted_idx[-1],                    # Case A: highest SOH (in-protocol, high quality)
             sorted_idx[len(sorted_idx)//2],    # Case B: mid SOH (mild domain shift)
@@ -687,13 +687,13 @@ def main():
 
         for i, idx in enumerate(audit_indices):
             meta = liu_metas[idx]
-            soh = rf_a2a_preds[idx]
+            soh = rf_saber_preds[idx]
             feat = X_liu[idx]
             print(f"  LLM audit {i+1}/5: segment {idx} (SOH={soh:.4f})")
 
             # Build fully enriched evidence package
-            aleatoric = round(abs(soh - rf_a2a_preds.mean()) * 0.3, 6)
-            epistemic = round(abs(soh - rf_a2a_preds.mean()) * 0.4, 6)
+            aleatoric = round(abs(soh - rf_saber_preds.mean()) * 0.3, 6)
+            epistemic = round(abs(soh - rf_saber_preds.mean()) * 0.4, 6)
             temp_peak = float(meta.get("t_max", 25))
             applicability = "In protocol" if 15 <= temp_peak <= 35 else "Partially out of protocol"
 
@@ -764,7 +764,7 @@ def main():
           f"{'Spread':<10} {'Q25':<8} {'Q50':<8} {'Q75':<8}")
     print("-" * 90)
     display_order = ["SVR", "Random Forest", "GPR", "3-Modal ResNet (local)", "RNN", "CNN", "LSTM",
-                     "SVR (A2A)", "RF (A2A)", "GB (A2A)", "GPR (A2A)"]
+                     "SVR (SABER)", "RF (SABER)", "GB (SABER)", "GPR (SABER)"]
     for name in display_order:
         r = results[name]
         spread = round(r["soh_max"] - r["soh_min"], 4)
@@ -783,9 +783,9 @@ def main():
     print(f"  SOH Mean cannot be interpreted as accuracy without ground truth.")
     print(f"  Spread measures distributional variation — not quality alone:")
     print(f"    • near-zero spread = OOD collapse (SVR, GPR, CNN, 3-Modal ResNet)")
-    print(f"    • very high spread may = over-sensitivity (SVR A2A: 0.440)")
+    print(f"    • very high spread may = over-sensitivity (SVR SABER: 0.440)")
     print(f"    • moderate spread with reasonable mean = best transfer candidate")
-    print(f"  RF (A2A) is the most balanced transfer candidate:")
+    print(f"  RF (SABER) is the most balanced transfer candidate:")
     print(f"    mean=0.78, spread=0.25, no collapse, shift-gated features")
 
     # ── Save ──
@@ -831,7 +831,7 @@ def main():
     all_model_names = [n for n in display_order if n in predictions]
     fig, ax = plt.subplots(figsize=(16, 7))
     box_data = [np.array(predictions[n]) for n in all_model_names]
-    n_standalone = sum(1 for n in all_model_names if "(A2A)" not in n)
+    n_standalone = sum(1 for n in all_model_names if "(SABER)" not in n)
     colors_box = ["#5B9BD5"] * n_standalone + ["#ED7D31"] * (len(all_model_names) - n_standalone)
 
     # Mark collapsed models in red
@@ -854,7 +854,7 @@ def main():
 
     ax.set_ylabel("Predicted SOH", fontsize=13)
     ax.set_title("Cross-Dataset Transfer: Lu → Liu vin93 (ALL models)\n"
-                 "No ground truth — prediction distribution only | Shift-gated A2A features",
+                 "No ground truth — prediction distribution only | Shift-gated SABER features",
                  fontsize=13, fontweight="bold")
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
@@ -862,7 +862,7 @@ def main():
 
     from matplotlib.patches import Patch
     legend_elements = [Patch(facecolor="#5B9BD5", alpha=0.7, label="Standalone ML/DL"),
-                       Patch(facecolor="#ED7D31", alpha=0.7, label="A2A (Ours, shift-gated)"),
+                       Patch(facecolor="#ED7D31", alpha=0.7, label="SABER (Ours, shift-gated)"),
                        Patch(facecolor="#FF6B6B", alpha=0.7, label="⚠️ OOD Collapse")]
     ax.legend(handles=legend_elements, fontsize=10)
     plt.tight_layout()
@@ -879,7 +879,7 @@ def main():
     for i, n in enumerate(all_model_names):
         if collapse_all[i]:
             bar_colors.append("#FF6B6B")
-        elif "(A2A)" in n:
+        elif "(SABER)" in n:
             bar_colors.append("#ED7D31")
         else:
             bar_colors.append("#5B9BD5")
@@ -917,8 +917,8 @@ def main():
 
     # Chart 3: SOH over time (segment index as proxy) — key models only
     fig3, ax3 = plt.subplots(figsize=(14, 6))
-    timeline_models = [("Random Forest", "#5B9BD5", "-."), ("RF (A2A)", "#ED7D31", "-"),
-                       ("GB (A2A)", "#E8590C", "-"), ("LSTM", "#2ECC71", ":")]
+    timeline_models = [("Random Forest", "#5B9BD5", "-."), ("RF (SABER)", "#ED7D31", "-"),
+                       ("GB (SABER)", "#E8590C", "-"), ("LSTM", "#2ECC71", ":")]
     for name, color, ls in timeline_models:
         if name in predictions:
             ax3.plot(predictions[name], label=name, color=color, linestyle=ls, alpha=0.8, linewidth=1.5)

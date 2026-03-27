@@ -1,18 +1,18 @@
-# Battery Agent-to-Agent Framework
+# Battery SABER Framework
 
-A three-layer Agent-to-Agent (A2A) framework for EV battery State-of-Health (SOH) estimation and disclosure-ready audit reporting.
+A three-layer SABER (Structured Agent-Based Evidence Reasoning) framework for EV battery State-of-Health (SOH) estimation and disclosure-ready audit reporting. SABER uses an Agent-to-Agent architecture with three specialized layers.
 
 The framework wraps strong SOH estimators with structured evidence generation, criterion-level audit decomposition, and constrained report rendering — producing traceable, claim-level audit reports from raw BMS charging telemetry.
 
 ---
 
-## How A2A Works
+## How SABER Works
 
 ### The Problem
 
 Existing SOH estimation methods output a single number (e.g., "SOH = 87%") with no structured evidence, no uncertainty decomposition, and no audit trail. When this number is fed into an LLM for report generation, the LLM fabricates reasoning, invents data, and produces overconfident conclusions.
 
-### The A2A Solution: Three-Layer Pipeline
+### The SABER Solution: Three-Layer Pipeline
 
 ```
 Raw BMS Charging Data (128 steps × 8 channels per segment)
@@ -180,7 +180,7 @@ Raw BMS Charging Data (128 steps × 8 channels per segment)
 
 ### Why Raw + Mechanistic (not Compensated-only)?
 
-The initial A2A design replaced raw features with compensated features. This failed under vehicle-disjoint evaluation because compensation introduced noise. The ablation study (TABLE 5) proved:
+The initial SABER design replaced raw features with compensated features. This failed under vehicle-disjoint evaluation because compensation introduced noise. The ablation study (TABLE 5) proved:
 
 | Feature Config | RMSE | vs Raw only |
 |---------------|------|-------------|
@@ -188,10 +188,10 @@ The initial A2A design replaced raw features with compensated features. This fai
 | Compensated only (15) | 0.0278 | -74% worse |
 | Mechanistic only (6) | 0.0234 | -46% worse |
 | Raw + Mech (21) | 0.0146 | +9.6% better |
-| **A2A selected (13)** | **0.0147** | **+8.1% better** |
-| **A2A 3-head blended** | **0.0129** | **+19.4% better** |
+| **SABER selected (13)** | **0.0147** | **+8.1% better** |
+| **SABER 3-head blended** | **0.0129** | **+19.4% better** |
 
-The A2A framework now **preserves all raw features** and **adds mechanistic features on top**. Compensation metadata (temperature correction, C-rate normalization) is still computed by Skill 2 but used only for protocol binding metadata in the evidence package — not for feature replacement.
+The SABER framework now **preserves all raw features** and **adds mechanistic features on top**. Compensation metadata (temperature correction, C-rate normalization) is still computed by Skill 2 but used only for protocol binding metadata in the evidence package — not for feature replacement.
 
 ---
 
@@ -207,7 +207,7 @@ The A2A framework now **preserves all raw features** and **adds mechanistic feat
 
 121 train / 27 test vehicles, no vehicle overlap, train-only normalization.
 
-A2A models use the 3-head ensemble (Prior + Tabular + Sequence → Ridge blender). The blender is trained on validation-set predictions only — no test leakage.
+SABER models use the 3-head ensemble (Prior + Tabular + Sequence → Ridge blender). The blender is trained on validation-set predictions only — no test leakage.
 
 | Model | Framework | Features | MAPE(%)↓ | RMSE↓ | Max AE↓ |
 |-------|-----------|----------|----------|-------|---------|
@@ -218,21 +218,21 @@ A2A models use the 3-head ensemble (Prior + Tabular + Sequence → Ridge blender
 | RNN | Standalone | 15 raw | 2.380 | 0.0282 | 0.064 |
 | LSTM | Standalone | 15 raw | 3.047 | 0.0363 | 0.121 |
 | CNN | Standalone | 15 raw | 4.633 | 0.0598 | 0.337 |
-| **RF (A2A)** | **A2A (ours)** | **13 hybrid** | **0.826** | **0.0129** | 0.087 |
-| GPR (A2A) | A2A (ours) | 13 hybrid | 0.977 | 0.0141 | **0.067** |
-| GB (A2A) | A2A (ours) | 13 hybrid | 1.096 | 0.0168 | 0.092 |
-| SVR (A2A) | A2A (ours) | 13 hybrid | 1.270 | 0.0319 | 0.289 |
-| LSTM (A2A) | A2A (ours) | 13 hybrid | 2.937 | 0.0349 | 0.129 |
+| **RF (SABER)** | **SABER (ours)** | **13 hybrid** | **0.826** | **0.0129** | 0.087 |
+| GPR (SABER) | SABER (ours) | 13 hybrid | 0.977 | 0.0141 | **0.067** |
+| GB (SABER) | SABER (ours) | 13 hybrid | 1.096 | 0.0168 | 0.092 |
+| SVR (SABER) | SABER (ours) | 13 hybrid | 1.270 | 0.0319 | 0.289 |
+| LSTM (SABER) | SABER (ours) | 13 hybrid | 2.937 | 0.0349 | 0.129 |
 
 **Highlights:**
-- **RF (A2A)** achieves best RMSE=0.0129, outperforming all 7 standalone baselines (best standalone SVR: RMSE=0.0145, improvement **10.7%**)
-- **RF (A2A)** achieves best MAPE=0.826%
-- **GPR (A2A)** achieves best Max AE=0.067 — critical for safety-relevant disclosure
-- A2A improvement is model-dependent: RF benefits most; SVR gains little from augmentation
+- **RF (SABER)** achieves best RMSE=0.0129, outperforming all 7 standalone baselines (best standalone SVR: RMSE=0.0145, improvement **10.7%**)
+- **RF (SABER)** achieves best MAPE=0.826%
+- **GPR (SABER)** achieves best Max AE=0.067 — critical for safety-relevant disclosure
+- SABER improvement is model-dependent: RF benefits most; SVR gains little from augmentation
 
 ### TABLE 7: 3-Head Predictor Ablation (RF backbone)
 
-Each A2A model internally uses three prediction heads. This ablation shows their individual and combined performance:
+Each SABER model internally uses three prediction heads. This ablation shows their individual and combined performance:
 
 | Config | MAPE(%)↓ | RMSE↓ | Max AE↓ | Description |
 |--------|----------|-------|---------|-------------|
@@ -242,7 +242,7 @@ Each A2A model internally uses three prediction heads. This ablation shows their
 | Prior + Tabular | 1.458 | 0.0189 | 0.060 | Mean blend |
 | **All three (blended)** | **0.826** | **0.0129** | 0.087 | **Ridge meta-learner on val preds** |
 
-The 3-head ensemble is the default A2A behavior — not a separate "Hybrid" variant.
+The 3-head ensemble is the default SABER behavior — not a separate "Hybrid" variant.
 
 ### TABLE 5: Feature Ablation (all models, vehicle-disjoint)
 
@@ -256,7 +256,7 @@ The 3-head ensemble is the default A2A behavior — not a separate "Hybrid" vari
 
 ### TABLE 3: RQ3 — LLM Audit Report Quality (qwen3:8b)
 
-| Metric | Path A (Unconstrained LLM) | **Path B (A2A ours)** | Δ |
+| Metric | Path A (Unconstrained LLM) | **Path B (SABER ours)** | Δ |
 |--------|---------------------------|----------------------|---|
 | Hallucination Rate ↓ | 0.723 | **0.000** | **-0.723** |
 | Evidence Traceability ↑ | 0.102 | **1.000** | **+0.898** |
@@ -277,14 +277,14 @@ No ground-truth SOH labels for Liu target. Results are **transfer analysis**, no
 | CNN | Standalone | 0.500 | 0.000 | ⚠️ COLLAPSE |
 | RNN | Standalone | 0.588 | 0.389 | ✗ |
 | LSTM | Standalone | 0.806 | 0.121 | ✗ |
-| **RF (A2A)** | **A2A (ours)** | **0.781** | **0.250** | **✗** |
-| GB (A2A) | A2A (ours) | 0.750 | 0.276 | ✗ |
-| GPR (A2A) | A2A (ours) | 0.732 | 0.423 | ✗ |
-| SVR (A2A) | A2A (ours) | 0.689 | 0.440 | ✗ |
+| **RF (SABER)** | **SABER (ours)** | **0.781** | **0.250** | **✗** |
+| GB (SABER) | SABER (ours) | 0.750 | 0.276 | ✗ |
+| GPR (SABER) | SABER (ours) | 0.732 | 0.423 | ✗ |
+| SVR (SABER) | SABER (ours) | 0.689 | 0.440 | ✗ |
 
-- **4/7 standalone collapse, 0/4 A2A collapse**
-- Shift-gated: 5 features auto-dropped (z>3.0), A2A retrained with 8 safe features
-- RF (A2A) = most balanced transfer candidate (mean=0.78, spread=0.25, no collapse)
+- **4/7 standalone collapse, 0/4 SABER collapse**
+- Shift-gated: 5 features auto-dropped (z>3.0), SABER retrained with 8 safe features
+- RF (SABER) = most balanced transfer candidate (mean=0.78, spread=0.25, no collapse)
 
 ### TABLE 6: Criterion Card Summary (Layer 2 artifact)
 
@@ -298,7 +298,7 @@ Typical result: 5-9 PASS / 2-6 DEGRADED / 0 FAIL / 0-1 OUT_OF_SCOPE
 
 ### Problem
 
-Under vehicle-disjoint evaluation, A2A with compensated-only features underperformed standalone baselines because compensation introduced noise and aggressive feature selection discarded predictive signals.
+Under vehicle-disjoint evaluation, SABER with compensated-only features underperformed standalone baselines because compensation introduced noise and aggressive feature selection discarded predictive signals.
 
 ### Solution: Three changes
 
@@ -323,13 +323,13 @@ Retains `soc_start`, `soc_delta`, `odometer_end_km`, `voltage_span_v` — signal
 
 ### Positioning
 
-A2A is an **audit-oriented wrapper with integrated 3-head ensemble**. Its value is:
+SABER is an **audit-oriented wrapper with integrated 3-head ensemble**. Its value is:
 - 3-head prediction (prior + tabular + sequence → blended, improves RF by **19.4%**)
 - mechanistic feature augmentation (Raw + 6 battery-domain features)
 - structured evidence generation (criterion cards, uncertainty decomposition)
 - constrained audit reporting (zero hallucination, full traceability)
 - honest behavior under domain shift (shift-gating, downgrade, not overconfident completion)
-- **0/4 A2A models collapse on cross-dataset transfer** (vs 4/7 standalone)
+- **0/4 SABER models collapse on cross-dataset transfer** (vs 4/7 standalone)
 
 ---
 
@@ -392,7 +392,7 @@ Built offline via `scripts/build_policy_corpus.py`. Runtime audit uses local cor
 
 | File | Role |
 |------|------|
-| **`a2a_vs_standalone.py`** | Main experiment: 7 standalone + 5 A2A + LLM audit + ablation |
+| **`a2a_vs_standalone.py`** | Main experiment: 7 standalone + 6 SABER + LLM audit + ablation |
 | `cross_dataset_eval.py` | Cross-dataset: Lu train → Liu test |
 | `build_policy_corpus.py` | One-time offline policy corpus builder (12 Australian sources) |
 | `train_and_evaluate.py` | Early version (superseded) |
@@ -449,8 +449,8 @@ All 19 auditable claims are generated deterministically by code — not by the L
 | Meta-cognitive Coverage | ≥ 0.95 | 1.000 | ✅ |
 | Schema Fill Rate | 1.00 | 1.000 | ✅ |
 | Claim Parsing Success | ≥ 0.99 | 1.000 | ✅ |
-| A2A beats best standalone RMSE | yes | 0.0129 < 0.0145 | ✅ |
-| No cross-dataset collapse | yes | 0/4 A2A collapse | ✅ |
+| SABER beats best standalone RMSE | yes | 0.0129 < 0.0145 | ✅ |
+| No cross-dataset collapse | yes | 0/4 SABER collapse | ✅ |
 | 3-head ensemble integrated | yes | Prior+Tabular+Seq | ✅ |
 | Policy corpus built | yes | 61 chunks, 12 sources | ✅ |
 | Retrieval + policy skills | yes | 4-skill audit agent | ✅ |

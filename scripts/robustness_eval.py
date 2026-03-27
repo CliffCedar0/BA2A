@@ -9,7 +9,7 @@ Scenarios:
 
 Models:
   Standalone: SVR, RF, GPR, CNN, RNN, LSTM, 3-Modal ResNet
-  A2A:        SVR(A2A), RF(A2A), GB(A2A), GPR(A2A), LSTM(A2A)
+  SABER:      SVR(SABER), RF(SABER), GB(SABER), GPR(SABER), LSTM(SABER)
 
 Outputs saved to results/robustness_20pct_eval/
 """
@@ -47,7 +47,7 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(PROJ_ROOT / "scripts"))
 from a2a_vs_standalone import (
     load_dataset, split_records, compute_soh_proxy,
-    FEATURE_NAMES_RAW, FEATURE_NAMES_A2A, MECH_FEATURE_NAMES,
+    FEATURE_NAMES_RAW, FEATURE_NAMES_SABER, MECH_FEATURE_NAMES,
     train_sklearn, predict_sklearn,
     train_torch_ensemble, predict_torch,
     build_cnn, build_rnn, build_lstm, build_resnet,
@@ -93,9 +93,9 @@ def _safe_nan_fill(X):
     return X
 
 
-def build_hybrid(X_raw, X_a2a, mech_idx):
+def build_hybrid(X_raw, X_saber, mech_idx):
     """Build hybrid feature matrix: Raw(15) + Mech(6) = 21."""
-    return np.hstack([X_raw, X_a2a[:, mech_idx]])
+    return np.hstack([X_raw, X_saber[:, mech_idx]])
 
 
 # ======================================================================
@@ -214,11 +214,11 @@ def train_and_eval_standalone(name, X_train, y_train, X_test, y_test, n_raw):
     return compute_metrics(y_test, preds), preds
 
 
-def train_and_eval_a2a(name, X_hybrid_train, X_hybrid_test, y_train, y_test,
+def train_and_eval_saber(name, X_hybrid_train, X_hybrid_test, y_train, y_test,
                         selected_mask, X_raw_train, X_raw_test,
-                        X_a2a_train, X_a2a_test, mech_idx,
-                        val_records, X_raw_val, X_a2a_val, y_val):
-    """Train an A2A model with 3-head ensemble, return (metrics, preds, extras).
+                        X_saber_train, X_saber_test, mech_idx,
+                        val_records, X_raw_val, X_saber_val, y_val):
+    """Train a SABER model with 3-head ensemble, return (metrics, preds, extras).
 
     extras dict contains model/scaler objects needed for evidence building.
     """
@@ -231,16 +231,16 @@ def train_and_eval_a2a(name, X_hybrid_train, X_hybrid_test, y_train, y_test,
     X_sel_test = X_hybrid_test[:, selected_mask]
 
     # Validation hybrid
-    X_hybrid_val = build_hybrid(X_raw_val, X_a2a_val, mech_idx)
+    X_hybrid_val = build_hybrid(X_raw_val, X_saber_val, mech_idx)
     X_sel_val = X_hybrid_val[:, selected_mask]
 
     n_sel = int(selected_mask.sum())
 
     # Head 1: Mechanistic Prior
-    mech_idx_prior = [i for i, n in enumerate(FEATURE_NAMES_A2A) if n in MECH_FEATURE_NAMES]
-    X_mech_train = X_a2a_train[:, mech_idx_prior]
-    X_mech_val = X_a2a_val[:, mech_idx_prior]
-    X_mech_test = X_a2a_test[:, mech_idx_prior]
+    mech_idx_prior = [i for i, n in enumerate(FEATURE_NAMES_SABER) if n in MECH_FEATURE_NAMES]
+    X_mech_train = X_saber_train[:, mech_idx_prior]
+    X_mech_val = X_saber_val[:, mech_idx_prior]
+    X_mech_test = X_saber_test[:, mech_idx_prior]
     m_prior, s_prior = train_mechanistic_prior(X_mech_train, y_train)
     prior_train = predict_mechanistic_prior(m_prior, s_prior, X_mech_train)
     prior_val = predict_mechanistic_prior(m_prior, s_prior, X_mech_val)
@@ -252,13 +252,13 @@ def train_and_eval_a2a(name, X_hybrid_train, X_hybrid_test, y_train, y_test,
     seq_res_test, _ = predict_sequence_residual(ms_seq, s_seq, X_raw_test, prior_test)
 
     # Head 2: Tabular model
-    if name == "SVR(A2A)":
+    if name == "SVR(SABER)":
         m_tab, s_tab = train_sklearn(SVR, X_sel_train, y_train,
                                       kernel="rbf", C=50.0, epsilon=0.002, gamma="scale")
         tab_val = predict_sklearn(m_tab, s_tab, X_sel_val)
         tab_test = predict_sklearn(m_tab, s_tab, X_sel_test)
         y_std_test = np.full(len(tab_test), 0.015)
-    elif name == "RF(A2A)":
+    elif name == "RF(SABER)":
         m_tab, s_tab = train_sklearn(RandomForestRegressor, X_sel_train, y_train,
                                       n_estimators=500, max_depth=12, random_state=42,
                                       min_samples_leaf=2, min_samples_split=4)
@@ -266,14 +266,14 @@ def train_and_eval_a2a(name, X_hybrid_train, X_hybrid_test, y_train, y_test,
         tab_test = predict_sklearn(m_tab, s_tab, X_sel_test)
         tree_preds = np.array([t.predict(s_tab.transform(X_sel_test)) for t in m_tab.estimators_])
         y_std_test = tree_preds.std(axis=0)
-    elif name == "GB(A2A)":
+    elif name == "GB(SABER)":
         m_tab, s_tab = train_sklearn(GradientBoostingRegressor, X_sel_train, y_train,
                                       n_estimators=500, max_depth=4, learning_rate=0.03,
                                       subsample=0.8, random_state=42, min_samples_leaf=3)
         tab_val = predict_sklearn(m_tab, s_tab, X_sel_val)
         tab_test = predict_sklearn(m_tab, s_tab, X_sel_test)
         y_std_test = np.full(len(tab_test), 0.012)
-    elif name == "GPR(A2A)":
+    elif name == "GPR(SABER)":
         k = ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01)
         m_tab, s_tab = train_sklearn(GaussianProcessRegressor, X_sel_train, y_train,
                                       kernel=k, n_restarts_optimizer=3, alpha=1e-6)
@@ -281,7 +281,7 @@ def train_and_eval_a2a(name, X_hybrid_train, X_hybrid_test, y_train, y_test,
         tab_test_scaled = s_tab.transform(X_sel_test)
         tab_test, y_std_test = m_tab.predict(tab_test_scaled, return_std=True)
         tab_test = tab_test.clip(0.5, 1.0)
-    elif name == "LSTM(A2A)":
+    elif name == "LSTM(SABER)":
         ms_lstm, s_lstm = train_torch_ensemble(
             lambda: build_lstm(n=n_sel), X_sel_train, y_train, epochs=300, n_ens=5)
         tab_val, _ = predict_torch(ms_lstm, s_lstm, X_sel_val)
@@ -324,9 +324,9 @@ def main():
     X_raw_train = np.array([r["raw_features"] for r in train])
     X_raw_val   = np.array([r["raw_features"] for r in val])
     X_raw_test  = np.array([r["raw_features"] for r in test])
-    X_a2a_train = np.array([r["a2a_features"] for r in train])
-    X_a2a_val   = np.array([r["a2a_features"] for r in val])
-    X_a2a_test  = np.array([r["a2a_features"] for r in test])
+    X_saber_train = np.array([r["saber_features"] for r in train])
+    X_saber_val   = np.array([r["saber_features"] for r in val])
+    X_saber_test  = np.array([r["saber_features"] for r in test])
     y_train = np.array([r["soh_proxy"] for r in train])
     y_val   = np.array([r["soh_proxy"] for r in val])
     y_test  = np.array([r["soh_proxy"] for r in test])
@@ -337,16 +337,16 @@ def main():
     # ── 2. Feature selection (once, on clean data) ──
     print("\n[2/6] Feature selection on clean data ...")
     from sklearn.ensemble import RandomForestRegressor
-    mech_idx = [i for i, name in enumerate(FEATURE_NAMES_A2A) if name in MECH_FEATURE_NAMES]
-    X_hybrid_train = build_hybrid(X_raw_train, X_a2a_train, mech_idx)
-    X_hybrid_test  = build_hybrid(X_raw_test, X_a2a_test, mech_idx)
+    mech_idx = [i for i, name in enumerate(FEATURE_NAMES_SABER) if name in MECH_FEATURE_NAMES]
+    X_hybrid_train = build_hybrid(X_raw_train, X_saber_train, mech_idx)
+    X_hybrid_test  = build_hybrid(X_raw_test, X_saber_test, mech_idx)
 
     m_rf_fs, s_rf_fs = train_sklearn(RandomForestRegressor, X_hybrid_train, y_train,
                                       n_estimators=300, max_depth=10, random_state=42)
     importance = m_rf_fs.feature_importances_
     selected_mask = importance >= 0.005
     n_sel = int(selected_mask.sum())
-    FEATURE_NAMES_HYBRID = FEATURE_NAMES_RAW + [FEATURE_NAMES_A2A[i] for i in mech_idx]
+    FEATURE_NAMES_HYBRID = FEATURE_NAMES_RAW + [FEATURE_NAMES_SABER[i] for i in mech_idx]
     kept = [FEATURE_NAMES_HYBRID[i] for i in range(len(FEATURE_NAMES_HYBRID)) if selected_mask[i]]
     print(f"  Selected {n_sel}/{X_hybrid_train.shape[1]} features: {kept}")
 
@@ -354,7 +354,7 @@ def main():
     STANDALONE_NAMES = ["SVR", "RF", "GPR", "CNN", "RNN", "LSTM", "3-Modal ResNet"]
     if _HAS_MULTIMODAL:
         STANDALONE_NAMES.append("Multi-modal (Liu SOTA)")
-    A2A_NAMES = ["SVR(A2A)", "RF(A2A)", "GB(A2A)", "GPR(A2A)", "LSTM(A2A)"]
+    SABER_NAMES = ["SVR(SABER)", "RF(SABER)", "GB(SABER)", "GPR(SABER)", "LSTM(SABER)"]
     SCENARIO_NAMES = ["A", "B", "C", "D"]
     SCENARIO_LABELS = {
         "A": "Clean (baseline)",
@@ -393,28 +393,28 @@ def main():
         RAW_TRAIN_STATS["max"][fn]    = float(np.nanmax(col))
         RAW_TRAIN_STATS["median"][fn] = float(np.nanmedian(col))
 
-    # A2A feature stats
-    A2A_TRAIN_STATS: dict[str, Any] = {"mean": {}, "std": {}, "min": {}, "max": {}, "median": {}}
-    for ci, fn in enumerate(FEATURE_NAMES_A2A):
-        col = X_a2a_train[:, ci]
-        A2A_TRAIN_STATS["mean"][fn]   = float(np.nanmean(col))
-        A2A_TRAIN_STATS["std"][fn]    = float(np.nanstd(col))
-        A2A_TRAIN_STATS["min"][fn]    = float(np.nanmin(col))
-        A2A_TRAIN_STATS["max"][fn]    = float(np.nanmax(col))
-        A2A_TRAIN_STATS["median"][fn] = float(np.nanmedian(col))
+    # SABER feature stats
+    SABER_TRAIN_STATS: dict[str, Any] = {"mean": {}, "std": {}, "min": {}, "max": {}, "median": {}}
+    for ci, fn in enumerate(FEATURE_NAMES_SABER):
+        col = X_saber_train[:, ci]
+        SABER_TRAIN_STATS["mean"][fn]   = float(np.nanmean(col))
+        SABER_TRAIN_STATS["std"][fn]    = float(np.nanstd(col))
+        SABER_TRAIN_STATS["min"][fn]    = float(np.nanmin(col))
+        SABER_TRAIN_STATS["max"][fn]    = float(np.nanmax(col))
+        SABER_TRAIN_STATS["median"][fn] = float(np.nanmedian(col))
 
     print("\n[4/6] Running 4 scenarios x all models x 3 seeds ...")
     for seed_i, seed in enumerate(SEEDS):
         print(f"\n  ── Seed {seed_i+1}/{N_SEEDS} (seed={seed}) ──")
 
-        # Pre-generate shared missingness masks for C and D (raw, a2a)
+        # Pre-generate shared missingness masks for C and D (raw, saber)
         # Scenario C generates the mask; Scenario D reuses it.
         _, _, mask_raw = inject_missingness(
             X_raw_test, fraction=MISSINGNESS_FRAC, seed=seed,
             ensure_llm_eligible=True, feature_names=FEATURE_NAMES_RAW)
-        _, _, mask_a2a = inject_missingness(
-            X_a2a_test, fraction=MISSINGNESS_FRAC, seed=seed + 1000,
-            ensure_llm_eligible=True, feature_names=list(FEATURE_NAMES_A2A))
+        _, _, mask_saber = inject_missingness(
+            X_saber_test, fraction=MISSINGNESS_FRAC, seed=seed + 1000,
+            ensure_llm_eligible=True, feature_names=list(FEATURE_NAMES_SABER))
 
         for scen in SCENARIO_NAMES:
             print(f"\n    Scenario {scen}: {SCENARIO_LABELS[scen]}")
@@ -428,16 +428,16 @@ def main():
                 X_train_stats=RAW_TRAIN_STATS)
             scenario_meta[f"{scen}_seed{seed}"].append(meta_raw)
 
-            # Apply scenario to A2A test features
-            _em_a2a = mask_a2a if scen in ("C", "D") else None
-            _, X_a2a_test_mod, _, _ = apply_scenario(
-                scen, X_a2a_train, X_a2a_test, seed + 1000,
-                feature_names=list(FEATURE_NAMES_A2A),
-                existing_mask=_em_a2a,
-                X_train_stats=A2A_TRAIN_STATS)
+            # Apply scenario to SABER test features
+            _em_saber = mask_saber if scen in ("C", "D") else None
+            _, X_saber_test_mod, _, _ = apply_scenario(
+                scen, X_saber_train, X_saber_test, seed + 1000,
+                feature_names=list(FEATURE_NAMES_SABER),
+                existing_mask=_em_saber,
+                X_train_stats=SABER_TRAIN_STATS)
 
             # Rebuild hybrid test from modified components
-            X_hybrid_test_mod = build_hybrid(X_raw_test_mod, X_a2a_test_mod, mech_idx)
+            X_hybrid_test_mod = build_hybrid(X_raw_test_mod, X_saber_test_mod, mech_idx)
 
             # --- Standalone models ---
             for mname in STANDALONE_NAMES:
@@ -450,15 +450,15 @@ def main():
                     print(f"      {mname:<20} ERROR: {e}")
                     all_results[mname][scen].append({"MAPE_%": float("nan"), "RMSE": float("nan"), "Max_AE": float("nan")})
 
-            # --- A2A models ---
-            for mname in A2A_NAMES:
+            # --- SABER models ---
+            for mname in SABER_NAMES:
                 try:
-                    met, _, _ = train_and_eval_a2a(
+                    met, _, _ = train_and_eval_saber(
                         mname, X_hybrid_train, X_hybrid_test_mod,
                         y_train, y_test, selected_mask,
                         X_raw_train, X_raw_test_mod,
-                        X_a2a_train, X_a2a_test_mod, mech_idx,
-                        val, X_raw_val, X_a2a_val, y_val)
+                        X_saber_train, X_saber_test_mod, mech_idx,
+                        val, X_raw_val, X_saber_val, y_val)
                     all_results[mname][scen].append(met)
                     print(f"      {mname:<20} MAPE={met['MAPE_%']:.4f}  RMSE={met['RMSE']:.6f}")
                 except Exception as e:
@@ -475,7 +475,7 @@ def main():
         return float(np.mean(vals)), float(np.std(vals))
 
     agg_results = {}  # {model: {scenario: {metric: (mean, std)}}}
-    for model in list(STANDALONE_NAMES) + list(A2A_NAMES):
+    for model in list(STANDALONE_NAMES) + list(SABER_NAMES):
         agg_results[model] = {}
         for scen in SCENARIO_NAMES:
             seeds_data = all_results[model][scen]
@@ -486,7 +486,7 @@ def main():
 
     # ── 5. Robustness summaries ──
     model_robustness = {}
-    for model in list(STANDALONE_NAMES) + list(A2A_NAMES):
+    for model in list(STANDALONE_NAMES) + list(SABER_NAMES):
         clean_met = {k: agg_results[model]["A"][k][0] for k in ("MAPE_%", "RMSE", "Max_AE")}
         scen_met = {}
         for scen in ["B", "C", "D"]:
@@ -494,8 +494,8 @@ def main():
                                                 for k in ("MAPE_%", "RMSE", "Max_AE")}
         model_robustness[model] = compute_robustness_summary(clean_met, scen_met)
 
-    # ── 6. LLM audit for ALL A2A models on each scenario ──
-    print("\n[5b/6] LLM audit for all A2A models per scenario ...")
+    # ── 6. LLM audit for ALL SABER models on each scenario ──
+    print("\n[5b/6] LLM audit for all SABER models per scenario ...")
     # llm_audit_results: {scenario: {model_name: [audit_results]}}
     llm_audit_results: dict[str, dict[str, list]] = defaultdict(dict)
 
@@ -518,34 +518,34 @@ def main():
     _, _, audit_mask_raw = inject_missingness(
         X_raw_test, fraction=MISSINGNESS_FRAC, seed=42,
         ensure_llm_eligible=True, feature_names=FEATURE_NAMES_RAW)
-    _, _, audit_mask_a2a = inject_missingness(
-        X_a2a_test, fraction=MISSINGNESS_FRAC, seed=1042,
-        ensure_llm_eligible=True, feature_names=list(FEATURE_NAMES_A2A))
+    _, _, audit_mask_saber = inject_missingness(
+        X_saber_test, fraction=MISSINGNESS_FRAC, seed=1042,
+        ensure_llm_eligible=True, feature_names=list(FEATURE_NAMES_SABER))
 
     for scen in SCENARIO_NAMES:
         print(f"\n  LLM audit — Scenario {scen}: {SCENARIO_LABELS[scen]}")
         # Get modified test data for this scenario (seed=42)
         _em_r = audit_mask_raw if scen in ("C", "D") else None
-        _em_a = audit_mask_a2a if scen in ("C", "D") else None
+        _em_a = audit_mask_saber if scen in ("C", "D") else None
         _, X_raw_test_mod, _, _ = apply_scenario(
             scen, X_raw_train, X_raw_test, seed=42,
             feature_names=FEATURE_NAMES_RAW, existing_mask=_em_r,
             X_train_stats=RAW_TRAIN_STATS)
-        _, X_a2a_test_mod, _, _ = apply_scenario(
-            scen, X_a2a_train, X_a2a_test, seed=1042,
-            feature_names=list(FEATURE_NAMES_A2A), existing_mask=_em_a,
-            X_train_stats=A2A_TRAIN_STATS)
-        X_hybrid_test_mod = build_hybrid(X_raw_test_mod, X_a2a_test_mod, mech_idx)
+        _, X_saber_test_mod, _, _ = apply_scenario(
+            scen, X_saber_train, X_saber_test, seed=1042,
+            feature_names=list(FEATURE_NAMES_SABER), existing_mask=_em_a,
+            X_train_stats=SABER_TRAIN_STATS)
+        X_hybrid_test_mod = build_hybrid(X_raw_test_mod, X_saber_test_mod, mech_idx)
 
-        for a2a_model_name in A2A_NAMES:
+        for saber_model_name in SABER_NAMES:
             try:
                 # Train model fresh, get predictions + extras for evidence building
-                met, preds, extras = train_and_eval_a2a(
-                    a2a_model_name, X_hybrid_train, X_hybrid_test_mod,
+                met, preds, extras = train_and_eval_saber(
+                    saber_model_name, X_hybrid_train, X_hybrid_test_mod,
                     y_train, y_test, selected_mask,
                     X_raw_train, X_raw_test_mod,
-                    X_a2a_train, X_a2a_test_mod, mech_idx,
-                    val, X_raw_val, X_a2a_val, y_val)
+                    X_saber_train, X_saber_test_mod, mech_idx,
+                    val, X_raw_val, X_saber_val, y_val)
 
                 y_pred_audit = extras["y_pred"]
                 y_std_audit = extras["y_std"]
@@ -558,7 +558,7 @@ def main():
                 for i in range(min(LLM_AUDIT_N_VEHICLES, len(test))):
                     ep = build_evidence_package(
                         test[i], y_pred_audit[i], y_std_audit[i],
-                        a2a_model_name.replace("(A2A)", "").lower().strip(),
+                        saber_model_name.replace("(SABER)", "").lower().strip(),
                         rf_imp, rf_model=m_tab, rf_scaler=s_tab,
                         selected_mask=selected_mask, fleet_records=records)
                     evidence_pkgs.append(ep)
@@ -567,12 +567,12 @@ def main():
                 audit_res = run_llm_audit(
                     evidence_pkgs, n_audit=LLM_AUDIT_N_VEHICLES,
                     retrieval_index=retrieval_index, policy_corpus=policy_corpus)
-                llm_audit_results[scen][a2a_model_name] = audit_res
+                llm_audit_results[scen][saber_model_name] = audit_res
                 n_ok = sum(1 for r in audit_res if "error" not in r)
-                print(f"    {a2a_model_name:<15} Completed: {n_ok}/{len(audit_res)} reports")
+                print(f"    {saber_model_name:<15} Completed: {n_ok}/{len(audit_res)} reports")
             except Exception as e:
-                print(f"    {a2a_model_name:<15} LLM audit failed: {e}")
-                llm_audit_results[scen][a2a_model_name] = [{"error": str(e)}]
+                print(f"    {saber_model_name:<15} LLM audit failed: {e}")
+                llm_audit_results[scen][saber_model_name] = [{"error": str(e)}]
 
     # ══════════════════════════════════════════════════════════════════════
     # PRINT & SAVE
@@ -597,8 +597,8 @@ def main():
         table_lines.append(line)
     print("-" * 130)
     table_lines.append("-" * 130)
-    for model in A2A_NAMES:
-        line = f"{model:<22} {'A2A':<12}"
+    for model in SABER_NAMES:
+        line = f"{model:<22} {'SABER':<12}"
         for scen in SCENARIO_NAMES:
             m, s = agg_results[model][scen]["MAPE_%"]
             line += f" {m:>8.4f} +/- {s:<8.4f}  "
@@ -619,8 +619,8 @@ def main():
     table_lines.append(header2)
     table_lines.append("-" * 130)
 
-    for model in list(STANDALONE_NAMES) + list(A2A_NAMES):
-        mtype = "Standalone" if model in STANDALONE_NAMES else "A2A"
+    for model in list(STANDALONE_NAMES) + list(SABER_NAMES):
+        mtype = "Standalone" if model in STANDALONE_NAMES else "SABER"
         line = f"{model:<22} {mtype:<12}"
         for scen in SCENARIO_NAMES:
             m, s = agg_results[model][scen]["RMSE"]
@@ -642,8 +642,8 @@ def main():
     table_lines.append(header3)
     table_lines.append("-" * 130)
 
-    for model in list(STANDALONE_NAMES) + list(A2A_NAMES):
-        mtype = "Standalone" if model in STANDALONE_NAMES else "A2A"
+    for model in list(STANDALONE_NAMES) + list(SABER_NAMES):
+        mtype = "Standalone" if model in STANDALONE_NAMES else "SABER"
         line = f"{model:<22} {mtype:<12}"
         for scen in SCENARIO_NAMES:
             m, s = agg_results[model][scen]["Max_AE"]
@@ -661,7 +661,7 @@ def main():
     table_lines.append("")
     table_lines.append("TABLE R4: Degradation Ratios")
 
-    for model in list(STANDALONE_NAMES) + list(A2A_NAMES):
+    for model in list(STANDALONE_NAMES) + list(SABER_NAMES):
         rob = model_robustness[model]
         for mk in ("MAPE_%", "RMSE"):
             parts = [f"{model:<22}", f"{mk:<10}"]
@@ -683,7 +683,7 @@ def main():
     table_lines.append("")
     table_lines.append("TABLE R5: Recovery Ratios")
 
-    for model in list(STANDALONE_NAMES) + list(A2A_NAMES):
+    for model in list(STANDALONE_NAMES) + list(SABER_NAMES):
         rob = model_robustness[model]
         rec = rob.get("recovery_ratio_missingness_to_llm", {})
         line = (f"{model:<22} "
@@ -693,9 +693,9 @@ def main():
         print(line)
         table_lines.append(line)
 
-    # LLM Audit summary per scenario per A2A model
+    # LLM Audit summary per scenario per SABER model
     print("\n" + "=" * 110)
-    print("TABLE R6: LLM Audit — All A2A models, Path A/B scores per scenario")
+    print("TABLE R6: LLM Audit — All SABER models, Path A/B scores per scenario")
     print("=" * 110)
     print(f"{'Scenario':<22} {'Model':<15} {'N':<5} {'PathA Hall':<12} {'PathA Trace':<12} {'PathB Hall':<12} {'PathB Trace':<12}")
     print("-" * 110)
@@ -704,8 +704,8 @@ def main():
 
     for scen in SCENARIO_NAMES:
         scen_dict = llm_audit_results.get(scen, {})
-        for a2a_name in A2A_NAMES:
-            results_list = scen_dict.get(a2a_name, [])
+        for saber_name in SABER_NAMES:
+            results_list = scen_dict.get(saber_name, [])
             valid = [r for r in results_list if "error" not in r]
             n_v = len(valid)
             if n_v > 0:
@@ -713,10 +713,10 @@ def main():
                 pa_trace = np.mean([r["path_a"]["evidence_traceability"] for r in valid])
                 pb_hall = np.mean([r["path_b"]["hallucination_rate"] for r in valid])
                 pb_trace = np.mean([r["path_b"]["evidence_traceability"] for r in valid])
-                line = (f"{SCENARIO_LABELS[scen]:<22} {a2a_name:<15} {n_v:<5} "
+                line = (f"{SCENARIO_LABELS[scen]:<22} {saber_name:<15} {n_v:<5} "
                         f"{pa_hall:<12.4f} {pa_trace:<12.4f} {pb_hall:<12.4f} {pb_trace:<12.4f}")
             else:
-                line = (f"{SCENARIO_LABELS[scen]:<22} {a2a_name:<15} {0:<5} "
+                line = (f"{SCENARIO_LABELS[scen]:<22} {saber_name:<15} {0:<5} "
                         f"{'N/A':<12} {'N/A':<12} {'N/A':<12} {'N/A':<12}")
             print(line)
             table_lines.append(line)
@@ -741,7 +741,7 @@ def main():
         "llm_audit_per_scenario": {},
     }
 
-    for model in list(STANDALONE_NAMES) + list(A2A_NAMES):
+    for model in list(STANDALONE_NAMES) + list(SABER_NAMES):
         output_payload["aggregated_results"][model] = {}
         for scen in SCENARIO_NAMES:
             output_payload["aggregated_results"][model][scen] = {
@@ -754,11 +754,11 @@ def main():
     for scen in SCENARIO_NAMES:
         scen_dict = llm_audit_results.get(scen, {})
         scen_payload = {}
-        for a2a_name in A2A_NAMES:
-            results_list = scen_dict.get(a2a_name, [])
+        for saber_name in SABER_NAMES:
+            results_list = scen_dict.get(saber_name, [])
             valid = [r for r in results_list if "error" not in r]
             if valid:
-                scen_payload[a2a_name] = {
+                scen_payload[saber_name] = {
                     "n_reports": len(valid),
                     "path_a_hallucination": float(np.mean([r["path_a"]["hallucination_rate"] for r in valid])),
                     "path_a_traceability": float(np.mean([r["path_a"]["evidence_traceability"] for r in valid])),
@@ -766,7 +766,7 @@ def main():
                     "path_b_traceability": float(np.mean([r["path_b"]["evidence_traceability"] for r in valid])),
                 }
             else:
-                scen_payload[a2a_name] = {"error": "no valid reports"}
+                scen_payload[saber_name] = {"error": "no valid reports"}
         output_payload["llm_audit_per_scenario"][SCENARIO_LABELS[scen]] = scen_payload
 
     # Save JSON
