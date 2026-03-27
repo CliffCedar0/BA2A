@@ -1,0 +1,28 @@
+# SABER Framework (Standardised Auditable Battery Evaluation and Reporting)
+# Core Dependencies
+
+# Data & ML
+numpy>=1.24.0
+pandas>=2.0.0
+scikit-learn>=1.3.0
+xgboost>=2.0.0
+
+# Deep Learning
+torch>=2.0.0
+
+# Embedding (for retrieval + policy skills)
+transformers>=4.35.0
+sentence-transformers>=2.2.0
+
+# LLM (Ollama-compatible OpenAI client)
+openai>=1.0.0
+
+# Visualization
+matplotlib>=3.7.0
+
+# Progress monitoring
+tqdm>=4.65.0
+
+# Jupyter notebook
+jupyter>=1.0.0
+ipykernel>=6.0.0
