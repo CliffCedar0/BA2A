@@ -125,32 +125,55 @@ Raw BMS Charging Data (128 steps × 8 channels per segment)
 │  ★ CONSTRAINT: Layer 3 does NOT read raw timeseries.          │
 │    It only consumes: criterion cards + evidence package.       │
 │                                                                │
-│  Path A (baseline): raw evidence → unconstrained LLM → report│
-│  Path B (ours):     evidence → deterministic claims → report  │
+│  ★ 4 Internal Skills (orchestrated sequentially):              │
 │                                                                │
-│  Deterministic Claim Generation (code, not LLM):              │
-│    15 atomic claims × 7 fields each:                          │
-│    claim_id, text, evidence_refs, confidence,                 │
+│  Skill 1 — Retrieval Support                                  │
+│    Input:  evidence package + vehicle ID + retrieval index    │
+│    Method: pplx-embed-context-v1-0.6b semantic search         │
+│    Output: retrieval_context (same-vehicle + cross-vehicle)   │
+│                                                                │
+│  Skill 2 — Policy Constraint                                  │
+│    Input:  evidence package + local policy corpus             │
+│    Method: semantic search over 61 Australian legal chunks    │
+│    Output: policy_context + compliance_gaps                   │
+│    Sources: ACL 2010, RVSA 2018, WHS Act/Reg, ACCC, etc.    │
+│                                                                │
+│  Skill 3 — Claim Construction (deterministic, NOT LLM)        │
+│    19 atomic claims × 7 fields each:                          │
+│    claim_id, claim_type, text, evidence_refs, confidence,    │
 │    applicability, out_of_scope, support_status                │
+│    Types: direct_observation, model_inference,                │
+│           inferential_caveat, unresolved_hypothesis,          │
+│           retrieval_supported_inference,                       │
+│           external_constraint_inference                        │
+│                                                                │
+│  Skill 4 — Report Rendering                                   │
+│    Dual-layer output:                                         │
+│    Main body: human-readable with resolved evidence values    │
+│    Appendices: machine-readable technical details             │
+│                                                                │
+│  Path A (baseline): raw evidence → unconstrained LLM → report│
+│  Path B (ours):     evidence → 4 skills → traceable report   │
 │                                                                │
 │  LLM Role (constrained):                                      │
 │    ONLY generates "Readable Summary" section                  │
 │    Labeled "non-auditable" — excluded from scoring            │
 │                                                                │
-│  Meta-Cognitive Declarations:                                  │
-│    IN_DISTRIBUTION / PARTIALLY_OUT_OF_PROTOCOL                │
-│    DATA_SUFFICIENT / DATA_INSUFFICIENT                        │
-│    LOW_CONFIDENCE_FOR_PROGNOSIS                               │
-│                                                                │
 │  Output: Traceable Audit Report (.md)                         │
-│    1. Vehicle + Scope                                         │
-│    2. SOH Summary                                             │
-│    3. Key Findings                                            │
-│    4. Recommended Actions                                     │
+│    1. Case Status + Vehicle + Scope                           │
+│    2. SOH Summary (with grade/risk mapping rules)             │
+│    3. Key Conclusions (with Evidence Snapshots)               │
+│    4. Recommended Actions (decision-oriented)                 │
 │    5. Audit Confidence & Limitations                          │
 │    6. Readable Summary (non-auditable)                        │
-│    7. Key Auditable Claims (atomic trace)                     │
-│    8. Appendices (evidence links, mechanism details)          │
+│    7. Key Auditable Claims (atomic trace table)               │
+│    Appendices:                                                │
+│    A. Machine-Readable Evidence Links                         │
+│    B. Mechanism-Model Details                                 │
+│    C. Historical Evidence Window                              │
+│    D. Retrieval Context                                       │
+│    E. Policy Context (citation-grade)                         │
+│    F. Compliance Gaps                                         │
 │                                                                │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -345,13 +368,25 @@ python scripts/cross_dataset_eval.py
 | `perception_agent.py` | **Layer 1** | Orchestrates 3 Perception Skills |
 | `perception_skills.py` | Layer 1 | Skill 1: cleaning; Skill 2: compensation; Skill 3: mechanistic features |
 | `computation_agent.py` | **Layer 2** | SOH prediction + evidence package assembly |
-| `criterion_cards.py` | **Layer 2** | 11 criterion cards + domain-shift severity scoring |
-| `audit_agent.py` | **Layer 3** | Deterministic claim generation + LLM summary + scoring |
+| `criterion_cards.py` | Layer 2 | 11 criterion cards + 5 predictor-reliability cards |
+| `audit_agent.py` | **Layer 3** | 4-skill audit orchestrator: retrieval → policy → claims → render |
+| `retrieval.py` | Layer 3 Skill | Semantic retrieval (same-vehicle + cross-vehicle) via pplx-embed |
+| `policy_retrieval.py` | Layer 3 Skill | Policy constraint retrieval from local Australian corpus |
 | `model.py` | Layer 2 | SOH models: RF, SVR, GPR, GB, CNN, RNN, LSTM, ResNet |
 | `evidence.py` | Layer 2 | Evidence schema definition and validation |
 | `features.py` | Layer 1 | Mechanistic feature engineering |
 | `agent_chain.py` | All | Layer 1→2→3 sequential dispatch |
 | `pipeline.py` | All | Full pipeline entry point |
+
+### Policy Corpus `data/policy_corpus/`
+
+| File | Role |
+|------|------|
+| `corpus.json` | 61 embedded legal chunks (ACL, RVSA, WHS, ACCC, etc.) |
+| `manifest.json` | Build metadata: sources, timestamps, model version |
+| `raw/` | Raw HTML/JSON snapshots from 12 government sources |
+
+Built offline via `scripts/build_policy_corpus.py`. Runtime audit uses local corpus only — no network access.
 
 ### Scripts `scripts/`
 
@@ -359,7 +394,51 @@ python scripts/cross_dataset_eval.py
 |------|------|
 | **`a2a_vs_standalone.py`** | Main experiment: 7 standalone + 5 A2A + LLM audit + ablation |
 | `cross_dataset_eval.py` | Cross-dataset: Lu train → Liu test |
+| `build_policy_corpus.py` | One-time offline policy corpus builder (12 Australian sources) |
 | `train_and_evaluate.py` | Early version (superseded) |
+
+## Audit Report Structure (Latest)
+
+Reports use a dual-layer design: **human-readable conclusions** backed by **resolved evidence values**.
+
+**Main Body (human-facing):**
+1. **Case Status** — case_type (standard/degraded), completeness, decision_use_level
+2. **SOH Summary** — capacity/energy SOH, health grade (with mapping rule A≥0.95, B≥0.85...), risk label (with uncertainty source), 3-tier confidence
+3. **Key Conclusions** — each with `Why` + `Evidence Snapshot` (resolved field values) + `What limits`
+4. **Recommended Actions** — decision-oriented with time horizons
+5. **Audit Confidence & Limitations** — meta-cognitive boundary declarations
+6. **Readable Summary** — LLM-generated (non-auditable, clearly labeled)
+7. **Key Auditable Claims** — atomic claim trace table (19 claims × 7 fields)
+
+**Appendices (technical/machine-readable):**
+- A: Machine-Readable Evidence Links (sorted, deduplicated)
+- B: Mechanism-Model Details (R_int, fade rate, energy integration methods)
+- C: Historical Evidence Window (attribution ranking criteria)
+- D: Retrieval Context (pplx-embed, same/cross-vehicle hits)
+- E: Policy Context (citation-grade: title, section, URL, version, accessed, excerpt per hit)
+- F: Compliance Gaps (gap_id, required_field, blocks_decision_type, linked_policy_refs, next_step)
+
+**Key design principles:**
+- Every claim shows **resolved evidence values**, not just dot-path references
+- Policy claims show **inline excerpts** with citation metadata
+- Compliance gap claims use **linked policy refs** (not global top hit)
+- `None` values never appear — rendered as `unavailable` or omitted
+- Case classification is strict: `best_case` only if fully complete + no gaps + in-protocol
+- LLM summary is advisory only — all auditable conclusions are deterministic
+
+## LLM Configuration
+
+The audit layer uses a local LLM via Ollama for the non-auditable summary only:
+
+| Setting | Value |
+|---------|-------|
+| Model | `qwen3:8b` (via Ollama) |
+| Backend | OpenAI-compatible API (`http://localhost:11434/v1`) |
+| Role | Generates "Readable Summary" section only |
+| Scoring | LLM output is **excluded** from hallucination/traceability metrics |
+| Fallback | If LLM unavailable, summary says "LLM summary unavailable" |
+
+All 19 auditable claims are generated deterministically by code — not by the LLM.
 
 ## Publication Readiness
 
@@ -373,3 +452,18 @@ python scripts/cross_dataset_eval.py
 | A2A beats best standalone RMSE | yes | 0.0129 < 0.0145 | ✅ |
 | No cross-dataset collapse | yes | 0/4 A2A collapse | ✅ |
 | 3-head ensemble integrated | yes | Prior+Tabular+Seq | ✅ |
+| Policy corpus built | yes | 61 chunks, 12 sources | ✅ |
+| Retrieval + policy skills | yes | 4-skill audit agent | ✅ |
+
+## Version History
+
+| Version | Date | Key Changes |
+|---------|------|-------------|
+| v1 | 2025-03-24 | Initial LLM prose reports |
+| v3 | 2025-03-25 | 5 fixes (temp band, SOH direction, confidence tiers, Energy SOH) |
+| v5 | 2025-03-25 | Atomic claim table, deterministic generation |
+| v6 | 2025-03-25 | Claim-only scorer, single-fact atoms, layered output |
+| v7 | 2025-03-25 | Human-friendly layout, boundary labeling |
+| v8 | 2025-03-26 | Retrieval + policy skills, pplx-embed integration |
+| v9 | 2025-03-26 | Australian policy corpus (61 chunks), compliance gaps |
+| v10 | 2025-03-27 | Resolved evidence refs, citation-grade policy excerpts, case classification |

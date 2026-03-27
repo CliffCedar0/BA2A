@@ -1,0 +1,1612 @@
+{
+  "config": {
+    "n_seeds": 3,
+    "seeds": [
+      42,
+      123,
+      7
+    ],
+    "corruption_fraction": 0.2,
+    "missingness_fraction": 0.2,
+    "n_test": 135,
+    "n_train": 744,
+    "n_val": 121,
+    "n_selected_features": 13,
+    "selected_features": [
+      "soc_start",
+      "soc_end",
+      "soc_delta",
+      "odometer_end_km",
+      "max_totalcurrent_a",
+      "voltage_span_v",
+      "mean_probe_temp_c",
+      "max_cell_imbalance_v",
+      "capacity_decay_rate",
+      "resistance_proxy",
+      "charge_curve_slope",
+      "voltage_trend_slope",
+      "voltage_rolling_std"
+    ]
+  },
+  "aggregated_results": {
+    "SVR": {
+      "A": {
+        "MAPE_%": {
+          "mean": 0.9682,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0145,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0691,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 9.8928,
+          "std": 0.4143
+        },
+        "RMSE": {
+          "mean": 0.1158,
+          "std": 0.0053
+        },
+        "Max_AE": {
+          "mean": 0.3055,
+          "std": 0.1166
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 2.9462,
+          "std": 0.0988
+        },
+        "RMSE": {
+          "mean": 0.0394,
+          "std": 0.0005
+        },
+        "Max_AE": {
+          "mean": 0.1532,
+          "std": 0.0165
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 2.9462,
+          "std": 0.0988
+        },
+        "RMSE": {
+          "mean": 0.0394,
+          "std": 0.0005
+        },
+        "Max_AE": {
+          "mean": 0.1532,
+          "std": 0.0165
+        }
+      }
+    },
+    "RF": {
+      "A": {
+        "MAPE_%": {
+          "mean": 1.1232,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.016,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0783,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 2.3115,
+          "std": 0.2976
+        },
+        "RMSE": {
+          "mean": 0.035,
+          "std": 0.005
+        },
+        "Max_AE": {
+          "mean": 0.1526,
+          "std": 0.0204
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.4385,
+          "std": 0.0334
+        },
+        "RMSE": {
+          "mean": 0.0194,
+          "std": 0.0008
+        },
+        "Max_AE": {
+          "mean": 0.0726,
+          "std": 0.0108
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 1.4385,
+          "std": 0.0334
+        },
+        "RMSE": {
+          "mean": 0.0194,
+          "std": 0.0008
+        },
+        "Max_AE": {
+          "mean": 0.0726,
+          "std": 0.0108
+        }
+      }
+    },
+    "GPR": {
+      "A": {
+        "MAPE_%": {
+          "mean": 1.0594,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0153,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0782,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 14.7166,
+          "std": 1.8491
+        },
+        "RMSE": {
+          "mean": 0.2118,
+          "std": 0.02
+        },
+        "Max_AE": {
+          "mean": 0.4993,
+          "std": 0.0009
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.865,
+          "std": 0.1061
+        },
+        "RMSE": {
+          "mean": 0.0246,
+          "std": 0.002
+        },
+        "Max_AE": {
+          "mean": 0.1002,
+          "std": 0.0072
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 1.865,
+          "std": 0.1061
+        },
+        "RMSE": {
+          "mean": 0.0246,
+          "std": 0.002
+        },
+        "Max_AE": {
+          "mean": 0.1002,
+          "std": 0.0072
+        }
+      }
+    },
+    "CNN": {
+      "A": {
+        "MAPE_%": {
+          "mean": 4.6328,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0598,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.3366,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 14.0337,
+          "std": 0.3591
+        },
+        "RMSE": {
+          "mean": 0.1931,
+          "std": 0.0044
+        },
+        "Max_AE": {
+          "mean": 0.4986,
+          "std": 0.0011
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 5.7227,
+          "std": 0.3446
+        },
+        "RMSE": {
+          "mean": 0.0747,
+          "std": 0.0056
+        },
+        "Max_AE": {
+          "mean": 0.3044,
+          "std": 0.0165
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 5.7227,
+          "std": 0.3446
+        },
+        "RMSE": {
+          "mean": 0.0747,
+          "std": 0.0056
+        },
+        "Max_AE": {
+          "mean": 0.3044,
+          "std": 0.0165
+        }
+      }
+    },
+    "RNN": {
+      "A": {
+        "MAPE_%": {
+          "mean": 2.3797,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0282,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0638,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 4.0479,
+          "std": 0.3022
+        },
+        "RMSE": {
+          "mean": 0.0639,
+          "std": 0.0047
+        },
+        "Max_AE": {
+          "mean": 0.3861,
+          "std": 0.0208
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 2.4813,
+          "std": 0.0132
+        },
+        "RMSE": {
+          "mean": 0.0297,
+          "std": 0.0005
+        },
+        "Max_AE": {
+          "mean": 0.0688,
+          "std": 0.0034
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 2.4813,
+          "std": 0.0132
+        },
+        "RMSE": {
+          "mean": 0.0297,
+          "std": 0.0005
+        },
+        "Max_AE": {
+          "mean": 0.0688,
+          "std": 0.0034
+        }
+      }
+    },
+    "LSTM": {
+      "A": {
+        "MAPE_%": {
+          "mean": 3.0473,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0363,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.1215,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 3.1233,
+          "std": 0.0207
+        },
+        "RMSE": {
+          "mean": 0.0373,
+          "std": 0.0003
+        },
+        "Max_AE": {
+          "mean": 0.1195,
+          "std": 0.015
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 2.955,
+          "std": 0.025
+        },
+        "RMSE": {
+          "mean": 0.035,
+          "std": 0.0003
+        },
+        "Max_AE": {
+          "mean": 0.1096,
+          "std": 0.0146
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 2.955,
+          "std": 0.025
+        },
+        "RMSE": {
+          "mean": 0.035,
+          "std": 0.0003
+        },
+        "Max_AE": {
+          "mean": 0.1096,
+          "std": 0.0146
+        }
+      }
+    },
+    "3-Modal ResNet": {
+      "A": {
+        "MAPE_%": {
+          "mean": 1.9737,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0273,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.155,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 4.999,
+          "std": 0.4889
+        },
+        "RMSE": {
+          "mean": 0.0574,
+          "std": 0.0047
+        },
+        "Max_AE": {
+          "mean": 0.1498,
+          "std": 0.0047
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 2.9379,
+          "std": 0.2271
+        },
+        "RMSE": {
+          "mean": 0.0379,
+          "std": 0.0026
+        },
+        "Max_AE": {
+          "mean": 0.1509,
+          "std": 0.025
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 2.9379,
+          "std": 0.2271
+        },
+        "RMSE": {
+          "mean": 0.0379,
+          "std": 0.0026
+        },
+        "Max_AE": {
+          "mean": 0.1509,
+          "std": 0.025
+        }
+      }
+    },
+    "Multi-modal (Liu SOTA)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 1.788,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.022,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.1096,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 6.1423,
+          "std": 0.3002
+        },
+        "RMSE": {
+          "mean": 0.0843,
+          "std": 0.0022
+        },
+        "Max_AE": {
+          "mean": 0.3923,
+          "std": 0.0823
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 2.7928,
+          "std": 0.1124
+        },
+        "RMSE": {
+          "mean": 0.0359,
+          "std": 0.0014
+        },
+        "Max_AE": {
+          "mean": 0.1189,
+          "std": 0.0039
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 2.7928,
+          "std": 0.1124
+        },
+        "RMSE": {
+          "mean": 0.0359,
+          "std": 0.0014
+        },
+        "Max_AE": {
+          "mean": 0.1189,
+          "std": 0.0039
+        }
+      }
+    },
+    "SVR(A2A)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 1.4207,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0225,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.1807,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 5.3381,
+          "std": 0.4192
+        },
+        "RMSE": {
+          "mean": 0.0807,
+          "std": 0.0059
+        },
+        "Max_AE": {
+          "mean": 0.3387,
+          "std": 0.0116
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.9786,
+          "std": 0.0286
+        },
+        "RMSE": {
+          "mean": 0.0264,
+          "std": 0.0013
+        },
+        "Max_AE": {
+          "mean": 0.1523,
+          "std": 0.0358
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 4.9757,
+          "std": 0.2155
+        },
+        "RMSE": {
+          "mean": 0.0707,
+          "std": 0.0029
+        },
+        "Max_AE": {
+          "mean": 0.2879,
+          "std": 0.0255
+        }
+      }
+    },
+    "RF(A2A)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 0.8264,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0129,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0865,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 1.8517,
+          "std": 0.2716
+        },
+        "RMSE": {
+          "mean": 0.0282,
+          "std": 0.0046
+        },
+        "Max_AE": {
+          "mean": 0.1179,
+          "std": 0.02
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.2872,
+          "std": 0.075
+        },
+        "RMSE": {
+          "mean": 0.0177,
+          "std": 0.001
+        },
+        "Max_AE": {
+          "mean": 0.0805,
+          "std": 0.0126
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 1.2887,
+          "std": 0.0449
+        },
+        "RMSE": {
+          "mean": 0.0179,
+          "std": 0.0006
+        },
+        "Max_AE": {
+          "mean": 0.0783,
+          "std": 0.0144
+        }
+      }
+    },
+    "GB(A2A)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 1.0963,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0168,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0922,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 2.4485,
+          "std": 0.2934
+        },
+        "RMSE": {
+          "mean": 0.0341,
+          "std": 0.0035
+        },
+        "Max_AE": {
+          "mean": 0.1213,
+          "std": 0.0114
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.5213,
+          "std": 0.0352
+        },
+        "RMSE": {
+          "mean": 0.0204,
+          "std": 0.0006
+        },
+        "Max_AE": {
+          "mean": 0.0835,
+          "std": 0.013
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 1.7227,
+          "std": 0.0195
+        },
+        "RMSE": {
+          "mean": 0.0229,
+          "std": 0.0005
+        },
+        "Max_AE": {
+          "mean": 0.0817,
+          "std": 0.0116
+        }
+      }
+    },
+    "GPR(A2A)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 0.9462,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0128,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0648,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 10.1909,
+          "std": 1.2126
+        },
+        "RMSE": {
+          "mean": 0.1665,
+          "std": 0.0159
+        },
+        "Max_AE": {
+          "mean": 0.4836,
+          "std": 0.0116
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.7165,
+          "std": 0.0571
+        },
+        "RMSE": {
+          "mean": 0.0253,
+          "std": 0.0004
+        },
+        "Max_AE": {
+          "mean": 0.1256,
+          "std": 0.0065
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 7.3606,
+          "std": 0.4553
+        },
+        "RMSE": {
+          "mean": 0.1142,
+          "std": 0.0041
+        },
+        "Max_AE": {
+          "mean": 0.4203,
+          "std": 0.0276
+        }
+      }
+    },
+    "LSTM(A2A)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 2.3742,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.028,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0699,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 4.0884,
+          "std": 0.3773
+        },
+        "RMSE": {
+          "mean": 0.0717,
+          "std": 0.0065
+        },
+        "Max_AE": {
+          "mean": 0.346,
+          "std": 0.0045
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 2.5018,
+          "std": 0.0296
+        },
+        "RMSE": {
+          "mean": 0.0291,
+          "std": 0.0005
+        },
+        "Max_AE": {
+          "mean": 0.0773,
+          "std": 0.0041
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 4.0037,
+          "std": 0.1062
+        },
+        "RMSE": {
+          "mean": 0.055,
+          "std": 0.0038
+        },
+        "Max_AE": {
+          "mean": 0.3289,
+          "std": 0.0261
+        }
+      }
+    }
+  },
+  "robustness_summaries": {
+    "SVR": {
+      "clean_baseline": {
+        "MAPE_%": 0.9682,
+        "RMSE": 0.0145,
+        "Max_AE": 0.0691
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 9.8928,
+            "RMSE": 0.1158,
+            "Max_AE": 0.3055
+          },
+          "degradation": {
+            "MAPE_%": 10.2177,
+            "RMSE": 7.9862,
+            "Max_AE": 4.4211
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 2.9462,
+            "RMSE": 0.0394,
+            "Max_AE": 0.1532
+          },
+          "degradation": {
+            "MAPE_%": 3.043,
+            "RMSE": 2.7172,
+            "Max_AE": 2.2171
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 2.9462,
+            "RMSE": 0.0394,
+            "Max_AE": 0.1532
+          },
+          "degradation": {
+            "MAPE_%": 3.043,
+            "RMSE": 2.7172,
+            "Max_AE": 2.2171
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": 0.0,
+        "RMSE": 0.0,
+        "Max_AE": 0.0
+      }
+    },
+    "RF": {
+      "clean_baseline": {
+        "MAPE_%": 1.1232,
+        "RMSE": 0.016,
+        "Max_AE": 0.0783
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 2.3115,
+            "RMSE": 0.035,
+            "Max_AE": 0.1526
+          },
+          "degradation": {
+            "MAPE_%": 2.058,
+            "RMSE": 2.1875,
+            "Max_AE": 1.9489
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.4385,
+            "RMSE": 0.0194,
+            "Max_AE": 0.0726
+          },
+          "degradation": {
+            "MAPE_%": 1.2807,
+            "RMSE": 1.2125,
+            "Max_AE": 0.9272
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 1.4385,
+            "RMSE": 0.0194,
+            "Max_AE": 0.0726
+          },
+          "degradation": {
+            "MAPE_%": 1.2807,
+            "RMSE": 1.2125,
+            "Max_AE": 0.9272
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": 0.0,
+        "RMSE": 0.0,
+        "Max_AE": -0.0
+      }
+    },
+    "GPR": {
+      "clean_baseline": {
+        "MAPE_%": 1.0594,
+        "RMSE": 0.0153,
+        "Max_AE": 0.0782
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 14.7166,
+            "RMSE": 0.2118,
+            "Max_AE": 0.4993
+          },
+          "degradation": {
+            "MAPE_%": 13.8914,
+            "RMSE": 13.8431,
+            "Max_AE": 6.3849
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.865,
+            "RMSE": 0.0246,
+            "Max_AE": 0.1002
+          },
+          "degradation": {
+            "MAPE_%": 1.7604,
+            "RMSE": 1.6078,
+            "Max_AE": 1.2813
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 1.865,
+            "RMSE": 0.0246,
+            "Max_AE": 0.1002
+          },
+          "degradation": {
+            "MAPE_%": 1.7604,
+            "RMSE": 1.6078,
+            "Max_AE": 1.2813
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": 0.0,
+        "RMSE": 0.0,
+        "Max_AE": 0.0
+      }
+    },
+    "CNN": {
+      "clean_baseline": {
+        "MAPE_%": 4.6328,
+        "RMSE": 0.0598,
+        "Max_AE": 0.3366
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 14.0337,
+            "RMSE": 0.1931,
+            "Max_AE": 0.4986
+          },
+          "degradation": {
+            "MAPE_%": 3.0292,
+            "RMSE": 3.2291,
+            "Max_AE": 1.4813
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 5.7227,
+            "RMSE": 0.0747,
+            "Max_AE": 0.3044
+          },
+          "degradation": {
+            "MAPE_%": 1.2353,
+            "RMSE": 1.2492,
+            "Max_AE": 0.9043
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 5.7227,
+            "RMSE": 0.0747,
+            "Max_AE": 0.3044
+          },
+          "degradation": {
+            "MAPE_%": 1.2353,
+            "RMSE": 1.2492,
+            "Max_AE": 0.9043
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": 0.0,
+        "RMSE": 0.0,
+        "Max_AE": -0.0
+      }
+    },
+    "RNN": {
+      "clean_baseline": {
+        "MAPE_%": 2.3797,
+        "RMSE": 0.0282,
+        "Max_AE": 0.0638
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 4.0479,
+            "RMSE": 0.0639,
+            "Max_AE": 0.3861
+          },
+          "degradation": {
+            "MAPE_%": 1.701,
+            "RMSE": 2.266,
+            "Max_AE": 6.0517
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 2.4813,
+            "RMSE": 0.0297,
+            "Max_AE": 0.0688
+          },
+          "degradation": {
+            "MAPE_%": 1.0427,
+            "RMSE": 1.0532,
+            "Max_AE": 1.0784
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 2.4813,
+            "RMSE": 0.0297,
+            "Max_AE": 0.0688
+          },
+          "degradation": {
+            "MAPE_%": 1.0427,
+            "RMSE": 1.0532,
+            "Max_AE": 1.0784
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": 0.0,
+        "RMSE": 0.0,
+        "Max_AE": 0.0
+      }
+    },
+    "LSTM": {
+      "clean_baseline": {
+        "MAPE_%": 3.0473,
+        "RMSE": 0.0363,
+        "Max_AE": 0.1215
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 3.1233,
+            "RMSE": 0.0373,
+            "Max_AE": 0.1195
+          },
+          "degradation": {
+            "MAPE_%": 1.0249,
+            "RMSE": 1.0275,
+            "Max_AE": 0.9835
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 2.955,
+            "RMSE": 0.035,
+            "Max_AE": 0.1096
+          },
+          "degradation": {
+            "MAPE_%": 0.9697,
+            "RMSE": 0.9642,
+            "Max_AE": 0.9021
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 2.955,
+            "RMSE": 0.035,
+            "Max_AE": 0.1096
+          },
+          "degradation": {
+            "MAPE_%": 0.9697,
+            "RMSE": 0.9642,
+            "Max_AE": 0.9021
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -0.0,
+        "RMSE": -0.0,
+        "Max_AE": -0.0
+      }
+    },
+    "3-Modal ResNet": {
+      "clean_baseline": {
+        "MAPE_%": 1.9737,
+        "RMSE": 0.0273,
+        "Max_AE": 0.155
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 4.999,
+            "RMSE": 0.0574,
+            "Max_AE": 0.1498
+          },
+          "degradation": {
+            "MAPE_%": 2.5328,
+            "RMSE": 2.1026,
+            "Max_AE": 0.9665
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 2.9379,
+            "RMSE": 0.0379,
+            "Max_AE": 0.1509
+          },
+          "degradation": {
+            "MAPE_%": 1.4885,
+            "RMSE": 1.3883,
+            "Max_AE": 0.9735
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 2.9379,
+            "RMSE": 0.0379,
+            "Max_AE": 0.1509
+          },
+          "degradation": {
+            "MAPE_%": 1.4885,
+            "RMSE": 1.3883,
+            "Max_AE": 0.9735
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": 0.0,
+        "RMSE": 0.0,
+        "Max_AE": -0.0
+      }
+    },
+    "Multi-modal (Liu SOTA)": {
+      "clean_baseline": {
+        "MAPE_%": 1.788,
+        "RMSE": 0.022,
+        "Max_AE": 0.1096
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 6.1423,
+            "RMSE": 0.0843,
+            "Max_AE": 0.3923
+          },
+          "degradation": {
+            "MAPE_%": 3.4353,
+            "RMSE": 3.8318,
+            "Max_AE": 3.5794
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 2.7928,
+            "RMSE": 0.0359,
+            "Max_AE": 0.1189
+          },
+          "degradation": {
+            "MAPE_%": 1.562,
+            "RMSE": 1.6318,
+            "Max_AE": 1.0849
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 2.7928,
+            "RMSE": 0.0359,
+            "Max_AE": 0.1189
+          },
+          "degradation": {
+            "MAPE_%": 1.562,
+            "RMSE": 1.6318,
+            "Max_AE": 1.0849
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": 0.0,
+        "RMSE": 0.0,
+        "Max_AE": 0.0
+      }
+    },
+    "SVR(A2A)": {
+      "clean_baseline": {
+        "MAPE_%": 1.4207,
+        "RMSE": 0.0225,
+        "Max_AE": 0.1807
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 5.3381,
+            "RMSE": 0.0807,
+            "Max_AE": 0.3387
+          },
+          "degradation": {
+            "MAPE_%": 3.7574,
+            "RMSE": 3.5867,
+            "Max_AE": 1.8744
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.9786,
+            "RMSE": 0.0264,
+            "Max_AE": 0.1523
+          },
+          "degradation": {
+            "MAPE_%": 1.3927,
+            "RMSE": 1.1733,
+            "Max_AE": 0.8428
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 4.9757,
+            "RMSE": 0.0707,
+            "Max_AE": 0.2879
+          },
+          "degradation": {
+            "MAPE_%": 3.5023,
+            "RMSE": 3.1422,
+            "Max_AE": 1.5932
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -5.3721,
+        "RMSE": -11.359,
+        "Max_AE": 4.7746
+      }
+    },
+    "RF(A2A)": {
+      "clean_baseline": {
+        "MAPE_%": 0.8264,
+        "RMSE": 0.0129,
+        "Max_AE": 0.0865
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 1.8517,
+            "RMSE": 0.0282,
+            "Max_AE": 0.1179
+          },
+          "degradation": {
+            "MAPE_%": 2.2407,
+            "RMSE": 2.186,
+            "Max_AE": 1.363
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.2872,
+            "RMSE": 0.0177,
+            "Max_AE": 0.0805
+          },
+          "degradation": {
+            "MAPE_%": 1.5576,
+            "RMSE": 1.3721,
+            "Max_AE": 0.9306
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 1.2887,
+            "RMSE": 0.0179,
+            "Max_AE": 0.0783
+          },
+          "degradation": {
+            "MAPE_%": 1.5594,
+            "RMSE": 1.3876,
+            "Max_AE": 0.9052
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -0.0033,
+        "RMSE": -0.0417,
+        "Max_AE": -0.3667
+      }
+    },
+    "GB(A2A)": {
+      "clean_baseline": {
+        "MAPE_%": 1.0963,
+        "RMSE": 0.0168,
+        "Max_AE": 0.0922
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 2.4485,
+            "RMSE": 0.0341,
+            "Max_AE": 0.1213
+          },
+          "degradation": {
+            "MAPE_%": 2.2334,
+            "RMSE": 2.0298,
+            "Max_AE": 1.3156
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.5213,
+            "RMSE": 0.0204,
+            "Max_AE": 0.0835
+          },
+          "degradation": {
+            "MAPE_%": 1.3877,
+            "RMSE": 1.2143,
+            "Max_AE": 0.9056
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 1.7227,
+            "RMSE": 0.0229,
+            "Max_AE": 0.0817
+          },
+          "degradation": {
+            "MAPE_%": 1.5714,
+            "RMSE": 1.3631,
+            "Max_AE": 0.8861
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -0.4739,
+        "RMSE": -0.6944,
+        "Max_AE": -0.2069
+      }
+    },
+    "GPR(A2A)": {
+      "clean_baseline": {
+        "MAPE_%": 0.9462,
+        "RMSE": 0.0128,
+        "Max_AE": 0.0648
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 10.1909,
+            "RMSE": 0.1665,
+            "Max_AE": 0.4836
+          },
+          "degradation": {
+            "MAPE_%": 10.7703,
+            "RMSE": 13.0078,
+            "Max_AE": 7.463
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.7165,
+            "RMSE": 0.0253,
+            "Max_AE": 0.1256
+          },
+          "degradation": {
+            "MAPE_%": 1.8141,
+            "RMSE": 1.9766,
+            "Max_AE": 1.9383
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 7.3606,
+            "RMSE": 0.1142,
+            "Max_AE": 0.4203
+          },
+          "degradation": {
+            "MAPE_%": 7.7791,
+            "RMSE": 8.9219,
+            "Max_AE": 6.4861
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -7.3271,
+        "RMSE": -7.112,
+        "Max_AE": -4.847
+      }
+    },
+    "LSTM(A2A)": {
+      "clean_baseline": {
+        "MAPE_%": 2.3742,
+        "RMSE": 0.028,
+        "Max_AE": 0.0699
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 4.0884,
+            "RMSE": 0.0717,
+            "Max_AE": 0.346
+          },
+          "degradation": {
+            "MAPE_%": 1.722,
+            "RMSE": 2.5607,
+            "Max_AE": 4.9499
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 2.5018,
+            "RMSE": 0.0291,
+            "Max_AE": 0.0773
+          },
+          "degradation": {
+            "MAPE_%": 1.0537,
+            "RMSE": 1.0393,
+            "Max_AE": 1.1059
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 4.0037,
+            "RMSE": 0.055,
+            "Max_AE": 0.3289
+          },
+          "degradation": {
+            "MAPE_%": 1.6863,
+            "RMSE": 1.9643,
+            "Max_AE": 4.7053
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -11.7704,
+        "RMSE": -23.5455,
+        "Max_AE": -34.0
+      }
+    }
+  },
+  "llm_audit_per_scenario": {
+    "Clean (baseline)": {
+      "SVR(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8227599999999999,
+        "path_a_traceability": 0.02616,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "RF(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8356,
+        "path_a_traceability": 0.01936,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "GB(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.7789200000000001,
+        "path_a_traceability": 0.06544,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "GPR(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.81706,
+        "path_a_traceability": 0.01958,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "LSTM(A2A)": {
+        "error": "no valid reports"
+      }
+    },
+    "20% corruption": {
+      "SVR(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.81768,
+        "path_a_traceability": 0.04934000000000001,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "RF(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8401,
+        "path_a_traceability": 0.03272,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "GB(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.7819,
+        "path_a_traceability": 0.03272,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "GPR(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.83076,
+        "path_a_traceability": 0.021200000000000004,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "LSTM(A2A)": {
+        "error": "no valid reports"
+      }
+    },
+    "20% missingness": {
+      "SVR(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8822800000000001,
+        "path_a_traceability": 0.054259999999999996,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "RF(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.7801999999999999,
+        "path_a_traceability": 0.059199999999999996,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "GB(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8083,
+        "path_a_traceability": 0.05,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "GPR(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.85,
+        "path_a_traceability": 0.02842,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "LSTM(A2A)": {
+        "error": "no valid reports"
+      }
+    },
+    "20% miss + LLM": {
+      "SVR(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8307399999999999,
+        "path_a_traceability": 0.06944,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "RF(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8315000000000001,
+        "path_a_traceability": 0.036939999999999994,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "GB(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.72882,
+        "path_a_traceability": 0.07202,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "GPR(A2A)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.6826400000000001,
+        "path_a_traceability": 0.11774,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0
+      },
+      "LSTM(A2A)": {
+        "error": "no valid reports"
+      }
+    }
+  }
+}
