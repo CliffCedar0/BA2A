@@ -218,90 +218,61 @@ def train_and_eval_saber(name, X_hybrid_train, X_hybrid_test, y_train, y_test,
                         selected_mask, X_raw_train, X_raw_test,
                         X_saber_train, X_saber_test, mech_idx,
                         val_records, X_raw_val, X_saber_val, y_val):
-    """Train a SABER model with 3-head ensemble, return (metrics, preds, extras).
+    """Train a SABER model with 3-head ensemble via ThreeHeadPredictionSkill.
 
+    Returns (metrics, preds, extras).
     extras dict contains model/scaler objects needed for evidence building.
     """
     from sklearn.svm import SVR
     from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
     from sklearn.gaussian_process import GaussianProcessRegressor
     from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
+    from batteryclaw.prediction_skill import ThreeHeadPredictionSkill
 
-    X_sel_train = X_hybrid_train[:, selected_mask]
-    X_sel_test = X_hybrid_test[:, selected_mask]
+    # Map SABER names to backbone classes and params
+    BACKBONE_MAP = {
+        "SVR(SABER)": (SVR, {"kernel": "rbf", "C": 50.0, "epsilon": 0.002, "gamma": "scale"}),
+        "RF(SABER)": (RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "random_state": 42,
+                                                "min_samples_leaf": 2, "min_samples_split": 4}),
+        "GB(SABER)": (GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03,
+                                                    "subsample": 0.8, "random_state": 42, "min_samples_leaf": 3}),
+        "GPR(SABER)": (GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01),
+                                                    "n_restarts_optimizer": 3, "alpha": 1e-6}),
+        "LSTM(SABER)": (RandomForestRegressor, {"n_estimators": 10, "random_state": 42}),
+    }
 
-    # Validation hybrid
-    X_hybrid_val = build_hybrid(X_raw_val, X_saber_val, mech_idx)
-    X_sel_val = X_hybrid_val[:, selected_mask]
+    if name not in BACKBONE_MAP:
+        raise ValueError(name)
 
-    n_sel = int(selected_mask.sum())
+    backbone_cls, backbone_params = BACKBONE_MAP[name]
 
-    # Head 1: Mechanistic Prior
+    # Prepare mechanistic features
     mech_idx_prior = [i for i, n in enumerate(FEATURE_NAMES_SABER) if n in MECH_FEATURE_NAMES]
     X_mech_train = X_saber_train[:, mech_idx_prior]
     X_mech_val = X_saber_val[:, mech_idx_prior]
     X_mech_test = X_saber_test[:, mech_idx_prior]
-    m_prior, s_prior = train_mechanistic_prior(X_mech_train, y_train)
-    prior_train = predict_mechanistic_prior(m_prior, s_prior, X_mech_train)
-    prior_val = predict_mechanistic_prior(m_prior, s_prior, X_mech_val)
-    prior_test = predict_mechanistic_prior(m_prior, s_prior, X_mech_test)
 
-    # Head 3: Sequence Residual
-    ms_seq, s_seq = train_sequence_residual(X_raw_train, y_train, prior_train)
-    seq_res_val, _ = predict_sequence_residual(ms_seq, s_seq, X_raw_val, prior_val)
-    seq_res_test, _ = predict_sequence_residual(ms_seq, s_seq, X_raw_test, prior_test)
+    # Validation hybrid
+    X_hybrid_val = build_hybrid(X_raw_val, X_saber_val, mech_idx)
 
-    # Head 2: Tabular model
-    if name == "SVR(SABER)":
-        m_tab, s_tab = train_sklearn(SVR, X_sel_train, y_train,
-                                      kernel="rbf", C=50.0, epsilon=0.002, gamma="scale")
-        tab_val = predict_sklearn(m_tab, s_tab, X_sel_val)
-        tab_test = predict_sklearn(m_tab, s_tab, X_sel_test)
-        y_std_test = np.full(len(tab_test), 0.015)
-    elif name == "RF(SABER)":
-        m_tab, s_tab = train_sklearn(RandomForestRegressor, X_sel_train, y_train,
-                                      n_estimators=500, max_depth=12, random_state=42,
-                                      min_samples_leaf=2, min_samples_split=4)
-        tab_val = predict_sklearn(m_tab, s_tab, X_sel_val)
-        tab_test = predict_sklearn(m_tab, s_tab, X_sel_test)
-        tree_preds = np.array([t.predict(s_tab.transform(X_sel_test)) for t in m_tab.estimators_])
-        y_std_test = tree_preds.std(axis=0)
-    elif name == "GB(SABER)":
-        m_tab, s_tab = train_sklearn(GradientBoostingRegressor, X_sel_train, y_train,
-                                      n_estimators=500, max_depth=4, learning_rate=0.03,
-                                      subsample=0.8, random_state=42, min_samples_leaf=3)
-        tab_val = predict_sklearn(m_tab, s_tab, X_sel_val)
-        tab_test = predict_sklearn(m_tab, s_tab, X_sel_test)
-        y_std_test = np.full(len(tab_test), 0.012)
-    elif name == "GPR(SABER)":
-        k = ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01)
-        m_tab, s_tab = train_sklearn(GaussianProcessRegressor, X_sel_train, y_train,
-                                      kernel=k, n_restarts_optimizer=3, alpha=1e-6)
-        tab_val = predict_sklearn(m_tab, s_tab, X_sel_val)
-        tab_test_scaled = s_tab.transform(X_sel_test)
-        tab_test, y_std_test = m_tab.predict(tab_test_scaled, return_std=True)
-        tab_test = tab_test.clip(0.5, 1.0)
-    elif name == "LSTM(SABER)":
-        ms_lstm, s_lstm = train_torch_ensemble(
-            lambda: build_lstm(n=n_sel), X_sel_train, y_train, epochs=300, n_ens=5)
-        tab_val, _ = predict_torch(ms_lstm, s_lstm, X_sel_val)
-        tab_test, y_std_test = predict_torch(ms_lstm, s_lstm, X_sel_test)
-        m_tab, s_tab = ms_lstm, s_lstm  # for reference
-    else:
-        raise ValueError(name)
+    # Train via Skill
+    skill = ThreeHeadPredictionSkill(
+        backbone_cls=backbone_cls,
+        backbone_params=backbone_params,
+    )
+    skill.fit(X_hybrid_train, X_raw_train, X_mech_train, y_train,
+              X_hybrid_val, X_raw_val, X_mech_val, y_val,
+              selected_mask)
 
-    # Blender
-    m_blend, s_blend = train_blender(prior_val, tab_val, seq_res_val, prior_val, y_val)
-    y_pred_blended = predict_blended(m_blend, s_blend,
-                                      prior_test, tab_test, seq_res_test, prior_test)
+    y_pred_blended, y_std_test, heads = skill.predict(X_hybrid_test, X_raw_test, X_mech_test)
     metrics = compute_metrics(y_test, y_pred_blended)
 
     extras = {
-        "m_tab": m_tab, "s_tab": s_tab,
+        "m_tab": skill._tab_model, "s_tab": skill._tab_scaler,
         "y_pred": y_pred_blended,
         "y_std": y_std_test,
         "selected_mask": selected_mask,
-        "rf_importance": m_tab.feature_importances_ if hasattr(m_tab, "feature_importances_") else None,
+        "rf_importance": skill._tab_model.feature_importances_ if hasattr(skill._tab_model, "feature_importances_") else None,
     }
     return metrics, y_pred_blended, extras
 

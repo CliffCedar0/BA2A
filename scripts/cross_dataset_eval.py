@@ -495,17 +495,28 @@ def main():
         models[dl_name] = ("standalone_dl", ens, scaler_raw, list(range(15)))
         print(f"  {dl_name} trained")
 
-    # SABER models — FIX #3: tuned hyperparameters matching main benchmark
+    # SABER models — trained via ThreeHeadPredictionSkill (3-head ensemble)
+    from batteryclaw.prediction_skill import ThreeHeadPredictionSkill
+    # Prepare raw (15), mech (6) splits for the Skill
+    X_raw_train_cd = X_train[:, :15]
+    X_raw_val_cd = X_val[:, :15]
+    X_mech_train_cd = X_train[:, 15:]
+    X_mech_val_cd = X_val[:, 15:]
+    saber_skills_cd = {}
     for name, cls, kwargs in [
         ("RF (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "min_samples_split": 4, "random_state": 42}),
         ("GB (SABER)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
         ("SVR (SABER)", SVR, {"kernel": "rbf", "C": 50.0, "epsilon": 0.002}),
         ("GPR (SABER)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
     ]:
-        m = cls(**kwargs)
-        m.fit(X_tr_sel, y_train)
-        models[name] = ("saber", m, scaler_sel, selected_idx)
-        print(f"  {name} trained")
+        skill = ThreeHeadPredictionSkill(backbone_cls=cls, backbone_params=kwargs)
+        skill.fit(X_train, X_raw_train_cd, X_mech_train_cd, y_train,
+                  X_val, X_raw_val_cd, X_mech_val_cd, y_val,
+                  selected_mask)
+        saber_skills_cd[name] = skill
+        # Also store in models dict with a "saber_skill" marker for the prediction loop
+        models[name] = ("saber_skill", skill, None, None)
+        print(f"  {name} trained (3-head Skill)")
 
     # ── Step 4: Extract Liu test segments ──
     print("\n[4/6] Extracting Liu vin93 charging segments...")
@@ -575,23 +586,26 @@ def main():
         # Rebuild selection without severe-shift features
         shift_gate = np.array([z_shifts[i] <= 3.0 for i in selected_idx])
         selected_idx_gated = selected_idx[shift_gate]
+        selected_mask_gated = np.zeros(X_train.shape[1], dtype=bool)
+        selected_mask_gated[selected_idx_gated] = True
         print(f"  Shift-gated: dropped {shift_dropped} (z > 3.0)")
         print(f"  Final SABER features: {len(selected_idx_gated)}/{len(selected_idx)}")
-        # Retrain SABER models with gated features
-        X_train_sel = X_train[:, selected_idx_gated]
-        scaler_sel = StandardScaler()
-        X_tr_sel = scaler_sel.fit_transform(X_train_sel)
+        # Retrain SABER models with gated features via ThreeHeadPredictionSkill
         for name, cls, kwargs in [
             ("RF (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "min_samples_split": 4, "random_state": 42}),
             ("GB (SABER)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
             ("SVR (SABER)", SVR, {"kernel": "rbf", "C": 50.0, "epsilon": 0.002}),
             ("GPR (SABER)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
         ]:
-            m = cls(**kwargs)
-            m.fit(X_tr_sel, y_train)
-            models[name] = ("saber", m, scaler_sel, selected_idx_gated)
+            skill = ThreeHeadPredictionSkill(backbone_cls=cls, backbone_params=kwargs)
+            skill.fit(X_train, X_raw_train_cd, X_mech_train_cd, y_train,
+                      X_val, X_raw_val_cd, X_mech_val_cd, y_val,
+                      selected_mask_gated)
+            saber_skills_cd[name] = skill
+            models[name] = ("saber_skill", skill, None, None)
         selected_idx = selected_idx_gated
-        print(f"  Retrained SABER models with shift-gated features")
+        selected_mask = selected_mask_gated
+        print(f"  Retrained SABER models with shift-gated features (3-head Skill)")
     else:
         print(f"  No features exceeded z > 3.0 shift threshold — all {len(selected_idx)} features kept")
 
@@ -601,11 +615,18 @@ def main():
     predictions = {}
 
     for name, (framework, model, scaler, feat_idx) in models.items():
-        X_test = X_liu[:, feat_idx]
-        X_test_scaled = scaler.transform(X_test)
-        if framework == "standalone_dl":
+        if framework == "saber_skill":
+            # ThreeHeadPredictionSkill: needs (X_hybrid, X_raw, X_mech)
+            X_liu_raw = X_liu[:, :15]
+            X_liu_mech = X_liu[:, 15:]
+            y_pred, _, _ = model.predict(X_liu, X_liu_raw, X_liu_mech)
+        elif framework == "standalone_dl":
+            X_test = X_liu[:, feat_idx]
+            X_test_scaled = scaler.transform(X_test)
             y_pred = predict_torch_ensemble(model, X_test_scaled)
         else:
+            X_test = X_liu[:, feat_idx]
+            X_test_scaled = scaler.transform(X_test)
             y_pred = model.predict(X_test_scaled).clip(0.5, 1.0)
         predictions[name] = y_pred.tolist()
 

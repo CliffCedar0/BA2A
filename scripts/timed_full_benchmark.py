@@ -168,30 +168,15 @@ def metrics(yt,yp):
         "rmse":float(np.sqrt(np.mean(ae**2))), "max_ae":float(ae.max())}
 
 def train_saber(cls, Xh_tr, Xh_va, Xr_tr, Xr_va, Xm_tr, Xm_va, y_tr, y_va, sel, **kw):
-    """Train 3-head SABER ensemble. Returns (predict_fn, train_time)."""
+    """Train 3-head SABER ensemble via ThreeHeadPredictionSkill. Returns (predict_fn, train_time)."""
+    from batteryclaw.prediction_skill import ThreeHeadPredictionSkill
     t0=time.time()
-    # Prior
-    psc=StandardScaler(); pm=Ridge(alpha=1.0); pm.fit(psc.fit_transform(Xm_tr),y_tr)
-    ptr=pm.predict(psc.transform(Xm_tr)); pva=pm.predict(psc.transform(Xm_va))
-    # Tabular
-    tsc=StandardScaler(); tm=cls(**kw); tm.fit(tsc.fit_transform(Xh_tr[:,sel]),y_tr)
-    tva=tm.predict(tsc.transform(Xh_va[:,sel]))
-    # Sequence
-    ssc=StandardScaler(); Xrs=ssc.fit_transform(Xr_tr); torch.manual_seed(42)
-    sm=nn.Sequential(nn.Unflatten(1,(1,15)),nn.Conv1d(1,16,3,padding=1),nn.ReLU(),nn.AdaptiveAvgPool1d(1),nn.Flatten(),nn.Linear(16,1))
-    opt=torch.optim.Adam(sm.parameters(),lr=1e-3)
-    Xt=torch.tensor(Xrs,dtype=torch.float32); yt=torch.tensor(y_tr-ptr,dtype=torch.float32).unsqueeze(-1)
-    sm.train()
-    for _ in range(100): opt.zero_grad(); nn.MSELoss()(sm(Xt),yt).backward(); opt.step()
-    sm.eval()
-    with torch.no_grad(): sva=pva+sm(torch.tensor(ssc.transform(Xr_va),dtype=torch.float32)).squeeze(-1).numpy()
-    # Blender
-    bX=np.column_stack([pva,tva,sva]); bsc=StandardScaler(); bl=Ridge(alpha=1.0); bl.fit(bsc.fit_transform(bX),y_va)
+    skill = ThreeHeadPredictionSkill(backbone_cls=cls, backbone_params=kw)
+    skill.fit(Xh_tr, Xr_tr, Xm_tr, y_tr, Xh_va, Xr_va, Xm_va, y_va, sel)
     tt=time.time()-t0
-    def predict(Xh_te,Xr_te,Xm_te):
-        pte=pm.predict(psc.transform(Xm_te)); tte=tm.predict(tsc.transform(Xh_te[:,sel])).clip(0.5,1.0)
-        with torch.no_grad(): ste=pte+sm(torch.tensor(ssc.transform(Xr_te),dtype=torch.float32)).squeeze(-1).numpy()
-        return bl.predict(bsc.transform(np.column_stack([pte,tte,ste]))).clip(0.5,1.0)
+    def predict(Xh_te, Xr_te, Xm_te):
+        y_pred, _, _ = skill.predict(Xh_te, Xr_te, Xm_te)
+        return y_pred
     return predict, tt
 
 def time_audit(n=2):

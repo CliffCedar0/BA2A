@@ -1208,6 +1208,57 @@ def predict_blended(blender, blend_scaler, prior_pred, tabular_pred, seq_residua
     return blender.predict(blend_scaler.transform(X_blend)).clip(0.5, 1.0)
 
 
+def blend_saber_backbones(tabular_variants, prior_val_pred, prior_test_pred,
+                          seq_res_val_pred, seq_res_test_pred, y_val, y_test):
+    """Blend any number of SABER backbone variants with the shared prior/sequence heads.
+
+    Each variant provides its own tabular-head validation and test predictions plus a
+    per-sample uncertainty estimate. A separate validation-set ridge blender is trained
+    for each backbone so every SABER variant becomes a full 3-head instantiation.
+    """
+    blended = {}
+    for name, variant in tabular_variants.items():
+        blender, blend_scaler = train_blender(
+            prior_val_pred,
+            variant["val_pred"],
+            seq_res_val_pred,
+            prior_val_pred,
+            y_val,
+        )
+        y_pred = predict_blended(
+            blender,
+            blend_scaler,
+            prior_test_pred,
+            variant["test_pred"],
+            seq_res_test_pred,
+            prior_test_pred,
+        )
+        metrics = compute_metrics(y_test, y_pred)
+        bundles = []
+        y_std = variant.get("y_std")
+        if y_std is None:
+            y_std = np.full(len(y_pred), 0.01)
+        for i in range(len(y_pred)):
+            bundles.append(
+                build_predictor_bundle(
+                    prior_soh=prior_test_pred[i],
+                    tabular_pred=variant["test_pred"][i],
+                    seq_residual_pred=seq_res_test_pred[i],
+                    prior_for_seq=prior_test_pred[i],
+                    y_std=y_std[i],
+                    final_soh=y_pred[i],
+                )
+            )
+        blended[name] = {
+            **metrics,
+            "test_pred": y_pred,
+            "predictor_bundles": bundles,
+            "blender": blender,
+            "blend_scaler": blend_scaler,
+        }
+    return blended
+
+
 # ══════════════════════════════════════════════════════════════════════════
 # NEW CRITERION CARDS: predictor_head_agreement, transfer_shift_severity,
 #                      collapse_risk
@@ -1245,7 +1296,7 @@ def compute_collapse_risk(predictions, threshold_lo=0.5, threshold_hi=0.52):
 
 
 def build_predictor_bundle(prior_soh, tabular_pred, seq_residual_pred, prior_for_seq,
-                           y_std, shift_severity=0.0, adapter_flags=None):
+                           y_std, shift_severity=0.0, adapter_flags=None, final_soh=None):
     """Build a structured predictor bundle combining all three heads.
 
     Returns a dict containing:
@@ -1260,8 +1311,8 @@ def build_predictor_bundle(prior_soh, tabular_pred, seq_residual_pred, prior_for
     tabular_soh = float(np.clip(tabular_pred, 0.5, 1.0))
     # Sequence head: prior + sequence residual
     seq_soh = float(np.clip(prior_for_seq + seq_residual_pred, 0.5, 1.0))
-    # Final SOH = tabular prediction (tabular head typically dominates)
-    final_soh = tabular_soh
+    # Final SOH defaults to the tabular head unless a blended output is supplied.
+    final_soh = float(np.clip(tabular_soh if final_soh is None else final_soh, 0.5, 1.0))
 
     # Ensemble uncertainty from head disagreement
     preds = np.array([float(prior_soh), tabular_soh, seq_soh])
@@ -1425,160 +1476,176 @@ def main():
 
     saber_results = {}
 
-    # SVR (SABER) — tuned
-    print("  SVR (SABER)...")
-    m_svr_sel, s_svr_sel = train_sklearn(SVR, X_saber_train_sel, y_train,
-                                          kernel="rbf", C=50.0, epsilon=0.002, gamma="scale")
-    y_pred_svr_saber = predict_sklearn(m_svr_sel, s_svr_sel, X_saber_test_sel)
-    y_std_svr_saber = np.full(len(y_pred_svr_saber), 0.015)
-    saber_results["SVR (SABER)"] = compute_metrics(y_test, y_pred_svr_saber)
-
-    # RF (SABER) — tuned deeper trees
-    print("  RF (SABER)...")
-    m_rf_sel, s_rf_sel = train_sklearn(RandomForestRegressor, X_saber_train_sel, y_train,
-                                        n_estimators=500, max_depth=12, random_state=42,
-                                        min_samples_leaf=2, min_samples_split=4)
-    y_pred_rf_saber = predict_sklearn(m_rf_sel, s_rf_sel, X_saber_test_sel)
-    preds_trees_sel = np.array([t.predict(s_rf_sel.transform(X_saber_test_sel)) for t in m_rf_sel.estimators_])
-    y_std_rf_saber = preds_trees_sel.std(axis=0)
-    rf_importance = m_rf_sel.feature_importances_
-    saber_results["Random Forest (SABER)"] = compute_metrics(y_test, y_pred_rf_saber)
-
-    # GB (SABER) — tuned
-    from sklearn.ensemble import GradientBoostingRegressor
-    print("  GB (SABER)...")
-    m_gb_saber, s_gb_saber = train_sklearn(GradientBoostingRegressor, X_saber_train_sel, y_train,
-                                        n_estimators=500, max_depth=4, learning_rate=0.03,
-                                        subsample=0.8, random_state=42, min_samples_leaf=3)
-    y_pred_gb_saber = predict_sklearn(m_gb_saber, s_gb_saber, X_saber_test_sel)
-    y_std_gb_saber = np.full(len(y_pred_gb_saber), 0.012)
-    saber_results["GB (SABER)"] = compute_metrics(y_test, y_pred_gb_saber)
-
-    # GPR (SABER) — native posterior
-    print("  GPR (SABER)...")
-    k_saber = ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01)
-    m_gpr_saber, s_gpr_saber = train_sklearn(GaussianProcessRegressor, X_saber_train_sel, y_train,
-                                           kernel=k_saber, n_restarts_optimizer=3, alpha=1e-6)
-    X_saber_test_scaled = s_gpr_saber.transform(X_saber_test_sel)
-    y_pred_gpr_saber, y_std_gpr_saber = m_gpr_saber.predict(X_saber_test_scaled, return_std=True)
-    y_pred_gpr_saber = y_pred_gpr_saber.clip(0.5, 1.0)
-    saber_results["GPR (SABER)"] = compute_metrics(y_test, y_pred_gpr_saber)
-    print(f"    GPR posterior std: mean={y_std_gpr_saber.mean():.6f} max={y_std_gpr_saber.max():.6f}")
-
-    # LSTM (SABER)
-    print("  LSTM (SABER)...")
-    n_sel = int(selected_mask.sum())
-    ms_lstm_saber, s_lstm_saber = train_torch_ensemble(
-        lambda: build_lstm(n=n_sel), X_saber_train_sel, y_train, epochs=300, n_ens=5
-    )
-    y_pred_lstm_saber, y_std_lstm_saber = predict_torch(ms_lstm_saber, s_lstm_saber, X_saber_test_sel)
-    saber_results["LSTM (SABER)"] = compute_metrics(y_test, y_pred_lstm_saber)
-
-    # XGB (SABER) — tuned
-    print("  XGB (SABER)...")
-    m_xgb_saber, s_xgb_saber = train_sklearn(XGBRegressor, X_saber_train_sel, y_train,
-                                               n_estimators=500, max_depth=6, learning_rate=0.03,
-                                               subsample=0.8, colsample_bytree=0.8, random_state=42)
-    y_pred_xgb_saber = predict_sklearn(m_xgb_saber, s_xgb_saber, X_saber_test_sel)
-    y_std_xgb_saber = np.full(len(y_pred_xgb_saber), 0.012)
-    saber_results["XGB (SABER)"] = compute_metrics(y_test, y_pred_xgb_saber)
-
-    # ── SABER 3-Head Ensemble (integrated into default SABER pipeline) ──
-    print("\n[3b/7] Training SABER 3-head ensemble (Prior + Tabular + Sequence + Blender)...")
-
-    # Validation set arrays needed for blender training
-    X_raw_val   = np.array([r["raw_features"] for r in val])
+    # ── Validation set arrays needed for blender training ──
+    X_raw_val     = np.array([r["raw_features"] for r in val])
     X_saber_val   = np.array([r["saber_features"] for r in val])
-    y_val       = np.array([r["soh_proxy"] for r in val])
-
-    # ── Head 1: Mechanistic Prior (Ridge on 6 mech features) ──
-    print("  Head 1: Mechanistic Prior (Ridge on mech features)...")
+    y_val         = np.array([r["soh_proxy"] for r in val])
+    X_hybrid_val  = np.hstack([X_raw_val, X_saber_val[:, mech_idx]])
     mech_idx_prior = [i for i, name in enumerate(FEATURE_NAMES_SABER) if name in MECH_FEATURE_NAMES]
-    X_mech_train = X_saber_train[:, mech_idx_prior]
-    X_mech_val   = X_saber_val[:, mech_idx_prior]
-    X_mech_test  = X_saber_test[:, mech_idx_prior]
+    X_mech_train  = X_saber_train[:, mech_idx_prior]
+    X_mech_val    = X_saber_val[:, mech_idx_prior]
+    X_mech_test   = X_saber_test[:, mech_idx_prior]
 
-    m_prior, s_prior = train_mechanistic_prior(X_mech_train, y_train)
-    prior_train_pred = predict_mechanistic_prior(m_prior, s_prior, X_mech_train)
-    prior_val_pred   = predict_mechanistic_prior(m_prior, s_prior, X_mech_val)
-    prior_test_pred  = predict_mechanistic_prior(m_prior, s_prior, X_mech_test)
-    print(f"    Prior RMSE (train): {float(np.sqrt(np.mean((prior_train_pred - y_train)**2))):.6f}")
+    # ── Train all 6 SABER models via ThreeHeadPredictionSkill ──
+    from batteryclaw.prediction_skill import ThreeHeadPredictionSkill
+    from sklearn.ensemble import GradientBoostingRegressor
 
-    # ── Head 2: Tabular Residual (RF (SABER)) — already trained as m_rf_sel / s_rf_sel ──
-    print("  Head 2: Tabular Residual = RF (SABER) (already trained)...")
-    X_saber_val_hybrid = np.hstack([X_raw_val, X_saber_val[:, mech_idx]])
-    X_saber_val_sel    = X_saber_val_hybrid[:, selected_mask]
-    tabular_val_pred  = predict_sklearn(m_rf_sel, s_rf_sel, X_saber_val_sel)
-    tabular_test_pred = y_pred_rf_saber  # already computed
+    SABER_CONFIGS = [
+        ("SVR (SABER)", SVR, {"kernel": "rbf", "C": 50.0, "epsilon": 0.002, "gamma": "scale"}),
+        ("Random Forest (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "random_state": 42,
+                                                           "min_samples_leaf": 2, "min_samples_split": 4}),
+        ("GB (SABER)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03,
+                                                    "subsample": 0.8, "random_state": 42, "min_samples_leaf": 3}),
+        ("GPR (SABER)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01),
+                                                    "n_restarts_optimizer": 3, "alpha": 1e-6}),
+        ("LSTM (SABER)", build_lstm, None),  # handled specially below
+        ("XGB (SABER)", XGBRegressor, {"n_estimators": 500, "max_depth": 6, "learning_rate": 0.03,
+                                        "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42}),
+    ]
 
-    # ── Head 3: Sequence Residual (1D CNN on raw 15 features) ──
-    print("  Head 3: Sequence Residual (1D CNN on raw features)...")
-    ms_seq, s_seq = train_sequence_residual(X_raw_train, y_train, prior_train_pred)
-    seq_res_val_pred,  _ = predict_sequence_residual(ms_seq, s_seq, X_raw_val,  prior_val_pred)
-    seq_res_test_pred, _ = predict_sequence_residual(ms_seq, s_seq, X_raw_test, prior_test_pred)
-    seq_val_soh  = (prior_val_pred  + seq_res_val_pred ).clip(0.5, 1.0)
-    seq_test_soh = (prior_test_pred + seq_res_test_pred).clip(0.5, 1.0)
+    saber_skills = {}   # name -> ThreeHeadPredictionSkill
+    saber_heads = {}    # name -> head_outputs dict from predict()
 
-    # ── Validation Blender (Ridge trained on val-set only) ──
-    print("  Blender: Ridge meta-learner on validation predictions...")
-    m_blender, s_blender = train_blender(
-        prior_val_pred, tabular_val_pred, seq_res_val_pred, prior_val_pred, y_val
-    )
+    for name, cls_or_fn, params in SABER_CONFIGS:
+        print(f"  {name}...")
+        if name == "LSTM (SABER)":
+            # LSTM uses the torch ensemble path as the backbone, wrap via sklearn-compat adapter
+            # Train LSTM as tabular-only; the Skill handles the 3-head wrapping
+            n_sel = int(selected_mask.sum())
+            ms_lstm_saber, s_lstm_saber = train_torch_ensemble(
+                lambda: build_lstm(n=n_sel), X_hybrid_train[:, selected_mask], y_train,
+                epochs=300, n_ens=5)
+            # Use the Skill for Prior + Sequence + Blender but with the LSTM tabular preds
+            skill = ThreeHeadPredictionSkill(
+                backbone_cls=RandomForestRegressor,
+                backbone_params={"n_estimators": 10, "random_state": 42},
+            )
+            skill.fit(X_hybrid_train, X_raw_train, X_mech_train, y_train,
+                      X_hybrid_val, X_raw_val, X_mech_val, y_val,
+                      selected_mask)
+            # Override the tabular head with LSTM predictions for blending
+            y_pred_lstm_tab_val, _ = predict_torch(ms_lstm_saber, s_lstm_saber,
+                                                    X_hybrid_val[:, selected_mask])
+            y_pred_lstm_tab_test, y_std_lstm_tab_test = predict_torch(
+                ms_lstm_saber, s_lstm_saber, X_hybrid_test[:, selected_mask])
+            # Re-build blender with LSTM tabular preds
+            from batteryclaw.prediction_skill import _predict_torch_ensemble
+            prior_val = skill._predict_prior(X_mech_val)
+            seq_res_val, _ = _predict_torch_ensemble(skill._seq_models, skill._seq_scaler, X_raw_val)
+            seq_val = (prior_val + seq_res_val).clip(0.5, 1.0)
+            X_blend_val = np.column_stack([prior_val, y_pred_lstm_tab_val, seq_val])
+            from sklearn.linear_model import Ridge as _Ridge
+            from sklearn.preprocessing import StandardScaler as _StandardScaler
+            skill._blend_scaler = _StandardScaler().fit(X_blend_val)
+            skill._blender = _Ridge(alpha=0.1)
+            skill._blender.fit(skill._blend_scaler.transform(X_blend_val), y_val)
+            # Also override tabular model so predict() works with LSTM preds
+            # Store the LSTM ensemble as a simple wrapper
+            class _LSTMTabularWrapper:
+                """Wraps a torch ensemble as an sklearn-compatible predictor.
 
-    # Blended test predictions
-    y_pred_blended = predict_blended(
-        m_blender, s_blender,
-        prior_test_pred, tabular_test_pred, seq_res_test_pred, prior_test_pred,
-    )
-    blended_metrics = compute_metrics(y_test, y_pred_blended)
-    print(f"    Blended RMSE: {blended_metrics['RMSE']}")
+                NOTE: predict() expects ALREADY-SCALED data (via _tab_scaler),
+                so we bypass the scaler inside predict_torch.
+                """
+                def __init__(self, models):
+                    self._models = models
+                def predict(self, X_scaled):
+                    # X_scaled is already transformed by _tab_scaler
+                    import torch as _torch
+                    preds = []
+                    for m in self._models:
+                        m.eval()
+                        with _torch.no_grad():
+                            p = m(_torch.tensor(X_scaled, dtype=_torch.float32)).squeeze(-1).numpy()
+                            preds.append(p)
+                    return np.mean(preds, axis=0).clip(0.5, 1.0)
+            skill._tab_model = _LSTMTabularWrapper(ms_lstm_saber)
+            skill._tab_scaler = s_lstm_saber  # reuse the lstm scaler
+            saber_skills[name] = skill
+            y_pred, y_std, heads = skill.predict(X_hybrid_test, X_raw_test, X_mech_test)
+            saber_heads[name] = heads
+            saber_results[name] = compute_metrics(y_test, y_pred)
+            # Preserve backward-compat variable names
+            y_pred_lstm_saber = y_pred
+            y_std_lstm_saber = y_std
+        else:
+            skill = ThreeHeadPredictionSkill(
+                backbone_cls=cls_or_fn,
+                backbone_params=params or {},
+            )
+            skill.fit(X_hybrid_train, X_raw_train, X_mech_train, y_train,
+                      X_hybrid_val, X_raw_val, X_mech_val, y_val,
+                      selected_mask)
+            saber_skills[name] = skill
+            y_pred, y_std, heads = skill.predict(X_hybrid_test, X_raw_test, X_mech_test)
+            saber_heads[name] = heads
+            saber_results[name] = compute_metrics(y_test, y_pred)
+            print(f"    {name} [3-head blended]: MAPE={saber_results[name]['MAPE_%']} RMSE={saber_results[name]['RMSE']}")
 
-    # ── GB (SABER): GB tabular residual with 3-head blended final output ──
-    # Tabular GB residual already predicted as y_pred_gb_saber; blend it too
-    gb_val_pred = predict_sklearn(m_gb_saber, s_gb_saber, X_saber_val_sel)
-    m_blender_gb, s_blender_gb = train_blender(
-        prior_val_pred, gb_val_pred, seq_res_val_pred, prior_val_pred, y_val
-    )
-    y_pred_gb_hybrid = predict_blended(
-        m_blender_gb, s_blender_gb,
-        prior_test_pred, y_pred_gb_saber, seq_res_test_pred, prior_test_pred,
-    )
-    gb_hybrid_metrics = compute_metrics(y_test, y_pred_gb_hybrid)
+    # Preserve backward-compatible variable names for downstream code
+    skill_rf = saber_skills["Random Forest (SABER)"]
+    m_rf_sel = skill_rf._tab_model
+    s_rf_sel = skill_rf._tab_scaler
+    rf_importance = m_rf_sel.feature_importances_ if hasattr(m_rf_sel, 'feature_importances_') else None
+    y_pred_rf_saber = saber_heads["Random Forest (SABER)"]["blended_pred"]
+    y_std_rf_saber = saber_heads["Random Forest (SABER)"]["ensemble_uncertainty"]
+    y_pred_svr_saber = saber_heads["SVR (SABER)"]["blended_pred"]
+    y_std_svr_saber = saber_heads["SVR (SABER)"]["ensemble_uncertainty"]
+    y_pred_gb_saber = saber_heads["GB (SABER)"]["blended_pred"]
+    y_std_gb_saber = saber_heads["GB (SABER)"]["ensemble_uncertainty"]
+    y_pred_gpr_saber = saber_heads["GPR (SABER)"]["blended_pred"]
+    y_std_gpr_saber = saber_heads["GPR (SABER)"]["ensemble_uncertainty"]
+    y_pred_xgb_saber = saber_heads["XGB (SABER)"]["blended_pred"]
+    y_std_xgb_saber = saber_heads["XGB (SABER)"]["ensemble_uncertainty"]
 
-    # 3-head blended IS the SABER default — replace single-head results
-    saber_results["Random Forest (SABER)"] = blended_metrics
-    saber_results["GB (SABER)"] = gb_hybrid_metrics
-    print(f"    RF (SABER) [3-head blended]: MAPE={blended_metrics['MAPE_%']} RMSE={blended_metrics['RMSE']}")
-    print(f"    GB (SABER) [3-head blended]: MAPE={gb_hybrid_metrics['MAPE_%']} RMSE={gb_hybrid_metrics['RMSE']}")
+    # Extract head predictions for ablation and predictor bundles
+    prior_test_pred = saber_heads["Random Forest (SABER)"]["prior_pred"]
+    tabular_test_pred = saber_heads["Random Forest (SABER)"]["tabular_pred"]
+    seq_test_soh = saber_heads["Random Forest (SABER)"]["sequence_pred"]
+    blended_metrics = saber_results["Random Forest (SABER)"]
+
+    # Build blended_outputs dict for backward compatibility (evidence packages, bundles)
+    blended_outputs = {}
+    for name, heads in saber_heads.items():
+        skill = saber_skills[name]
+        test_pred = heads["blended_pred"]
+        # Build predictor bundles for each sample
+        bundles = []
+        for i in range(len(test_pred)):
+            bundles.append(
+                build_predictor_bundle(
+                    prior_soh=heads["prior_pred"][i],
+                    tabular_pred=heads["tabular_pred"][i],
+                    seq_residual_pred=heads["sequence_pred"][i] - heads["prior_pred"][i],
+                    prior_for_seq=heads["prior_pred"][i],
+                    y_std=heads["ensemble_uncertainty"][i],
+                    final_soh=test_pred[i],
+                )
+            )
+        blended_outputs[name] = {
+            **saber_results[name],
+            "test_pred": test_pred,
+            "predictor_bundles": bundles,
+        }
+
+    # Validation predictions needed for evidence building
+    X_saber_val_sel = X_hybrid_val[:, selected_mask]
+    X_saber_train_sel = X_hybrid_train[:, selected_mask]
+    X_saber_test_sel = X_hybrid_test[:, selected_mask]
 
     # ── Collapse Risk Diagnostics ──
-    collapse_rf_hybrid = compute_collapse_risk(y_pred_blended)
-    collapse_gb_hybrid = compute_collapse_risk(y_pred_gb_hybrid)
+    collapse_rf_hybrid = compute_collapse_risk(blended_outputs["Random Forest (SABER)"]["test_pred"])
+    collapse_gb_hybrid = compute_collapse_risk(blended_outputs["GB (SABER)"]["test_pred"])
     print(f"    RF (SABER) collapse_flag={collapse_rf_hybrid['collapse_flag']} rate={collapse_rf_hybrid['collapse_rate']}")
     print(f"    GB (SABER) collapse_flag={collapse_gb_hybrid['collapse_flag']} rate={collapse_gb_hybrid['collapse_rate']}")
 
     # ── Per-sample head agreement for first 5 test samples ──
+    predictor_bundles = blended_outputs["Random Forest (SABER)"]["predictor_bundles"]
     head_agreement_samples = []
     for i in range(min(5, len(test))):
-        ha = compute_predictor_head_agreement(
-            prior_test_pred[i], tabular_test_pred[i], seq_res_test_pred[i], prior_test_pred[i]
-        )
+        ha = predictor_bundles[i]["head_agreement"].copy()
         ha["vehicle_id"] = f"car_{test[i]['car']}"
         head_agreement_samples.append(ha)
-
-    # ── Build predictor bundles for all test samples ──
-    predictor_bundles = []
-    for i in range(len(test)):
-        bundle = build_predictor_bundle(
-            prior_soh=prior_test_pred[i],
-            tabular_pred=tabular_test_pred[i],
-            seq_residual_pred=seq_res_test_pred[i],
-            prior_for_seq=prior_test_pred[i],
-            y_std=y_std_rf_saber[i],
-            shift_severity=0.0,  # source benchmark; updated later for cross-dataset
-            adapter_flags={},    # empty for source data
-        )
-        predictor_bundles.append(bundle)
 
     # ── Transfer Shift Severity — computed later after source_stats is built ──
     shift_results = []  # populated below after source_stats is built
@@ -1606,25 +1673,30 @@ def main():
 
     # ── Build evidence packages ──
     print("\n[5/7] Building evidence packages (Computation Agent)...")
-    evidence_svr = [build_evidence_package(test[i], y_pred_svr_saber[i], y_std_svr_saber[i], "svr",
-                                            fleet_records=records)
+    evidence_svr = [build_evidence_package(test[i], blended_outputs["SVR (SABER)"]["test_pred"][i], y_std_svr_saber[i], "svr",
+                                            fleet_records=records,
+                                            predictor_bundle=blended_outputs["SVR (SABER)"]["predictor_bundles"][i])
                     for i in range(len(test))]
-    evidence_rf = [build_evidence_package(test[i], y_pred_rf_saber[i], y_std_rf_saber[i], "random_forest",
+    evidence_rf = [build_evidence_package(test[i], blended_outputs["Random Forest (SABER)"]["test_pred"][i], y_std_rf_saber[i], "random_forest",
                                            rf_importance, rf_model=m_rf_sel, rf_scaler=s_rf_sel,
                                            selected_mask=selected_mask, fleet_records=records,
                                            predictor_bundle=predictor_bundles[i])
                    for i in range(len(test))]
-    evidence_gb = [build_evidence_package(test[i], y_pred_gb_saber[i], y_std_gb_saber[i], "gradient_boosting",
-                                           fleet_records=records)
+    evidence_gb = [build_evidence_package(test[i], blended_outputs["GB (SABER)"]["test_pred"][i], y_std_gb_saber[i], "gradient_boosting",
+                                           fleet_records=records,
+                                           predictor_bundle=blended_outputs["GB (SABER)"]["predictor_bundles"][i])
                    for i in range(len(test))]
-    evidence_gpr = [build_evidence_package(test[i], y_pred_gpr_saber[i], y_std_gpr_saber[i], "gpr",
-                                            fleet_records=records)
+    evidence_gpr = [build_evidence_package(test[i], blended_outputs["GPR (SABER)"]["test_pred"][i], y_std_gpr_saber[i], "gpr",
+                                            fleet_records=records,
+                                            predictor_bundle=blended_outputs["GPR (SABER)"]["predictor_bundles"][i])
                     for i in range(len(test))]
-    evidence_lstm = [build_evidence_package(test[i], y_pred_lstm_saber[i], y_std_lstm_saber[i], "lstm",
-                                             fleet_records=records)
+    evidence_lstm = [build_evidence_package(test[i], blended_outputs["LSTM (SABER)"]["test_pred"][i], y_std_lstm_saber[i], "lstm",
+                                             fleet_records=records,
+                                             predictor_bundle=blended_outputs["LSTM (SABER)"]["predictor_bundles"][i])
                      for i in range(len(test))]
-    evidence_xgb = [build_evidence_package(test[i], y_pred_xgb_saber[i], y_std_xgb_saber[i], "xgboost",
-                                            fleet_records=records)
+    evidence_xgb = [build_evidence_package(test[i], blended_outputs["XGB (SABER)"]["test_pred"][i], y_std_xgb_saber[i], "xgboost",
+                                            fleet_records=records,
+                                            predictor_bundle=blended_outputs["XGB (SABER)"]["predictor_bundles"][i])
                     for i in range(len(test))]
 
     # ── Load policy corpus (setup only — per-package injection handled by run_audit_agent) ──
