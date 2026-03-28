@@ -191,6 +191,12 @@ def train_and_eval_standalone(name, X_train, y_train, X_test, y_test, n_raw):
         m, s = train_sklearn(GaussianProcessRegressor, X_train, y_train,
                               kernel=k, n_restarts_optimizer=2, alpha=1e-6)
         preds = predict_sklearn(m, s, X_test)
+    elif name == "XGBoost":
+        from xgboost import XGBRegressor
+        m, s = train_sklearn(XGBRegressor, X_train, y_train,
+                              n_estimators=500, max_depth=6, learning_rate=0.03,
+                              subsample=0.8, colsample_bytree=0.8, random_state=42)
+        preds = predict_sklearn(m, s, X_test)
     elif name == "CNN":
         ms, s = train_torch_ensemble(lambda: build_cnn(n=n_raw), X_train, y_train, epochs=200)
         preds, _ = predict_torch(ms, s, X_test)
@@ -227,6 +233,7 @@ def train_and_eval_saber(name, X_hybrid_train, X_hybrid_test, y_train, y_test,
     from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
     from sklearn.gaussian_process import GaussianProcessRegressor
     from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
+    from xgboost import XGBRegressor
     from batteryclaw.prediction_skill import ThreeHeadPredictionSkill
 
     # Map SABER names to backbone classes and params
@@ -236,6 +243,8 @@ def train_and_eval_saber(name, X_hybrid_train, X_hybrid_test, y_train, y_test,
                                                 "min_samples_leaf": 2, "min_samples_split": 4}),
         "GB(SABER)": (GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03,
                                                     "subsample": 0.8, "random_state": 42, "min_samples_leaf": 3}),
+        "XGB(SABER)": (XGBRegressor, {"n_estimators": 500, "max_depth": 6, "learning_rate": 0.03,
+                                        "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42}),
         "GPR(SABER)": (GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01),
                                                     "n_restarts_optimizer": 3, "alpha": 1e-6}),
         "LSTM(SABER)": (RandomForestRegressor, {"n_estimators": 10, "random_state": 42}),
@@ -322,10 +331,10 @@ def main():
     print(f"  Selected {n_sel}/{X_hybrid_train.shape[1]} features: {kept}")
 
     # ── 3. Run 4 scenarios x all models x 3 seeds ──
-    STANDALONE_NAMES = ["SVR", "RF", "GPR", "CNN", "RNN", "LSTM", "3-Modal ResNet"]
+    STANDALONE_NAMES = ["SVR", "RF", "GPR", "XGBoost", "CNN", "RNN", "LSTM", "3-Modal ResNet"]
     if _HAS_MULTIMODAL:
         STANDALONE_NAMES.append("Multi-modal (Liu SOTA)")
-    SABER_NAMES = ["SVR(SABER)", "RF(SABER)", "GB(SABER)", "GPR(SABER)", "LSTM(SABER)"]
+    SABER_NAMES = ["SVR(SABER)", "RF(SABER)", "GB(SABER)", "XGB(SABER)", "GPR(SABER)", "LSTM(SABER)"]
     SCENARIO_NAMES = ["A", "B", "C", "D"]
     SCENARIO_LABELS = {
         "A": "Clean (baseline)",
