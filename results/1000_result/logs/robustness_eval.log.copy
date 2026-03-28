@@ -1,0 +1,394 @@
+====================================================================================================
+BatteryClaw Robustness Evaluation — 4 Scenarios x All Models x 3 Seeds
+====================================================================================================
+
+[1/6] Loading 1000 segments ...
+  Vehicle-disjoint split: 121 train / 25 val / 27 test vehicles
+  Segments: 744 train / 121 val / 135 test
+  Train max_mileage: 246754 km (train-only, no leakage)
+  Train=744  Val=121  Test=135  n_raw_feat=15
+
+[2/6] Feature selection on clean data ...
+  Selected 13/21 features: ['soc_start', 'soc_end', 'soc_delta', 'odometer_end_km', 'max_totalcurrent_a', 'voltage_span_v', 'mean_probe_temp_c', 'max_cell_imbalance_v', 'capacity_decay_rate', 'resistance_proxy', 'charge_curve_slope', 'voltage_trend_slope', 'voltage_rolling_std']
+
+[3/6] Computing training stats for LLM imputation ...
+
+[4/6] Running 4 scenarios x SABER models only x 3 seeds ...
+
+  ── Seed 1/3 (seed=42) ──
+
+    Scenario A: Clean (baseline)
+      SVR(SABER)           MAPE=1.2920  RMSE=0.018804
+      RF(SABER)            MAPE=0.8080  RMSE=0.012703
+      GB(SABER)            MAPE=1.0893  RMSE=0.015948
+      XGB(SABER)           MAPE=0.9977  RMSE=0.013855
+      GPR(SABER)           MAPE=0.9078  RMSE=0.012352
+      LSTM(SABER)          MAPE=1.0490  RMSE=0.014257
+
+    Scenario B: 20% corruption
+      SVR(SABER)           MAPE=4.1592  RMSE=0.065305
+      RF(SABER)            MAPE=1.5362  RMSE=0.021745
+      GB(SABER)            MAPE=2.1554  RMSE=0.030489
+      XGB(SABER)           MAPE=2.0110  RMSE=0.028990
+      GPR(SABER)           MAPE=8.7318  RMSE=0.144949
+      LSTM(SABER)          MAPE=2.2858  RMSE=0.032083
+
+    Scenario C: 20% missingness
+      SVR(SABER)           MAPE=1.9076  RMSE=0.025145
+      RF(SABER)            MAPE=1.2946  RMSE=0.017487
+      GB(SABER)            MAPE=1.5299  RMSE=0.019773
+      XGB(SABER)           MAPE=1.5095  RMSE=0.018944
+      GPR(SABER)           MAPE=1.7147  RMSE=0.025318
+      LSTM(SABER)          MAPE=1.5230  RMSE=0.019488
+
+    Scenario D: 20% miss + LLM
+      SVR(SABER)           MAPE=2.4484  RMSE=0.045751
+      RF(SABER)            MAPE=1.3690  RMSE=0.018810
+      GB(SABER)            MAPE=1.7186  RMSE=0.024643
+      XGB(SABER)           MAPE=1.7436  RMSE=0.026289
+      GPR(SABER)           MAPE=2.5563  RMSE=0.062206
+      LSTM(SABER)          MAPE=1.7173  RMSE=0.024865
+
+  ── Seed 2/3 (seed=123) ──
+
+    Scenario A: Clean (baseline)
+      SVR(SABER)           MAPE=1.2920  RMSE=0.018804
+      RF(SABER)            MAPE=0.8080  RMSE=0.012703
+      GB(SABER)            MAPE=1.0893  RMSE=0.015948
+      XGB(SABER)           MAPE=0.9977  RMSE=0.013855
+      GPR(SABER)           MAPE=0.9078  RMSE=0.012352
+      LSTM(SABER)          MAPE=1.0490  RMSE=0.014257
+
+    Scenario B: 20% corruption
+      SVR(SABER)           MAPE=5.3184  RMSE=0.083243
+      RF(SABER)            MAPE=2.2519  RMSE=0.032567
+      GB(SABER)            MAPE=3.0589  RMSE=0.041217
+      XGB(SABER)           MAPE=2.9970  RMSE=0.040151
+      GPR(SABER)           MAPE=10.5849  RMSE=0.164151
+      LSTM(SABER)          MAPE=3.2597  RMSE=0.044056
+
+    Scenario C: 20% missingness
+      SVR(SABER)           MAPE=1.9469  RMSE=0.026033
+      RF(SABER)            MAPE=1.2014  RMSE=0.016392
+      GB(SABER)            MAPE=1.5063  RMSE=0.019071
+      XGB(SABER)           MAPE=1.4226  RMSE=0.017872
+      GPR(SABER)           MAPE=1.6395  RMSE=0.024047
+      LSTM(SABER)          MAPE=1.4753  RMSE=0.018206
+
+    Scenario D: 20% miss + LLM
+      SVR(SABER)           MAPE=2.6515  RMSE=0.046889
+      RF(SABER)            MAPE=1.3289  RMSE=0.018489
+      GB(SABER)            MAPE=1.7807  RMSE=0.025732
+      XGB(SABER)           MAPE=1.7939  RMSE=0.027342
+      GPR(SABER)           MAPE=2.9150  RMSE=0.068742
+      LSTM(SABER)          MAPE=1.7340  RMSE=0.023806
+
+  ── Seed 3/3 (seed=7) ──
+
+    Scenario A: Clean (baseline)
+      SVR(SABER)           MAPE=1.2920  RMSE=0.018804
+      RF(SABER)            MAPE=0.8080  RMSE=0.012703
+      GB(SABER)            MAPE=1.0893  RMSE=0.015948
+      XGB(SABER)           MAPE=0.9977  RMSE=0.013855
+      GPR(SABER)           MAPE=0.9078  RMSE=0.012352
+      LSTM(SABER)          MAPE=1.0490  RMSE=0.014257
+
+    Scenario B: 20% corruption
+      SVR(SABER)           MAPE=4.3405  RMSE=0.063647
+      RF(SABER)            MAPE=2.0540  RMSE=0.030060
+      GB(SABER)            MAPE=2.7233  RMSE=0.035826
+      XGB(SABER)           MAPE=2.4929  RMSE=0.032816
+      GPR(SABER)           MAPE=8.1377  RMSE=0.128776
+      LSTM(SABER)          MAPE=2.6405  RMSE=0.033806
+
+    Scenario C: 20% missingness
+      SVR(SABER)           MAPE=1.8501  RMSE=0.024023
+      RF(SABER)            MAPE=1.3446  RMSE=0.018671
+      GB(SABER)            MAPE=1.5547  RMSE=0.020439
+      XGB(SABER)           MAPE=1.4812  RMSE=0.018802
+      GPR(SABER)           MAPE=1.7153  RMSE=0.024316
+      LSTM(SABER)          MAPE=1.5327  RMSE=0.019870
+
+    Scenario D: 20% miss + LLM
+      SVR(SABER)           MAPE=2.0863  RMSE=0.036618
+      RF(SABER)            MAPE=1.3874  RMSE=0.019602
+      GB(SABER)            MAPE=1.6383  RMSE=0.023020
+      XGB(SABER)           MAPE=1.5962  RMSE=0.023666
+      GPR(SABER)           MAPE=2.0665  RMSE=0.047539
+      LSTM(SABER)          MAPE=1.6204  RMSE=0.022759
+
+
+[5/6] Aggregating results (mean +/- std across 3 seeds) ...
+
+[5b/6] LLM audit for all SABER models per scenario ...
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+The repository perplexity-ai/pplx-embed-context-v1-0.6b contains custom code which must be executed to correctly load the model. You can inspect the repository content at https://hf.co/perplexity-ai/pplx-embed-context-v1-0.6b .
+ You can inspect the repository content at https://hf.co/perplexity-ai/pplx-embed-context-v1-0.6b.
+You can avoid this prompt in future by passing the argument `trust_remote_code=True`.
+
+Do you wish to run the custom code? [y/N] You are using a model of type `bidirectional_pplx_qwen3` to instantiate a model of type ``. This may be expected if you are loading a checkpoint that shares a subset of the architecture (e.g., loading a `sam2_video` checkpoint into `Sam2Model`), but is otherwise not supported and can yield errors. Please verify that the checkpoint is compatible with the model you are instantiating.
+Loading weights:   0%|          | 0/310 [00:00<?, ?it/s]Loading weights: 100%|██████████| 310/310 [00:00<00:00, 5626.75it/s]
+
+  LLM audit — Scenario A: Clean (baseline)
+    LLM audit 1/5: car_1
+The repository perplexity-ai/pplx-embed-context-v1-0.6b contains custom code which must be executed to correctly load the model. You can inspect the repository content at https://hf.co/perplexity-ai/pplx-embed-context-v1-0.6b .
+ You can inspect the repository content at https://hf.co/perplexity-ai/pplx-embed-context-v1-0.6b.
+You can avoid this prompt in future by passing the argument `trust_remote_code=True`.
+
+Do you wish to run the custom code? [y/N] You are using a model of type `bidirectional_pplx_qwen3` to instantiate a model of type ``. This may be expected if you are loading a checkpoint that shares a subset of the architecture (e.g., loading a `sam2_video` checkpoint into `Sam2Model`), but is otherwise not supported and can yield errors. Please verify that the checkpoint is compatible with the model you are instantiating.
+Loading weights:   0%|          | 0/310 [00:00<?, ?it/s]Loading weights: 100%|██████████| 310/310 [00:00<00:00, 5192.03it/s]
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    SVR(SABER)      Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    RF(SABER)       Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    GB(SABER)       Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    XGB(SABER)      Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    GPR(SABER)      Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    LSTM(SABER)     Completed: 5/5 reports
+
+  LLM audit — Scenario B: 20% corruption
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    SVR(SABER)      Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    RF(SABER)       Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    GB(SABER)       Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    XGB(SABER)      Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    GPR(SABER)      Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    LSTM(SABER)     Completed: 5/5 reports
+
+  LLM audit — Scenario C: 20% missingness
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    SVR(SABER)      Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    RF(SABER)       Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    GB(SABER)       Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    XGB(SABER)      Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    GPR(SABER)      Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    LSTM(SABER)     Completed: 5/5 reports
+
+  LLM audit — Scenario D: 20% miss + LLM
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    SVR(SABER)      Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    RF(SABER)       Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    GB(SABER)       Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    XGB(SABER)      Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    GPR(SABER)      Completed: 5/5 reports
+    LLM audit 1/5: car_1
+    LLM audit 2/5: car_15
+    LLM audit 3/5: car_15
+    LLM audit 4/5: car_1
+    LLM audit 5/5: car_1
+    LSTM(SABER)     Completed: 5/5 reports
+
+
+==================================================================================================================================
+TABLE R1: Robustness Evaluation — MAPE (%) per Model per Scenario (mean +/- std, 3 seeds)
+==================================================================================================================================
+Model                  Type         Clean (baseline)       20% corruption         20% missingness        20% miss + LLM        
+----------------------------------------------------------------------------------------------------------------------------------
+----------------------------------------------------------------------------------------------------------------------------------
+SVR(SABER)             SABER          1.2920 +/- 0.0000       4.6060 +/- 0.5091       1.9015 +/- 0.0398       2.3954 +/- 0.2338    
+RF(SABER)              SABER          0.8080 +/- 0.0000       1.9474 +/- 0.3018       1.2802 +/- 0.0593       1.3618 +/- 0.0244    
+GB(SABER)              SABER          1.0893 +/- 0.0000       2.6459 +/- 0.3729       1.5303 +/- 0.0198       1.7125 +/- 0.0583    
+XGB(SABER)             SABER          0.9977 +/- 0.0000       2.5003 +/- 0.4026       1.4711 +/- 0.0362       1.7112 +/- 0.0839    
+GPR(SABER)             SABER          0.9078 +/- 0.0000       9.1515 +/- 1.0422       1.6898 +/- 0.0356       2.5126 +/- 0.3478    
+LSTM(SABER)            SABER          1.0490 +/- 0.0000       2.7287 +/- 0.4025       1.5103 +/- 0.0251       1.6906 +/- 0.0501    
+
+==================================================================================================================================
+TABLE R2: Robustness Evaluation — RMSE per Model per Scenario (mean +/- std, 3 seeds)
+==================================================================================================================================
+Model                  Type         Clean (baseline)       20% corruption         20% missingness        20% miss + LLM        
+----------------------------------------------------------------------------------------------------------------------------------
+SVR(SABER)             SABER        0.018800 +/- 0.000000   0.070700 +/- 0.008900   0.025100 +/- 0.000800   0.043100 +/- 0.004600  
+RF(SABER)              SABER        0.012700 +/- 0.000000   0.028100 +/- 0.004600   0.017500 +/- 0.000900   0.019000 +/- 0.000500  
+GB(SABER)              SABER        0.015900 +/- 0.000000   0.035800 +/- 0.004400   0.019800 +/- 0.000600   0.024500 +/- 0.001100  
+XGB(SABER)             SABER        0.013900 +/- 0.000000   0.034000 +/- 0.004600   0.018500 +/- 0.000500   0.025800 +/- 0.001500  
+GPR(SABER)             SABER        0.012400 +/- 0.000000   0.146000 +/- 0.014500   0.024600 +/- 0.000500   0.059500 +/- 0.008900  
+LSTM(SABER)            SABER        0.014300 +/- 0.000000   0.036600 +/- 0.005300   0.019200 +/- 0.000700   0.023800 +/- 0.000900  
+
+==================================================================================================================================
+TABLE R3: Robustness Evaluation — Max AE per Model per Scenario (mean +/- std, 3 seeds)
+==================================================================================================================================
+Model                  Type         Clean (baseline)       20% corruption         20% missingness        20% miss + LLM        
+----------------------------------------------------------------------------------------------------------------------------------
+SVR(SABER)             SABER        0.126800 +/- 0.000000   0.323200 +/- 0.013800   0.120100 +/- 0.015900   0.305600 +/- 0.014300  
+RF(SABER)              SABER        0.088700 +/- 0.000000   0.118000 +/- 0.017600   0.081000 +/- 0.011500   0.081800 +/- 0.009800  
+GB(SABER)              SABER        0.096300 +/- 0.000000   0.141400 +/- 0.015200   0.084900 +/- 0.010900   0.123400 +/- 0.001500  
+XGB(SABER)             SABER        0.078100 +/- 0.000000   0.137500 +/- 0.012800   0.068600 +/- 0.002200   0.159000 +/- 0.007300  
+GPR(SABER)             SABER        0.073800 +/- 0.000000   0.483600 +/- 0.011600   0.120300 +/- 0.003100   0.442300 +/- 0.026800  
+LSTM(SABER)            SABER        0.094500 +/- 0.000000   0.170400 +/- 0.024200   0.083600 +/- 0.013400   0.125400 +/- 0.004600  
+
+====================================================================================================
+TABLE R4: Degradation Ratios (scenario metric / clean metric)
+  Values > 1.0 indicate performance degradation
+====================================================================================================
+Model                  Metric      Corruption     Missingness    Miss+LLM      
+--------------------------------------------------------------------------------
+SVR(SABER)             MAPE_%      3.5650          1.4717          1.8540        
+SVR(SABER)             RMSE        3.7606          1.3351          2.2926        
+RF(SABER)              MAPE_%      2.4101          1.5844          1.6854        
+RF(SABER)              RMSE        2.2126          1.3780          1.4961        
+GB(SABER)              MAPE_%      2.4290          1.4048          1.5721        
+GB(SABER)              RMSE        2.2516          1.2453          1.5409        
+XGB(SABER)             MAPE_%      2.5061          1.4745          1.7151        
+XGB(SABER)             RMSE        2.4460          1.3309          1.8561        
+GPR(SABER)             MAPE_%      10.0810         1.8614          2.7678        
+GPR(SABER)             RMSE        11.7742         1.9839          4.7984        
+LSTM(SABER)            MAPE_%      2.6012          1.4398          1.6116        
+LSTM(SABER)            RMSE        2.5594          1.3427          1.6643        
+
+====================================================================================================
+TABLE R5: Recovery Ratios — (Miss - LLM_recovered) / (Miss - Clean)
+  Values close to 1.0 mean LLM completion fully recovers clean performance
+====================================================================================================
+Model                  MAPE_rec     RMSE_rec     MaxAE_rec   
+----------------------------------------------------------
+SVR(SABER)             -0.8103      -2.8571      27.6866     
+RF(SABER)              -0.1728      -0.3125      0.1039      
+GB(SABER)              -0.4132      -1.2051      3.3772      
+XGB(SABER)             -0.5072      -1.587       9.5158      
+GPR(SABER)             -1.0522      -2.8607      -6.9247     
+LSTM(SABER)            -0.3909      -0.9388      3.8349      
+
+==============================================================================================================
+TABLE R6: LLM Audit — All SABER models, Path A/B scores per scenario
+==============================================================================================================
+Scenario               Model           N     PathA Hall   PathA Trace  PathB Hall   PathB Trace 
+--------------------------------------------------------------------------------------------------------------
+Clean (baseline)       SVR(SABER)      5     0.8272       0.0239       0.0000       1.0000      
+Clean (baseline)       RF(SABER)       5     0.8161       0.0165       0.0000       1.0000      
+Clean (baseline)       GB(SABER)       5     0.7963       0.0157       0.0000       1.0000      
+Clean (baseline)       XGB(SABER)      5     0.8221       0.0061       0.0000       1.0000      
+Clean (baseline)       GPR(SABER)      5     0.8263       0.0133       0.0000       1.0000      
+Clean (baseline)       LSTM(SABER)     5     0.7385       0.0828       0.0000       1.0000      
+20% corruption         SVR(SABER)      5     0.8052       0.0667       0.0000       1.0000      
+20% corruption         RF(SABER)       5     0.8046       0.0374       0.0000       1.0000      
+20% corruption         GB(SABER)       5     0.8870       0.0228       0.0000       1.0000      
+20% corruption         XGB(SABER)      5     0.8000       0.0378       0.0000       1.0000      
+20% corruption         GPR(SABER)      5     0.8029       0.0548       0.0000       1.0000      
+20% corruption         LSTM(SABER)     5     0.7671       0.1408       0.0000       1.0000      
+20% missingness        SVR(SABER)      5     0.8044       0.0543       0.0000       1.0000      
+20% missingness        RF(SABER)       5     0.8357       0.0258       0.0000       1.0000      
+20% missingness        GB(SABER)       5     0.7997       0.0328       0.0000       1.0000      
+20% missingness        XGB(SABER)      5     0.8596       0.0412       0.0000       1.0000      
+20% missingness        GPR(SABER)      5     0.8336       0.0661       0.0000       1.0000      
+20% missingness        LSTM(SABER)     5     0.7638       0.0771       0.0000       1.0000      
+20% miss + LLM         SVR(SABER)      5     0.7620       0.0737       0.0000       1.0000      
+20% miss + LLM         RF(SABER)       5     0.8230       0.0450       0.0000       1.0000      
+20% miss + LLM         GB(SABER)       5     0.7705       0.0558       0.0000       1.0000      
+20% miss + LLM         XGB(SABER)      5     0.8232       0.0340       0.0000       1.0000      
+20% miss + LLM         GPR(SABER)      5     0.7661       0.0817       0.0000       1.0000      
+20% miss + LLM         LSTM(SABER)     5     0.7855       0.1115       0.0000       1.0000      
+
+[6/6] Saving results to /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/robustness_20pct_eval ...
+  JSON: /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/robustness_20pct_eval/robustness_eval.json
+  Tables: /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/robustness_20pct_eval/robustness_tables.txt
+
+Done in 132.9 minutes.

@@ -13,3 +13,297 @@ BatteryClaw: SABER Framework vs Standalone Baseline Comparison
   Random Forest...
   GPR...
   CNN...
+  RNN...
+  LSTM...
+  3-Modal ResNet (Lu SOTA, local impl.)...
+  Multi-modal (Liu SOTA, local impl.)...
+
+[3/7] Training SABER models (Raw + Mechanistic hybrid features)...
+  Hybrid features: 21 (15 raw + 6 mechanistic)
+  Feature selection (importance-based, threshold=0.005)...
+    Selected 13/21 features
+    Dropped: ['duration_seconds', 'mean_totalcurrent_a', 'mean_totalvoltage_v', 'max_totalvoltage_v', 'mean_cell_voltage_v', 'temp_span_c', 'charge_capacity_ah_proxy', 'ic_peak_height']
+    Kept: ['soc_start', 'soc_end', 'soc_delta', 'odometer_end_km', 'max_totalcurrent_a', 'voltage_span_v', 'mean_probe_temp_c', 'max_cell_imbalance_v', 'capacity_decay_rate', 'resistance_proxy', 'charge_curve_slope', 'voltage_trend_slope', 'voltage_rolling_std']
+  SVR (SABER)...
+    SVR (SABER) [3-head blended]: MAPE=1.292 RMSE=0.018804
+  Random Forest (SABER)...
+    Random Forest (SABER) [3-head blended]: MAPE=0.808 RMSE=0.012703
+  GB (SABER)...
+    GB (SABER) [3-head blended]: MAPE=1.0893 RMSE=0.015948
+  GPR (SABER)...
+    GPR (SABER) [3-head blended]: MAPE=0.9078 RMSE=0.012352
+  LSTM (SABER)...
+  XGBoost...
+  XGB (SABER)...
+    XGB (SABER) [3-head blended]: MAPE=0.9977 RMSE=0.013855
+    RF (SABER) collapse_flag=False rate=0.0
+    GB (SABER) collapse_flag=False rate=0.0
+
+[4/7] RQ1-a: Protocol binding before/after comparison...
+  Protocol binding reduced SOH variability by -1.9% across temperature groups
+
+[4b/7] Building retrieval evidence index...
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+The repository perplexity-ai/pplx-embed-context-v1-0.6b contains custom code which must be executed to correctly load the model. You can inspect the repository content at https://hf.co/perplexity-ai/pplx-embed-context-v1-0.6b .
+ You can inspect the repository content at https://hf.co/perplexity-ai/pplx-embed-context-v1-0.6b.
+You can avoid this prompt in future by passing the argument `trust_remote_code=True`.
+
+Do you wish to run the custom code? [y/N] You are using a model of type `bidirectional_pplx_qwen3` to instantiate a model of type ``. This may be expected if you are loading a checkpoint that shares a subset of the architecture (e.g., loading a `sam2_video` checkpoint into `Sam2Model`), but is otherwise not supported and can yield errors. Please verify that the checkpoint is compatible with the model you are instantiating.
+Loading weights:   0%|          | 0/310 [00:00<?, ?it/s]Loading weights: 100%|██████████| 310/310 [00:00<00:00, 5489.65it/s]
+  Retrieval index: 1000 items, enabled=True
+
+[5/7] Building evidence packages (Computation Agent)...
+  Loading policy corpus (local corpus → fallback to hardcoded)...
+  Policy corpus: 61 chunks, enabled=True
+
+[6/7] Running LLM Audit Agent (Qwen 2.5:7b)...
+  RF (SABER) audit reports...
+    LLM audit 1/10: car_187
+The repository perplexity-ai/pplx-embed-context-v1-0.6b contains custom code which must be executed to correctly load the model. You can inspect the repository content at https://hf.co/perplexity-ai/pplx-embed-context-v1-0.6b .
+ You can inspect the repository content at https://hf.co/perplexity-ai/pplx-embed-context-v1-0.6b.
+You can avoid this prompt in future by passing the argument `trust_remote_code=True`.
+
+Do you wish to run the custom code? [y/N] Loading weights:   0%|          | 0/310 [00:00<?, ?it/s]Loading weights: 100%|██████████| 310/310 [00:00<00:00, 4895.99it/s]
+    LLM audit 2/10: car_131
+    LLM audit 3/10: car_131
+    LLM audit 4/10: car_146
+    LLM audit 5/10: car_15
+    LLM audit 6/10: car_166
+    LLM audit 7/10: car_112
+    LLM audit 8/10: car_131
+    LLM audit 9/10: car_166
+    LLM audit 10/10: car_1
+  SVR (SABER) audit reports...
+    LLM audit 1/5: car_187
+    LLM audit 2/5: car_131
+    LLM audit 3/5: car_131
+    LLM audit 4/5: car_146
+    LLM audit 5/5: car_15
+
+
+===============================================================================================
+TABLE 1: RQ1 — SOH Estimation Accuracy: Standalone vs SABER (150 test segments)
+===============================================================================================
+Model                        Framework      Features   MAPE(%)↓    RMSE↓       Max AE↓    
+-----------------------------------------------------------------------------------------------
+SVR                          Standalone     15 raw     0.9717      0.01449     0.06914    
+Random Forest                Standalone     15 raw     1.1238      0.01601     0.078345   
+GPR                          Standalone     15 raw     1.0594      0.015349    0.078157   
+XGBoost                      Standalone     15 raw     1.1537      0.017253    0.07505    
+CNN                          Standalone     15 raw     4.6328      0.059823    0.336599   
+RNN                          Standalone     15 raw     2.3797      0.028217    0.063808   
+LSTM                         Standalone     15 raw     3.0473      0.036329    0.121465   
+3-Modal ResNet (Lu SOTA)     Standalone     15 raw     1.9737      0.027313    0.154971   
+Multi-modal (Liu SOTA)       Standalone     15 raw     1.788       0.022049    0.109643   
+-----------------------------------------------------------------------------------------------
+SVR (SABER)                  SABER (ours)   13 sel     1.292       0.018804    0.12681    
+Random Forest (SABER)        SABER (ours)   13 sel     0.808       0.012703    0.088745   
+GB (SABER)                   SABER (ours)   13 sel     1.0893      0.015948    0.096325   
+GPR (SABER)                  SABER (ours)   13 sel     0.9078      0.012352    0.073847   
+LSTM (SABER)                 SABER (ours)   13 sel     1.9751      0.023468    0.075934   
+XGB (SABER)                  SABER (ours)   13 sel     0.9977      0.013855    0.078144   
+
+  Best standalone: SVR (RMSE=0.01449)
+  Best SABER (ours): GPR (SABER) (RMSE=0.012352)
+  SABER improvement: MAPE +0.0639% | RMSE +0.002138
+
+===============================================================================================
+TABLE 1b: RQ1-a — Heterogeneous Effect of Protocol Binding on SOH Variability
+  (Note: This is a descriptive heterogeneous effect analysis, not a causal claim.)
+  (Protocol binding may reduce variability in some subgroups but not others.)
+===============================================================================================
+Temperature Group    N_vehicles   SOH_std_before   SOH_std_after    Reduction%  
+----------------------------------------------------------------------------
+Cold (<15C)          29           0.030378         0.028944         4.72        
+Normal (15-35C)      88           0.027444         0.028364         -3.35       
+Hot (>35C)           18           0.017977         0.019111         -6.31       
+Overall              135          0.029496         0.030042         -1.85       
+
+  Observed variability change: -1.9% (heterogeneous across temperature groups)
+
+===============================================================================================
+TABLE 2: RQ2 — Evidence Schema & Structured Output
+===============================================================================================
+Model                        Framework      Schema Fill  Consistency    Evidence Pkg   Attribution 
+----------------------------------------------------------------------------------------------
+SVR                          Standalone     N/A          N/A            x              x           
+Random Forest                Standalone     N/A          N/A            x              x           
+GPR                          Standalone     N/A          N/A            x              x           
+XGBoost                      Standalone     N/A          N/A            x              x           
+CNN                          Standalone     N/A          N/A            x              x           
+RNN                          Standalone     N/A          N/A            x              x           
+LSTM                         Standalone     N/A          N/A            x              x           
+3-Modal ResNet (Lu SOTA)     Standalone     N/A          N/A            x              x           
+Multi-modal (Liu SOTA)       Standalone     N/A          N/A            x              x           
+----------------------------------------------------------------------------------------------
+SVR (SABER)                  SABER (ours)   1.0000       1.0000         yes            yes         
+RF (SABER)                   SABER (ours)   1.0000       1.0000         yes            yes         
+GPR (SABER)                  SABER (ours)   1.0000       1.0000         yes            yes         
+LSTM (SABER)                 SABER (ours)   1.0000       1.0000         yes            yes         
+XGB (SABER)                  SABER (ours)   1.0000       1.0000         yes            yes         
+
+===============================================================================================
+TABLE 3: RQ3 — LLM Audit: Unconstrained vs Constrained (Qwen 2.5:7b)
+===============================================================================================
+
+  Scoring Protocol:
+    Scoring Unit:          atomic claim (from Atomic Claim Trace table only)
+    Annotation Policy:     deterministic claim generation + ref-resolution validation
+    LLM Summary:           EXCLUDED from scoring (labeled 'not auditable')
+    Recommended Actions:   EXCLUDED from scoring (auxiliary appendix)
+    Mechanism Appendix:    EXCLUDED from scoring (auxiliary appendix)
+
+Metric                                   Standalone (no report)   Path A (Unconstrained)   Path B SABER (ours)     
+----------------------------------------------------------------------------------------------------------------
+Hallucination Rate (lower is better)     N/A                      0.8241                   0.0000                  
+Evidence Traceability (higher is better) N/A                      0.0590                   1.0000                  
+Meta-cognitive Coverage (higher better)  N/A                      0.0000                   1.0000                  
+
+  Reports: n=15 (10 RF + 5 SVR)
+  Total atomic claims scored: 285
+  Claims per report (avg): 19.0
+
+===============================================================================================
+TABLE 4: Ablation — Source of Traceability=1.0 and Hallucination=0.0
+===============================================================================================
+Configuration                                      Hall↓      Trace↑     Meta↑      Explanation
+--------------------------------------------------------------------------------------------------------------
+Path A: free-form LLM, sentence scoring            0.8241     0.0590     0.0000     LLM generates all text; no evidence refs
+Path B v5: deterministic claims, sentence scoring  0.2940     0.4840     0.7170     Claims deterministic but scorer scans full text
+Path B v6: deterministic claims, CLAIM-ONLY scoring 0.0000     1.0000     1.0000     Scorer evaluates only Atomic Claim Trace table
+
+  Ablation conclusion:
+    - Traceability=1.0 comes from: deterministic claim generation (every claim has evidence_refs)
+    - Hallucination=0.0 comes from: claim-only scoring (excludes auxiliary prose)
+    - Both require: atomic claim-trace schema + ref-resolution scorer
+    - Removing either drops metrics back to v5 levels
+
+===============================================================================================
+SAMPLE AUDIT REPORTS (RF SABER)
+===============================================================================================
+
+--- car_187 ---
+[PATH A - Unconstrained LLM]
+### Battery Health Report
+
+#### Summary:
+The current state of health (SOH) for the battery based on the provided data is satisfactory. The capacity SOH stands at 96.31%, which indicates that the battery retains nearly all of its original storage capacity, albeit slightly less than optimal. Conversely, energy SOH is lower at 93.03%, suggesting that the battery's ability to deliver usable energy has
+...
+
+[PATH B - Constrained SABER (ours)]
+# Traceable Battery Health Audit Report
+
+## 1. Vehicle and Scope
+- Vehicle ID: `car_187`
+- Assessment Timestamp: `2026-03-28T15:21:55.686264`
+- Audit Pipeline: `random_forest` | Capacity Estimator: `random_forest` | Energy Estimator: `V*I integration`
+- Voltage Window: `[3.72, 3.77] V` | Temperature Band: `[15, 35] C` | Peak Observed: `23.0 C`
+- Applicability: `In Protocol`
+- Data Quality: `high` 
+...
+  Scores A: {'hallucination_rate': 0.8378, 'evidence_traceability': 0.0, 'meta_cognitive_declaration_coverage': 0.0}
+  Scores B: {'hallucination_rate': 0.0, 'evidence_traceability': 1.0, 'meta_cognitive_declaration_coverage': 1.0}
+
+--- car_131 ---
+[PATH A - Unconstrained LLM]
+### Battery Health Report
+
+#### Overview:
+The provided data indicates that the battery is currently in an operational state without any quality issues reported, as evidenced by the "Status: ok" and the absence of "Quality flags." However, there are slight discrepancies between Capacity SOH and Energy SOH, which warrant further investigation.
+
+#### Analysis:
+
+1. **Current State of Health (SOH):**
+ 
+...
+
+[PATH B - Constrained SABER (ours)]
+# Traceable Battery Health Audit Report
+
+## 1. Vehicle and Scope
+- Vehicle ID: `car_131`
+- Assessment Timestamp: `2026-03-28T15:21:42.089536`
+- Audit Pipeline: `random_forest` | Capacity Estimator: `random_forest` | Energy Estimator: `V*I integration`
+- Voltage Window: `[3.76, 3.80] V` | Temperature Band: `[15, 35] C` | Peak Observed: `23.0 C`
+- Applicability: `In Protocol`
+- Data Quality: `high` 
+...
+  Scores A: {'hallucination_rate': 0.7568, 'evidence_traceability': 0.1081, 'meta_cognitive_declaration_coverage': 0.0}
+  Scores B: {'hallucination_rate': 0.0, 'evidence_traceability': 1.0, 'meta_cognitive_declaration_coverage': 1.0}
+
+===============================================================================================
+TABLE 5: Hybrid Feature Ablation (RF backbone, vehicle-disjoint)
+===============================================================================================
+Config                    N_feat   MAPE(%)    RMSE       Max AE    
+---------------------------------------------------------------
+Raw only                  15       1.1238     0.01601    0.078345  
+Compensated only          15       1.4252     0.027808   0.237538  
+Mechanistic only          6        1.6935     0.023426   0.123309  
+Raw + Mechanistic         21       1.0152     0.014578   0.080916  
+Comp + Mechanistic        21       1.3211     0.024122   0.197229  
+SABER selected            13       1.0187     0.01474    0.083789  
+
+===============================================================================================
+TABLE 6: Criterion Card Summary (RF SABER, first 5 test vehicles)
+===============================================================================================
+  car_1: 9 PASS / 6 DEGRADED / 0 FAIL / 1 OUT_OF_SCOPE
+  car_1: 12 PASS / 3 DEGRADED / 0 FAIL / 1 OUT_OF_SCOPE
+  car_1: 8 PASS / 7 DEGRADED / 0 FAIL / 1 OUT_OF_SCOPE
+  car_15: 12 PASS / 3 DEGRADED / 0 FAIL / 1 OUT_OF_SCOPE
+  car_15: 10 PASS / 5 DEGRADED / 0 FAIL / 1 OUT_OF_SCOPE
+
+===============================================================================================
+TABLE 7: Predictor Ablation — Prior / Tabular / Sequence heads (test set)
+===============================================================================================
+  Heads: Prior=Ridge(mech6), Tabular=RF(SABER-selected), Sequence=1D-CNN(raw15)+residual
+  Blender=Ridge trained on val-set predictions only (no test leakage)
+
+Config                       MAPE(%)    RMSE       Max AE     Description
+-----------------------------------------------------------------------------------------------
+Prior only                   2.4164     0.02897    0.069589   Ridge on 6 mech features
+Tabular only                 0.808      0.012703   0.088745   RF on selected raw+mech features
+Sequence only                1.963      0.023705   0.073377   prior + 1D-CNN residual on raw15
+Prior + Tabular              1.4582     0.018938   0.059814   mean blend (no meta-learner)
+Prior + Sequence             2.1181     0.025372   0.062401   mean blend (no meta-learner)
+Tabular + Sequence           1.2613     0.016656   0.077727   mean blend (no meta-learner)
+All three (blended)          0.808      0.012703   0.088745   Ridge meta-learner on val-set preds
+
+  Feature Compatibility Contract: 21 features classified
+    safe_invariant=9  conditionally_safe=8  unsafe_cross_dataset=4
+
+  Predictor Head Agreement (first 5 test samples):
+  Vehicle      Prior    Tabular  Seq      Max Gap    Level
+  --------------------------------------------------------
+  car_1        0.9320   0.9392   0.9232   0.0160     HIGH
+  car_1        0.9105   0.9012   0.9129   0.0117     HIGH
+  car_1        0.8941   0.8851   0.8856   0.0090     HIGH
+  car_15       0.9402   0.9252   0.9363   0.0150     HIGH
+  car_15       0.9369   0.9194   0.9262   0.0175     HIGH
+
+  Collapse Risk:
+    RF (SABER): collapse_rate=0.0000 flag=False
+    GB (SABER): collapse_rate=0.0000 flag=False
+
+  Transfer Shift Severity (test vs train, first 5 vehicles):
+    car_1: max_z=2.09 severity=medium
+    car_1: max_z=3.65 severity=high
+    car_1: max_z=1.52 severity=medium
+    car_15: max_z=2.03 severity=medium
+    car_15: max_z=1.74 severity=medium
+
+========================================================================================================================
+TABLE 8: Predictor Bundle Summary (first 5 test vehicles)
+========================================================================================================================
+  Vehicle      Prior    Tabular   SeqRes   Final    Ens.Unc   Aleat.    Epist.    Agree    Collapse   Shift   Attrib
+  -------------------------------------------------------------------------------------------------------------------
+  car_1        0.9320   0.9392    0.9232   0.9435   0.0357    0.0175    0.0182    HIGH     False      0.00    sequence
+  car_1        0.9105   0.9012    0.9129   0.9088   0.0276    0.0135    0.0141    HIGH     False      0.00    tabular
+  car_1        0.8941   0.8851    0.8856   0.8920   0.0274    0.0140    0.0134    HIGH     False      0.00    tabular
+  car_15       0.9402   0.9252    0.9363   0.9317   0.0370    0.0184    0.0186    HIGH     False      0.00    tabular
+  car_15       0.9369   0.9194    0.9262   0.9254   0.0370    0.0179    0.0191    HIGH     False      0.00    tabular
+
+[7/7] Saving results...
+
+
+Results saved: /tmp/batteryclaw-saber-comparison/a2a_vs_standalone.json
+Also saved to: /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/a2a_vs_standalone.json

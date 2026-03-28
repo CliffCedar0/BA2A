@@ -1,7 +1,11 @@
 """Missing data recovery: deterministic (median) and LLM-based imputation."""
 from __future__ import annotations
 
+import json
 import os
+import subprocess
+import urllib.error
+import urllib.request
 import warnings
 from typing import List, Dict, Any, Optional
 
@@ -71,7 +75,8 @@ def llm_impute_features(
     missing_mask: np.ndarray,
     feature_names: List[str],
     X_train_stats: Dict[str, Any],
-    model: str = "qwen3:8b",
+    model: str = "qwen2.5:7b",
+    request_timeout_s: float = 60.0,
 ) -> tuple[np.ndarray, List[Dict[str, Any]]]:
     """Use an LLM to recover missing **numeric feature** values.
 
@@ -108,110 +113,160 @@ def llm_impute_features(
     if not eligible_col_idx:
         return X_out, tracking
 
-    # Determine which (row, col) pairs need LLM recovery
-    cells_to_recover = []
+    # Group missing eligible cells by row so one LLM request can recover all
+    # row-local engineered features at once. This preserves the Scenario D
+    # behavior while reducing the request count from "per cell" to "per row".
+    row_to_missing_cols: Dict[int, List[int]] = {}
     for c in eligible_col_idx:
         rows_masked = np.where(missing_mask[:, c])[0]
         for r in rows_masked:
-            cells_to_recover.append((int(r), int(c)))
+            row_to_missing_cols.setdefault(int(r), []).append(int(c))
 
-    if not cells_to_recover:
+    if not row_to_missing_cols:
         return X_out, tracking
 
     # LLM client setup
     backend = os.environ.get("BATTERYCLAW_LLM_BACKEND", "openai")
-    llm_model = os.environ.get("BATTERYCLAW_LLM_MODEL", model)
+    llm_model = os.environ.get("BATTERYCLAW_LLM_IMPUTE_MODEL", model)
     base_url = os.environ.get("OPENAI_BASE_URL", "http://localhost:11434/v1")
     api_key = os.environ.get("OPENAI_API_KEY", "ollama")
 
-    try:
-        from openai import OpenAI
-        client = OpenAI(base_url=base_url, api_key=api_key)
-    except Exception as e:
-        warnings.warn(f"LLM feature imputation: cannot create client ({e}); "
-                      "falling back to median for all eligible cells.")
-        for r, c in cells_to_recover:
-            fn = feature_names[c]
-            med = X_train_stats.get("median", X_train_stats.get("mean", {})).get(fn, 0.0)
-            X_out[r, c] = med
-            tracking.append({
-                "row": r, "col": c, "field_name": fn,
-                "raw_response": None, "parsed_value": None,
-                "clipped_value": float(med), "confidence": 0.3,
-                "source": "llm_fallback_median",
-            })
-        return X_out, tracking
+    timeout_s = float(os.environ.get("BATTERYCLAW_LLM_TIMEOUT_S", request_timeout_s))
+    batch_size = int(os.environ.get("BATTERYCLAW_LLM_IMPUTE_BATCH_SIZE", "4"))
 
-    import json as _json
     import re as _re
 
-    for r, c in cells_to_recover:
-        fn = feature_names[c]
+    def request_chat_completion(prompt_text: str) -> str | None:
+        url = base_url.rstrip("/") + "/chat/completions"
+        payload = {
+            "model": llm_model,
+            "messages": [
+                {"role": "system", "content": "Return only minified JSON. No prose."},
+                {"role": "user", "content": prompt_text},
+            ],
+            "temperature": 0,
+            "max_tokens": 64,
+        }
+        try:
+            resp = subprocess.run(
+                [
+                    "curl",
+                    "--silent",
+                    "--show-error",
+                    "--max-time",
+                    str(int(timeout_s)),
+                    "-X",
+                    "POST",
+                    url,
+                    "-H",
+                    "Content-Type: application/json",
+                    "-H",
+                    f"Authorization: Bearer {api_key}",
+                    "-d",
+                    json.dumps(payload),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=timeout_s + 5,
+            )
+            resp_payload = json.loads(resp.stdout)
+            return resp_payload["choices"][0]["message"]["content"].strip()
+        except Exception:
+            return None
 
-        # Build context from the same row
-        context_parts = []
-        for j, fname in enumerate(feature_names):
-            if j != c:
-                context_parts.append(f"{fname}={X_out[r, j]:.4f}")
-        context_str = ", ".join(context_parts[:10])  # cap to keep prompt short
+    row_ids = sorted(row_to_missing_cols)
+    for start in range(0, len(row_ids), batch_size):
+        batch_rows = row_ids[start:start + batch_size]
+        bounds_by_row: Dict[int, Dict[str, tuple[float, float, float]]] = {}
+        prompt_rows = []
+
+        for r in batch_rows:
+            missing_cols = sorted(row_to_missing_cols[r])
+            missing_fields = [feature_names[c] for c in missing_cols]
+
+            known_values = {}
+            for j, fname in enumerate(feature_names):
+                if j not in missing_cols:
+                    if len(known_values) < 10:
+                        known_values[fname] = round(float(X_out[r, j]), 4)
+
+            prompt_rows.append(json.dumps({
+                f"row_{r}": {
+                    "known": known_values,
+                    "missing": missing_fields,
+                }
+            }, separators=(",", ":")))
+
+            bounds_by_row[r] = {}
+            for fn in missing_fields:
+                t_mean = X_train_stats.get("mean", {}).get(fn, 0.0)
+                t_std = X_train_stats.get("std", {}).get(fn, 1.0)
+                t_min = X_train_stats.get("min", {}).get(fn, t_mean - 3 * t_std)
+                t_max = X_train_stats.get("max", {}).get(fn, t_mean + 3 * t_std)
+                clip_lo = t_min - 2 * t_std
+                clip_hi = t_max + 2 * t_std
+                median_fallback = X_train_stats.get("median", X_train_stats.get("mean", {})).get(fn, t_mean)
+                bounds_by_row[r][fn] = (clip_lo, clip_hi, median_fallback)
 
         prompt = (
-            f"Given battery segment with {context_str}. "
-            f"The {fn} is missing. Estimate it as a float. "
-            f"Only output JSON: {{\"value\": <number>}}"
+            "Estimate only the missing numeric values. "
+            "Do not repeat the input. "
+            "Return ONLY JSON of the form "
+            '{"row_12":{"capacity_decay_rate":0.012},"row_25":{"resistance_proxy":1.35}}.\n'
+            + "\n".join(prompt_rows)
         )
 
-        # Clipping bounds: [train_min - 2*std, train_max + 2*std]
-        t_mean = X_train_stats.get("mean", {}).get(fn, 0.0)
-        t_std = X_train_stats.get("std", {}).get(fn, 1.0)
-        t_min = X_train_stats.get("min", {}).get(fn, t_mean - 3 * t_std)
-        t_max = X_train_stats.get("max", {}).get(fn, t_mean + 3 * t_std)
-        clip_lo = t_min - 2 * t_std
-        clip_hi = t_max + 2 * t_std
-        median_fallback = X_train_stats.get("median", X_train_stats.get("mean", {})).get(fn, t_mean)
-
         raw_response = None
-        parsed_value = None
-        clipped_value = median_fallback
-        confidence = 0.3  # default (fallback)
+        parsed_obj: Dict[str, Dict[str, float]] | None = None
 
         try:
-            resp = client.chat.completions.create(
-                model=llm_model,
-                messages=[{"role": "user", "content": prompt}],
-                temperature=0,
-                max_tokens=128,
-            )
-            raw_response = resp.choices[0].message.content.strip()
-
-            # Parse JSON
-            json_match = _re.search(r"\{.*?\}", raw_response, _re.DOTALL)
-            if json_match:
-                parsed = _json.loads(json_match.group())
-                val = float(parsed.get("value", parsed.get("v", median_fallback)))
-                parsed_value = val
-                clipped_value = float(np.clip(val, clip_lo, clip_hi))
-                confidence = 0.7
-            else:
-                # Try to find a bare number
-                num_match = _re.search(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?", raw_response)
-                if num_match:
-                    val = float(num_match.group())
-                    parsed_value = val
-                    clipped_value = float(np.clip(val, clip_lo, clip_hi))
-                    confidence = 0.5
+            raw_response = request_chat_completion(prompt)
+            if raw_response:
+                json_match = _re.search(r"\{.*\}", raw_response, _re.DOTALL)
+                if json_match:
+                    parsed = json.loads(json_match.group())
+                    if isinstance(parsed, dict):
+                        parsed_obj = parsed
         except Exception:
-            pass  # keep median fallback
+            pass
 
-        X_out[r, c] = clipped_value
-        tracking.append({
-            "row": r, "col": c, "field_name": fn,
-            "raw_response": raw_response,
-            "parsed_value": parsed_value,
-            "clipped_value": clipped_value,
-            "confidence": confidence,
-            "source": f"llm_{llm_model}",
-        })
+        for r in batch_rows:
+            missing_cols = sorted(row_to_missing_cols[r])
+            missing_fields = [feature_names[c] for c in missing_cols]
+            row_key = f"row_{r}"
+            row_payload = parsed_obj.get(row_key, {}) if parsed_obj else {}
+
+            for c, fn in zip(missing_cols, missing_fields):
+                clip_lo, clip_hi, median_fallback = bounds_by_row[r][fn]
+                parsed_value = None
+                clipped_value = median_fallback
+                confidence = 0.3
+
+                hit = None
+                if isinstance(row_payload, dict):
+                    for key in (fn, fn.lower(), fn.upper()):
+                        if key in row_payload:
+                            hit = row_payload[key]
+                            break
+                if hit is not None:
+                    try:
+                        val = float(hit)
+                        parsed_value = val
+                        clipped_value = float(np.clip(val, clip_lo, clip_hi))
+                        confidence = 0.7
+                    except Exception:
+                        pass
+
+                X_out[r, c] = clipped_value
+                tracking.append({
+                    "row": r, "col": c, "field_name": fn,
+                    "raw_response": raw_response,
+                    "parsed_value": parsed_value,
+                    "clipped_value": clipped_value,
+                    "confidence": confidence,
+                    "source": f"llm_{llm_model}",
+                })
 
     return X_out, tracking
 

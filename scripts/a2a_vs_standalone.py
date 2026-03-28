@@ -16,7 +16,9 @@ import json
 import os
 import pickle
 import random
+import subprocess
 import sys
+import tempfile
 import time
 import warnings
 from pathlib import Path
@@ -40,6 +42,16 @@ os.environ["BATTERYCLAW_LLM_BACKEND"] = "openai"
 os.environ["BATTERYCLAW_LLM_MODEL"] = "qwen2.5:7b"
 os.environ.setdefault("OPENAI_API_KEY", "ollama")
 os.environ.setdefault("OPENAI_BASE_URL", "http://localhost:11434/v1")
+
+THREAD_ENV_VARS = {
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "NUMEXPR_NUM_THREADS": "1",
+}
+for _k, _v in THREAD_ENV_VARS.items():
+    os.environ.setdefault(_k, _v)
 
 FEATURE_NAMES_RAW = [
     "duration_seconds", "soc_start", "soc_end", "soc_delta", "odometer_end_km",
@@ -379,6 +391,153 @@ def train_sklearn(model_cls, X, y, **kw):
     model = model_cls(**kw)
     model.fit(scaler.transform(X), y)
     return model, scaler
+
+
+def get_xgb_regressor():
+    """Import XGBoost lazily to avoid crashing later torch training on macOS."""
+    from xgboost import XGBRegressor
+
+    return XGBRegressor
+
+
+def _subprocess_env():
+    env = os.environ.copy()
+    env.update(THREAD_ENV_VARS)
+    return env
+
+
+def run_standalone_xgb_subprocess(X_train, y_train, X_test, y_test):
+    """Train standalone XGBoost in a fresh process to avoid torch/xgboost runtime conflicts."""
+    worker_code = r"""
+import json, sys
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+import numpy as np
+
+script_path, input_path, output_path = sys.argv[1:4]
+spec = spec_from_file_location("a2a_vs_standalone_worker", script_path)
+module = module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(module)
+
+blob = np.load(input_path, allow_pickle=True)
+XGBRegressor = module.get_xgb_regressor()
+m, s = module.train_sklearn(
+    XGBRegressor,
+    blob["X_train"],
+    blob["y_train"],
+    n_estimators=500,
+    max_depth=6,
+    learning_rate=0.03,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    random_state=42,
+)
+preds = module.predict_sklearn(m, s, blob["X_test"])
+metrics = module.compute_metrics(blob["y_test"], preds)
+Path(output_path).write_text(json.dumps({"metrics": metrics}), encoding="utf-8")
+"""
+    with tempfile.TemporaryDirectory(prefix="source_xgb_") as td:
+        td_path = Path(td)
+        input_path = td_path / "input.npz"
+        output_path = td_path / "output.json"
+        np.savez(
+            input_path,
+            X_train=X_train,
+            y_train=y_train,
+            X_test=X_test,
+            y_test=y_test,
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", worker_code, str(Path(__file__).resolve()), str(input_path), str(output_path)],
+            env=_subprocess_env(),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "Standalone XGBoost subprocess failed")
+        return json.loads(output_path.read_text(encoding="utf-8"))["metrics"]
+
+
+def run_xgb_saber_subprocess(X_hybrid_train, X_raw_train, X_mech_train, y_train,
+                             X_hybrid_val, X_raw_val, X_mech_val, y_val,
+                             selected_mask, X_hybrid_test, X_raw_test, X_mech_test, y_test):
+    """Train XGB(SABER) in a fresh process and return metrics plus head predictions."""
+    worker_code = r"""
+import json, sys
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+import numpy as np
+
+script_path, input_path, output_path = sys.argv[1:4]
+spec = spec_from_file_location("a2a_vs_standalone_worker", script_path)
+module = module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(module)
+
+from batteryclaw.prediction_skill import ThreeHeadPredictionSkill
+
+blob = np.load(input_path, allow_pickle=True)
+XGBRegressor = module.get_xgb_regressor()
+skill = ThreeHeadPredictionSkill(
+    backbone_cls=XGBRegressor,
+    backbone_params={
+        "n_estimators": 500,
+        "max_depth": 6,
+        "learning_rate": 0.03,
+        "subsample": 0.8,
+        "colsample_bytree": 0.8,
+        "random_state": 42,
+    },
+)
+skill.fit(
+    blob["X_hybrid_train"], blob["X_raw_train"], blob["X_mech_train"], blob["y_train"],
+    blob["X_hybrid_val"], blob["X_raw_val"], blob["X_mech_val"], blob["y_val"],
+    blob["selected_mask"].astype(bool),
+)
+y_pred, y_std, heads = skill.predict(
+    blob["X_hybrid_test"], blob["X_raw_test"], blob["X_mech_test"]
+)
+metrics = module.compute_metrics(blob["y_test"], y_pred)
+serializable_heads = {k: np.asarray(v).tolist() for k, v in heads.items()}
+Path(output_path).write_text(
+    json.dumps({"metrics": metrics, "heads": serializable_heads}),
+    encoding="utf-8",
+)
+"""
+    with tempfile.TemporaryDirectory(prefix="source_xgb_saber_") as td:
+        td_path = Path(td)
+        input_path = td_path / "input.npz"
+        output_path = td_path / "output.json"
+        np.savez(
+            input_path,
+            X_hybrid_train=X_hybrid_train,
+            X_raw_train=X_raw_train,
+            X_mech_train=X_mech_train,
+            y_train=y_train,
+            X_hybrid_val=X_hybrid_val,
+            X_raw_val=X_raw_val,
+            X_mech_val=X_mech_val,
+            y_val=y_val,
+            selected_mask=selected_mask.astype(bool),
+            X_hybrid_test=X_hybrid_test,
+            X_raw_test=X_raw_test,
+            X_mech_test=X_mech_test,
+            y_test=y_test,
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", worker_code, str(Path(__file__).resolve()), str(input_path), str(output_path)],
+            env=_subprocess_env(),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "XGB(SABER) subprocess failed")
+        payload = json.loads(output_path.read_text(encoding="utf-8"))
+        heads = {k: np.asarray(v) for k, v in payload["heads"].items()}
+        return payload["metrics"], heads
 
 
 def predict_sklearn(model, scaler, X):
@@ -1364,11 +1523,13 @@ def build_predictor_bundle(prior_soh, tabular_pred, seq_residual_pred, prior_for
 # ══════════════════════════════════════════════════════════════════════════
 
 def main():
+    t_total = time.time()
     print("=" * 90)
     print("BatteryClaw: SABER Framework vs Standalone Baseline Comparison")
     print("=" * 90)
 
     # ── Load ──
+    t_training_phase = time.time()
     print("\n[1/7] Loading 1000 segments...")
     records, label_map = load_dataset()
     # SOH proxy is now computed INSIDE split_records using train-only max_mileage (no leakage)
@@ -1389,7 +1550,6 @@ def main():
     from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
     from sklearn.ensemble import RandomForestRegressor
     from sklearn.svm import SVR
-    from xgboost import XGBRegressor
 
     standalone = {}
 
@@ -1430,12 +1590,6 @@ def main():
     ms, s = train_torch_ensemble(build_multimodal, X_raw_train, y_train, epochs=300, n_ens=3)
     p, _ = predict_torch(ms, s, X_raw_test)
     standalone["Multi-modal (Liu SOTA)"] = compute_metrics(y_test, p)
-
-    print("  XGBoost...")
-    m_xgb_raw, s_xgb_raw = train_sklearn(XGBRegressor, X_raw_train, y_train,
-                                           n_estimators=500, max_depth=6, learning_rate=0.03,
-                                           subsample=0.8, colsample_bytree=0.8, random_state=42)
-    standalone["XGBoost"] = compute_metrics(y_test, predict_sklearn(m_xgb_raw, s_xgb_raw, X_raw_test))
 
     # ── Train SABER models (Raw + Mechanistic hybrid features) ──
     # Key insight from TABLE 5 ablation: Raw+Mechanistic is the best combo.
@@ -1499,8 +1653,6 @@ def main():
         ("GPR (SABER)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01),
                                                     "n_restarts_optimizer": 3, "alpha": 1e-6}),
         ("LSTM (SABER)", build_lstm, None),  # handled specially below
-        ("XGB (SABER)", XGBRegressor, {"n_estimators": 500, "max_depth": 6, "learning_rate": 0.03,
-                                        "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42}),
     ]
 
     saber_skills = {}   # name -> ThreeHeadPredictionSkill
@@ -1582,6 +1734,25 @@ def main():
             saber_results[name] = compute_metrics(y_test, y_pred)
             print(f"    {name} [3-head blended]: MAPE={saber_results[name]['MAPE_%']} RMSE={saber_results[name]['RMSE']}")
 
+    print("  XGBoost...")
+    standalone["XGBoost"] = run_standalone_xgb_subprocess(X_raw_train, y_train, X_raw_test, y_test)
+
+    print("  XGB (SABER)...")
+    xgb_saber_metrics, xgb_saber_heads = run_xgb_saber_subprocess(
+        X_hybrid_train, X_raw_train, X_mech_train, y_train,
+        X_hybrid_val, X_raw_val, X_mech_val, y_val,
+        selected_mask, X_hybrid_test, X_raw_test, X_mech_test, y_test,
+    )
+    saber_skills["XGB (SABER)"] = None
+    saber_heads["XGB (SABER)"] = xgb_saber_heads
+    saber_results["XGB (SABER)"] = xgb_saber_metrics
+    print(
+        "    XGB (SABER) [3-head blended]: "
+        f"MAPE={saber_results['XGB (SABER)']['MAPE_%']} "
+        f"RMSE={saber_results['XGB (SABER)']['RMSE']}"
+    )
+    training_time_s = time.time() - t_training_phase
+
     # Preserve backward-compatible variable names for downstream code
     skill_rf = saber_skills["Random Forest (SABER)"]
     m_rf_sel = skill_rf._tab_model
@@ -1651,6 +1822,7 @@ def main():
     shift_results = []  # populated below after source_stats is built
 
     # ── Protocol binding before/after experiment ──
+    t_validation_phase = time.time()
     print("\n[4/7] RQ1-a: Protocol binding before/after comparison...")
     # Use raw RF vs hybrid RF for binding comparison
     binding_results = protocol_binding_experiment(
@@ -1733,13 +1905,16 @@ def main():
                 "consistency": np.mean([1 if _run_consistency_check(ep).passed else 0 for ep in evidence_lstm])}
     rq2_xgb = {"fill": np.mean([sum(1 for f in REQUIRED_FIELDS if ep.get(f) is not None)/len(REQUIRED_FIELDS) for ep in evidence_xgb]),
                "consistency": np.mean([1 if _run_consistency_check(ep).passed else 0 for ep in evidence_xgb])}
+    validation_time_s = time.time() - t_validation_phase
 
     # ── LLM Audit ──
     SKIP_LLM = os.environ.get("SKIP_LLM", "0") == "1"
     if SKIP_LLM:
         print("\n[6/7] Skipping LLM Audit (SKIP_LLM=1)...")
         llm_rf, llm_svr = [], []
+        audit_time_s = 0.0
     else:
+        t_audit_phase = time.time()
         print("\n[6/7] Running LLM Audit Agent (Qwen 2.5:7b)...")
         print("  RF (SABER) audit reports...")
         llm_rf = run_llm_audit(evidence_rf, n_audit=10,
@@ -1747,6 +1922,17 @@ def main():
         print("  SVR (SABER) audit reports...")
         llm_svr = run_llm_audit(evidence_svr, n_audit=5,
                                 retrieval_index=retrieval_index, policy_corpus=policy_corpus)
+        audit_time_s = time.time() - t_audit_phase
+
+    timing_summary = {
+        "train_time_s": round(training_time_s, 3),
+        "validation_time_s": round(validation_time_s, 3),
+        "audit_time_s": round(audit_time_s, 3),
+        "total_time_s": round(time.time() - t_total, 3),
+    }
+    proj_results = Path(__file__).resolve().parent.parent / "results"
+    proj_results.mkdir(exist_ok=True)
+    (proj_results / "source_timing_summary.json").write_text(json.dumps(timing_summary, indent=2))
 
     # ══════════════════════════════════════════════════════════════════════
     # OUTPUT
@@ -2233,13 +2419,13 @@ def main():
         },
         "transfer_shift_severity_samples": shift_results,
         "predictor_bundles_samples": predictor_bundles[:5],
+        "timing_summary": timing_summary,
     }
     out_path = OUTPUT_DIR / "a2a_vs_standalone.json"
     out_path.write_text(json.dumps(output, indent=2, default=str))
     # Also save to project results dir
-    proj_results = Path(__file__).resolve().parent.parent / "results"
-    proj_results.mkdir(exist_ok=True)
     (proj_results / "a2a_vs_standalone.json").write_text(json.dumps(output, indent=2, default=str))
+    (proj_results / "source_timing_summary.json").write_text(json.dumps(output["timing_summary"], indent=2))
     print(f"\n\nResults saved: {out_path}")
     print(f"Also saved to: {proj_results / 'a2a_vs_standalone.json'}")
 

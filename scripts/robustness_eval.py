@@ -37,7 +37,8 @@ sys.path.insert(0, str(PROJ_ROOT / "src"))
 
 # ── env vars for LLM ──
 os.environ["BATTERYCLAW_LLM_BACKEND"] = "openai"
-os.environ["BATTERYCLAW_LLM_MODEL"] = "qwen3:8b"
+os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "qwen2.5:7b")
+os.environ.setdefault("BATTERYCLAW_LLM_IMPUTE_MODEL", "qwen2.5:7b")
 os.environ.setdefault("OPENAI_API_KEY", "ollama")
 os.environ.setdefault("OPENAI_BASE_URL", "http://localhost:11434/v1")
 
@@ -95,6 +96,7 @@ SEEDS = [42, 123, 7]
 CORRUPTION_FRAC = 0.2
 MISSINGNESS_FRAC = 0.2
 LLM_AUDIT_N_VEHICLES = 5
+ROBUSTNESS_ONLY_SABER = os.environ.get("BATTERYCLAW_ROBUSTNESS_ONLY_SABER", "1") not in {"0", "false", "False"}
 
 
 # ======================================================================
@@ -504,10 +506,12 @@ def main():
     kept = [FEATURE_NAMES_HYBRID[i] for i in range(len(FEATURE_NAMES_HYBRID)) if selected_mask[i]]
     print(f"  Selected {n_sel}/{X_hybrid_train.shape[1]} features: {kept}")
 
-    # ── 3. Run 4 scenarios x all models x 3 seeds ──
-    STANDALONE_NAMES = ["SVR", "RF", "GPR", "XGBoost", "CNN", "RNN", "LSTM", "3-Modal ResNet"]
-    if _HAS_MULTIMODAL:
-        STANDALONE_NAMES.append("Multi-modal (Liu SOTA)")
+    # ── 3. Run 4 scenarios x selected models x 3 seeds ──
+    STANDALONE_NAMES = []
+    if not ROBUSTNESS_ONLY_SABER:
+        STANDALONE_NAMES = ["SVR", "RF", "GPR", "XGBoost", "CNN", "RNN", "LSTM", "3-Modal ResNet"]
+        if _HAS_MULTIMODAL:
+            STANDALONE_NAMES.append("Multi-modal (Liu SOTA)")
     SABER_NAMES = ["SVR(SABER)", "RF(SABER)", "GB(SABER)", "XGB(SABER)", "GPR(SABER)", "LSTM(SABER)"]
     SCENARIO_NAMES = ["A", "B", "C", "D"]
     SCENARIO_LABELS = {
@@ -557,7 +561,8 @@ def main():
         SABER_TRAIN_STATS["max"][fn]    = float(np.nanmax(col))
         SABER_TRAIN_STATS["median"][fn] = float(np.nanmedian(col))
 
-    print("\n[4/6] Running 4 scenarios x all models x 3 seeds ...")
+    run_scope = "SABER models only" if ROBUSTNESS_ONLY_SABER else "all models"
+    print(f"\n[4/6] Running 4 scenarios x {run_scope} x 3 seeds ...")
     for seed_i, seed in enumerate(SEEDS):
         print(f"\n  ── Seed {seed_i+1}/{N_SEEDS} (seed={seed}) ──")
 

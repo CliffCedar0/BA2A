@@ -1,0 +1,5 @@
+Bucket,Vehicles,SOH Std Before,SOH Std After,Reduction %
+Cold (<15C),29,0.030378,0.028944,4.72
+Normal (15-35C),88,0.027444,0.028364,-3.35
+Hot (>35C),18,0.017977,0.019111,-6.31
+Overall,135,0.029496,0.030042,-1.85

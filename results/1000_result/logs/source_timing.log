@@ -1,0 +1,32 @@
+====================================================================================================
+TIMED BENCHMARK — Per-Model Training / Prediction / LLM Audit Times
+====================================================================================================
+
+[1/4] Loading 1000 Lu segments...
+/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/scripts/timed_benchmark.py:57: RankWarning: Polyfit may be poorly conditioned
+  float(np.polyfit(soc[soc > 0][:10], v_pack[soc > 0][:10], 1)[0]) if (soc > 0).sum() >= 10 else 0.0,
+/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/scripts/timed_benchmark.py:57: RankWarning: Polyfit may be poorly conditioned
+  float(np.polyfit(soc[soc > 0][:10], v_pack[soc > 0][:10], 1)[0]) if (soc > 0).sum() >= 10 else 0.0,
+/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/scripts/timed_benchmark.py:57: RankWarning: Polyfit may be poorly conditioned
+  float(np.polyfit(soc[soc > 0][:10], v_pack[soc > 0][:10], 1)[0]) if (soc > 0).sum() >= 10 else 0.0,
+/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/scripts/timed_benchmark.py:57: RankWarning: Polyfit may be poorly conditioned
+  float(np.polyfit(soc[soc > 0][:10], v_pack[soc > 0][:10], 1)[0]) if (soc > 0).sum() >= 10 else 0.0,
+/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/scripts/timed_benchmark.py:57: RankWarning: Polyfit may be poorly conditioned
+  float(np.polyfit(soc[soc > 0][:10], v_pack[soc > 0][:10], 1)[0]) if (soc > 0).sum() >= 10 else 0.0,
+/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/scripts/timed_benchmark.py:57: RankWarning: Polyfit may be poorly conditioned
+  float(np.polyfit(soc[soc > 0][:10], v_pack[soc > 0][:10], 1)[0]) if (soc > 0).sum() >= 10 else 0.0,
+/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/scripts/timed_benchmark.py:57: RankWarning: Polyfit may be poorly conditioned
+  float(np.polyfit(soc[soc > 0][:10], v_pack[soc > 0][:10], 1)[0]) if (soc > 0).sum() >= 10 else 0.0,
+/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/scripts/timed_benchmark.py:57: RankWarning: Polyfit may be poorly conditioned
+  float(np.polyfit(soc[soc > 0][:10], v_pack[soc > 0][:10], 1)[0]) if (soc > 0).sum() >= 10 else 0.0,
+/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/scripts/timed_benchmark.py:57: RankWarning: Polyfit may be poorly conditioned
+  float(np.polyfit(soc[soc > 0][:10], v_pack[soc > 0][:10], 1)[0]) if (soc > 0).sum() >= 10 else 0.0,
+/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/scripts/timed_benchmark.py:57: RankWarning: Polyfit may be poorly conditioned
+  float(np.polyfit(soc[soc > 0][:10], v_pack[soc > 0][:10], 1)[0]) if (soc > 0).sum() >= 10 else 0.0,
+  Loaded in 2.2s — 683 train / 142 val / 175 test
+  Feature selection: 9/21 in 0.69s
+
+[2/4] Training & timing all models...
+  SVR                       train=0.288s  predict=0.0027s  MAPE=1.4194%  RMSE=0.030502
+  Random Forest             train=1.536s  predict=0.0146s  MAPE=1.1118%  RMSE=0.018830
+  GPR                       train=0.917s  predict=0.0018s  MAPE=1.1700%  RMSE=0.019381

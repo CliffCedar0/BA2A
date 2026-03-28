@@ -18,7 +18,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 os.environ.setdefault("BATTERYCLAW_LLM_BACKEND", "openai")
-os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "qwen3:8b")
+os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "qwen2.5:7b")
 os.environ.setdefault("OPENAI_API_KEY", "ollama")
 os.environ.setdefault("OPENAI_BASE_URL", "http://localhost:11434/v1")
 
@@ -245,7 +245,6 @@ def train_saber_timed(name, backbone_cls, X_hybrid_tr, X_hybrid_val, X_hybrid_te
     prior_train_t = time.time() - t0
     prior_tr = prior_model.predict(Xm_tr)
     prior_val = prior_model.predict(prior_sc.transform(X_mech_val))
-    prior_te = prior_model.predict(prior_sc.transform(X_mech_te))
     # Head B: Tabular
     t0 = time.time()
     tab_sc = StandardScaler(); Xs_tr = tab_sc.fit_transform(X_sel_tr)
@@ -253,7 +252,6 @@ def train_saber_timed(name, backbone_cls, X_hybrid_tr, X_hybrid_val, X_hybrid_te
     tab_train_t = time.time() - t0
     tab_tr = tab_model.predict(Xs_tr)
     tab_val = tab_model.predict(tab_sc.transform(X_sel_val))
-    tab_te = tab_model.predict(tab_sc.transform(X_sel_te))
     # Head C: Sequence
     t0 = time.time()
     seq_sc = StandardScaler(); Xr_tr = seq_sc.fit_transform(X_raw_tr)
@@ -271,7 +269,6 @@ def train_saber_timed(name, backbone_cls, X_hybrid_tr, X_hybrid_val, X_hybrid_te
     seq_model.eval()
     with torch.no_grad():
         seq_val = prior_val + seq_model(torch.tensor(seq_sc.transform(X_raw_val), dtype=torch.float32)).squeeze(-1).numpy()
-        seq_te = prior_te + seq_model(torch.tensor(seq_sc.transform(X_raw_te), dtype=torch.float32)).squeeze(-1).numpy()
     # Blender
     t0 = time.time()
     blend_X_val = np.column_stack([prior_val, tab_val, seq_val])
@@ -281,6 +278,10 @@ def train_saber_timed(name, backbone_cls, X_hybrid_tr, X_hybrid_val, X_hybrid_te
     total_train = prior_train_t + tab_train_t + seq_train_t + blend_train_t
     # Predict
     t0 = time.time()
+    prior_te = prior_model.predict(prior_sc.transform(X_mech_te))
+    tab_te = tab_model.predict(tab_sc.transform(X_sel_te))
+    with torch.no_grad():
+        seq_te = prior_te + seq_model(torch.tensor(seq_sc.transform(X_raw_te), dtype=torch.float32)).squeeze(-1).numpy()
     blend_X_te = np.column_stack([prior_te, tab_te, seq_te])
     pred = blender.predict(blend_sc.transform(blend_X_te)).clip(0.5, 1.0)
     predict_time = time.time() - t0
@@ -291,6 +292,112 @@ def train_saber_timed(name, backbone_cls, X_hybrid_tr, X_hybrid_val, X_hybrid_te
         "train_s": round(total_train, 3),
         "train_detail": {"prior": round(prior_train_t, 3), "tabular": round(tab_train_t, 3),
                          "sequence": round(seq_train_t, 3), "blender": round(blend_train_t, 3)},
+        "predict_s": round(predict_time, 4),
+    }
+
+
+def train_lstm_saber_timed(name, X_hybrid_tr, X_hybrid_val, X_hybrid_te,
+                          X_raw_tr, X_raw_val, X_raw_te,
+                          X_mech_tr, X_mech_val, X_mech_te,
+                          y_tr, y_val, y_te, sel_mask, epochs=300, n_ens=5):
+    X_sel_tr = X_hybrid_tr[:, sel_mask]
+    X_sel_val = X_hybrid_val[:, sel_mask]
+    X_sel_te = X_hybrid_te[:, sel_mask]
+
+    # Head A: Prior
+    t0 = time.time()
+    prior_sc = StandardScaler()
+    Xm_tr = prior_sc.fit_transform(X_mech_tr)
+    prior_model = Ridge(alpha=1.0)
+    prior_model.fit(Xm_tr, y_tr)
+    prior_train_t = time.time() - t0
+    prior_tr = prior_model.predict(Xm_tr)
+    prior_val = prior_model.predict(prior_sc.transform(X_mech_val))
+
+    # Head B: LSTM tabular backbone
+    t0 = time.time()
+    tab_sc = StandardScaler()
+    Xs_tr = tab_sc.fit_transform(X_sel_tr)
+    lstm_models = []
+    Xt = torch.tensor(Xs_tr, dtype=torch.float32)
+    yt = torch.tensor(y_tr, dtype=torch.float32).unsqueeze(-1)
+    for seed in range(n_ens):
+        torch.manual_seed(seed)
+        np.random.seed(seed)
+        model = build_lstm(X_sel_tr.shape[1])
+        opt = torch.optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-4)
+        model.train()
+        for _ in range(epochs):
+            opt.zero_grad()
+            nn.MSELoss()(model(Xt), yt).backward()
+            opt.step()
+        lstm_models.append(model)
+    tab_train_t = time.time() - t0
+
+    def _pred_lstm(X_scaled):
+        x_tensor = torch.tensor(X_scaled, dtype=torch.float32)
+        preds = []
+        for model in lstm_models:
+            model.eval()
+            with torch.no_grad():
+                preds.append(model(x_tensor).squeeze(-1).numpy())
+        return np.mean(preds, axis=0).clip(0.5, 1.0)
+
+    tab_tr = _pred_lstm(Xs_tr)
+    tab_val = _pred_lstm(tab_sc.transform(X_sel_val))
+
+    # Head C: Sequence residual
+    t0 = time.time()
+    seq_sc = StandardScaler()
+    Xr_tr = seq_sc.fit_transform(X_raw_tr)
+    seq_model = nn.Sequential(
+        nn.Unflatten(1, (1, 15)), nn.Conv1d(1, 16, 3, padding=1), nn.ReLU(),
+        nn.AdaptiveAvgPool1d(1), nn.Flatten(), nn.Linear(16, 1))
+    opt = torch.optim.Adam(seq_model.parameters(), lr=1e-3)
+    Xt_seq = torch.tensor(Xr_tr, dtype=torch.float32)
+    yt_seq = torch.tensor(y_tr - prior_tr, dtype=torch.float32).unsqueeze(-1)
+    seq_model.train()
+    for _ in range(100):
+        opt.zero_grad()
+        nn.MSELoss()(seq_model(Xt_seq), yt_seq).backward()
+        opt.step()
+    seq_train_t = time.time() - t0
+    seq_model.eval()
+    with torch.no_grad():
+        seq_val = prior_val + seq_model(torch.tensor(seq_sc.transform(X_raw_val), dtype=torch.float32)).squeeze(-1).numpy()
+
+    # Blender
+    t0 = time.time()
+    blend_X_val = np.column_stack([prior_val, tab_val, seq_val])
+    blend_sc = StandardScaler()
+    blend_X_val_s = blend_sc.fit_transform(blend_X_val)
+    blender = Ridge(alpha=1.0)
+    blender.fit(blend_X_val_s, y_val)
+    blend_train_t = time.time() - t0
+    total_train = prior_train_t + tab_train_t + seq_train_t + blend_train_t
+
+    # Predict
+    t0 = time.time()
+    prior_te = prior_model.predict(prior_sc.transform(X_mech_te))
+    tab_te = _pred_lstm(tab_sc.transform(X_sel_te))
+    with torch.no_grad():
+        seq_te = prior_te + seq_model(torch.tensor(seq_sc.transform(X_raw_te), dtype=torch.float32)).squeeze(-1).numpy()
+    blend_X_te = np.column_stack([prior_te, tab_te, seq_te])
+    pred = blender.predict(blend_sc.transform(blend_X_te)).clip(0.5, 1.0)
+    predict_time = time.time() - t0
+    ae = np.abs(pred - y_te)
+    return {
+        "name": name,
+        "mape": float(np.mean(ae / np.maximum(y_te, 1e-6))) * 100,
+        "rmse": float(np.sqrt(np.mean(ae**2))),
+        "max_ae": float(ae.max()),
+        "train_s": round(total_train, 3),
+        "train_detail": {
+            "prior": round(prior_train_t, 3),
+            "tabular": round(tab_train_t, 3),
+            "sequence": round(seq_train_t, 3),
+            "blender": round(blend_train_t, 3),
+        },
         "predict_s": round(predict_time, 4),
     }
 
@@ -330,12 +437,11 @@ def main():
     print("\n[2/4] Training & timing all models...")
     results = []
 
-    # Standalone sklearn
+    # Standalone sklearn (leave XGBoost for last to avoid xgboost -> torch runtime conflicts)
     for name, cls, kw in [
         ("SVR", SVR, {"kernel": "rbf", "C": 50, "epsilon": 0.002}),
         ("Random Forest", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "random_state": 42}),
         ("GPR", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0)*RBF(1.0)+WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
-        ("XGBoost", XGBRegressor, {"n_estimators": 500, "max_depth": 6, "learning_rate": 0.03, "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42}),
     ]:
         r = train_and_time_sklearn(name, cls, X_r[tr], y[tr], X_r[te], y[te], **kw)
         results.append(r)
@@ -356,17 +462,35 @@ def main():
         ("RF (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "random_state": 42}),
         ("GB (SABER)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
         ("GPR (SABER)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0)*RBF(1.0)+WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
-        ("XGB (SABER)", XGBRegressor, {"n_estimators": 500, "max_depth": 6, "learning_rate": 0.03, "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42}),
+        ("LSTM (SABER)", None, None),
+        ("XGB (SABER)", XGBRegressor, {"n_estimators": 500, "max_depth": 6, "learning_rate": 0.03, "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42, "n_jobs": 1}),
     ]
     for name, cls, kw in saber_configs:
-        r = train_saber_timed(name, cls,
-                            X_h[tr], X_h[va], X_h[te],
-                            X_r[tr], X_r[va], X_r[te],
-                            X_m[tr], X_m[va], X_m[te],
-                            y[tr], y[va], y[te], sel_mask, **kw)
+        if name == "LSTM (SABER)":
+            r = train_lstm_saber_timed(
+                name,
+                X_h[tr], X_h[va], X_h[te],
+                X_r[tr], X_r[va], X_r[te],
+                X_m[tr], X_m[va], X_m[te],
+                y[tr], y[va], y[te], sel_mask,
+            )
+        else:
+            r = train_saber_timed(name, cls,
+                                X_h[tr], X_h[va], X_h[te],
+                                X_r[tr], X_r[va], X_r[te],
+                                X_m[tr], X_m[va], X_m[te],
+                                y[tr], y[va], y[te], sel_mask, **kw)
         results.append(r)
         td = r.get("train_detail", {})
         print(f"  {name:<25} train={r['train_s']:.3f}s (prior={td.get('prior',0):.3f} tab={td.get('tabular',0):.3f} seq={td.get('sequence',0):.3f} blend={td.get('blender',0):.3f})  predict={r['predict_s']:.4f}s  MAPE={r['mape']:.4f}%  RMSE={r['rmse']:.6f}")
+
+    xgb_r = train_and_time_sklearn(
+        "XGBoost", XGBRegressor, X_r[tr], y[tr], X_r[te], y[te],
+        n_estimators=500, max_depth=6, learning_rate=0.03, subsample=0.8,
+        colsample_bytree=0.8, random_state=42, n_jobs=1,
+    )
+    results.append(xgb_r)
+    print(f"  {'XGBoost':<25} train={xgb_r['train_s']:.3f}s  predict={xgb_r['predict_s']:.4f}s  MAPE={xgb_r['mape']:.4f}%  RMSE={xgb_r['rmse']:.6f}")
 
     # ── LLM Audit timing ──
     print("\n[3/4] LLM Audit timing (2 reports per SABER model)...")
@@ -444,6 +568,7 @@ def main():
         "audit_times": audit_times,
         "data_load_s": round(load_time, 2),
         "feature_selection_s": round(fs_time, 3),
+        "total_s": round(time.time() - t0_load, 3),
     }
     (out_dir / "timing_results.json").write_text(json.dumps(save_data, indent=2))
     print(f"\nSaved to {out_dir}/timing_results.json")

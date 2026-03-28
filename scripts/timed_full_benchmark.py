@@ -226,8 +226,12 @@ def main():
         ("SVR", SVR, {"kernel":"rbf","C":50,"epsilon":0.002}),
         ("Random Forest", RandomForestRegressor, {"n_estimators":500,"max_depth":12,"min_samples_leaf":2,"random_state":42}),
         ("GPR", GaussianProcessRegressor, {"kernel":ConstantKernel(1.0)*RBF(1.0)+WhiteKernel(0.01),"n_restarts_optimizer":3,"alpha":1e-6}),
-        ("XGBoost", XGBRegressor, {"n_estimators":500,"max_depth":6,"learning_rate":0.03,"subsample":0.8,"colsample_bytree":0.8,"random_state":42,"verbosity":0}),
     ]
+    STANDALONE_XGB = (
+        "XGBoost",
+        XGBRegressor,
+        {"n_estimators":500,"max_depth":6,"learning_rate":0.03,"subsample":0.8,"colsample_bytree":0.8,"random_state":42,"verbosity":0},
+    )
     STANDALONE_TORCH = [
         ("CNN", build_cnn, 200), ("RNN", build_rnn, 200), ("LSTM", build_lstm, 200),
         ("3-Modal ResNet", build_resnet, 300), ("Multi-modal (Liu)", build_mm, 200),
@@ -286,6 +290,19 @@ def main():
             "cross_std":round(float(p_liu.std()),4),"cross_collapse":bool(p_liu.std()<0.001)})
         c="⚠️" if p_liu.std()<0.001 else ""
         print(f"  {name:<25} train={train_t:.3f}s src_pred={pred_t:.4f}s MAPE={mt['mape']:.4f}% cross_pred={pred_liu_t:.4f}s cross_std={p_liu.std():.4f} {c}", flush=True)
+
+    # Run standalone XGBoost last to avoid libomp/runtime conflicts with the torch models above.
+    name, cls, kw = STANDALONE_XGB
+    t0=time.time(); m,sc=train_sk(cls,Xr[tr],Y[tr],**kw); train_t=time.time()-t0
+    t0=time.time(); p=pred_sk(m,sc,Xr[te]); pred_t=time.time()-t0
+    mt=metrics(Y[te],p)
+    t0=time.time(); p_liu=pred_sk(m,sc,Xlr); pred_liu_t=time.time()-t0
+    results.append({"name":name,"fw":"Standalone","train_s":round(train_t,3),
+        "src_predict_s":round(pred_t,4),"src_mape":round(mt["mape"],4),"src_rmse":round(mt["rmse"],6),
+        "cross_predict_s":round(pred_liu_t,4),"cross_mean":round(float(p_liu.mean()),4),
+        "cross_std":round(float(p_liu.std()),4),"cross_collapse":bool(p_liu.std()<0.001)})
+    c="⚠️" if p_liu.std()<0.001 else ""
+    print(f"  {name:<25} train={train_t:.3f}s src_pred={pred_t:.4f}s MAPE={mt['mape']:.4f}% cross_pred={pred_liu_t:.4f}s cross_std={p_liu.std():.4f} {c}", flush=True)
 
     # ══ LLM AUDIT TIMING ══
     print(f"\n{'='*110}")

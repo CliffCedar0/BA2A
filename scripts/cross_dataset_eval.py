@@ -271,6 +271,8 @@ def compute_metrics(y_true, y_pred):
 
 
 def main():
+    t_total = time.time()
+    t_train_phase = time.time()
     print("=" * 90)
     print("Cross-Dataset Evaluation: Train on Lu → Test on Liu (vin93)")
     print("=" * 90)
@@ -517,8 +519,10 @@ def main():
         # Also store in models dict with a "saber_skill" marker for the prediction loop
         models[name] = ("saber_skill", skill, None, None)
         print(f"  {name} trained (3-head Skill)")
+    train_time_s = time.time() - t_train_phase
 
     # ── Step 4: Extract Liu test segments ──
+    t_validation_phase = time.time()
     print("\n[4/6] Extracting Liu vin93 charging segments...")
     liu_segments = extract_liu_segments(LIU_CSV, max_segments=1000, min_rows=20)
 
@@ -591,6 +595,7 @@ def main():
         print(f"  Shift-gated: dropped {shift_dropped} (z > 3.0)")
         print(f"  Final SABER features: {len(selected_idx_gated)}/{len(selected_idx)}")
         # Retrain SABER models with gated features via ThreeHeadPredictionSkill
+        t_retrain = time.time()
         for name, cls, kwargs in [
             ("RF (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "min_samples_split": 4, "random_state": 42}),
             ("GB (SABER)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
@@ -603,6 +608,7 @@ def main():
                       selected_mask_gated)
             saber_skills_cd[name] = skill
             models[name] = ("saber_skill", skill, None, None)
+        train_time_s += time.time() - t_retrain
         selected_idx = selected_idx_gated
         selected_mask = selected_mask_gated
         print(f"  Retrained SABER models with shift-gated features (3-head Skill)")
@@ -613,6 +619,7 @@ def main():
     print("\n[5/6] Predicting SOH on Liu segments...")
     results = {}
     predictions = {}
+    t_predict_phase = time.time()
 
     for name, (framework, model, scaler, feat_idx) in models.items():
         if framework == "saber_skill":
@@ -653,6 +660,7 @@ def main():
         }
         print(f"  {name:<20} mean={y_pred.mean():.4f} std={y_pred.std():.4f} "
               f"range=[{y_pred.min():.4f}, {y_pred.max():.4f}]")
+    validation_time_s = time.time() - t_validation_phase
 
     # ── Build predictor_bundles for RF (SABER) ──
     predictor_bundles = []
@@ -694,6 +702,7 @@ def main():
         print("  WARNING: audit_agent not importable, skipping LLM audit")
 
     llm_reports = []
+    t_audit_phase = time.time()
     if llm_available:
         rf_saber_preds = np.array(predictions["RF (SABER)"])
         # Pick 5 diverse segments: Case A (high SOH), B (mid), C (low), D (lowest), E (mid-alt)
@@ -763,6 +772,14 @@ def main():
             except Exception as e:
                 print(f"    LLM error: {e}")
                 llm_reports.append({"segment_idx": idx, "error": str(e)})
+    audit_time_s = time.time() - t_audit_phase
+    timing_summary = {
+        "train_time_s": round(train_time_s, 3),
+        "validation_time_s": round(validation_time_s, 3),
+        "audit_time_s": round(audit_time_s, 3),
+        "total_time_s": round(time.time() - t_total, 3),
+    }
+    (OUTPUT_DIR / "cross_timing_summary.json").write_text(json.dumps(timing_summary, indent=2))
 
     # ── Print results ──
     print("\n" + "=" * 90)
@@ -837,10 +854,12 @@ def main():
             "allow_reference_overlay": True,
             "result_type": "transfer_analysis",
         },
+        "timing_summary": timing_summary,
     }
     out_path = OUTPUT_DIR / "cross_dataset_results.json"
     out_path.write_text(json.dumps(output, indent=2, default=str))
     print(f"\nResults saved: {out_path}")
+    (OUTPUT_DIR / "cross_timing_summary.json").write_text(json.dumps(output["timing_summary"], indent=2))
 
     # ── Generate charts ──
     print("\nGenerating charts...")

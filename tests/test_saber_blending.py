@@ -51,3 +51,12 @@ def test_blend_saber_backbones_returns_one_blended_result_per_backbone():
     assert len(blended["XGB (SABER)"]["predictor_bundles"]) == len(y_test)
     assert not np.allclose(blended["SVR (SABER)"]["test_pred"], tabular_variants["SVR (SABER)"]["test_pred"])
     assert not np.allclose(blended["XGB (SABER)"]["test_pred"], tabular_variants["XGB (SABER)"]["test_pred"])
+
+
+def test_a2a_source_benchmark_defers_xgboost_import_until_after_torch_models():
+    source = SCRIPT_PATH.read_text()
+
+    assert "def get_xgb_regressor()" in source
+    multi_modal_idx = source.index('print("  Multi-modal (Liu SOTA, local impl.)...")')
+    xgb_call_idx = source.index('standalone["XGBoost"] = run_standalone_xgb_subprocess')
+    assert xgb_call_idx > multi_modal_idx
