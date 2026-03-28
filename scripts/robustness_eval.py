@@ -8,8 +8,8 @@ Scenarios:
   D – 20 % missingness + LLM metadata completion
 
 Models:
-  Standalone: SVR, RF, GPR, CNN, RNN, LSTM, 3-Modal ResNet
-  SABER:      SVR(SABER), RF(SABER), GB(SABER), GPR(SABER), LSTM(SABER)
+  Standalone: SVR, RF, GPR, XGBoost, CNN, RNN, LSTM, 3-Modal ResNet
+  SABER:      SVR(SABER), RF(SABER), GB(SABER), XGB(SABER), GPR(SABER), LSTM(SABER)
 
 Outputs saved to results/robustness_20pct_eval/
 """
@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
+import tempfile
 import time
 import warnings
 from collections import defaultdict
@@ -38,6 +40,17 @@ os.environ["BATTERYCLAW_LLM_BACKEND"] = "openai"
 os.environ["BATTERYCLAW_LLM_MODEL"] = "qwen3:8b"
 os.environ.setdefault("OPENAI_API_KEY", "ollama")
 os.environ.setdefault("OPENAI_BASE_URL", "http://localhost:11434/v1")
+
+# ── runtime threading guard ──
+THREAD_ENV_VARS = {
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "NUMEXPR_NUM_THREADS": "1",
+}
+for _k, _v in THREAD_ENV_VARS.items():
+    os.environ.setdefault(_k, _v)
 
 # ── output dir ──
 OUTPUT_DIR = PROJ_ROOT / "results" / "robustness_20pct_eval"
@@ -69,6 +82,13 @@ from batteryclaw.robustness import inject_corruption, inject_missingness, FEATUR
 from batteryclaw.imputation import deterministic_impute, llm_impute, llm_impute_features
 from batteryclaw.robustness_metrics import compute_robustness_summary
 
+try:
+    import torch
+    torch.set_num_threads(1)
+    torch.set_num_interop_threads(1)
+except Exception:
+    pass
+
 # ── Config ──
 N_SEEDS = 3
 SEEDS = [42, 123, 7]
@@ -96,6 +116,158 @@ def _safe_nan_fill(X):
 def build_hybrid(X_raw, X_saber, mech_idx):
     """Build hybrid feature matrix: Raw(15) + Mech(6) = 21."""
     return np.hstack([X_raw, X_saber[:, mech_idx]])
+
+
+def _subprocess_env() -> dict[str, str]:
+    env = os.environ.copy()
+    env.update(THREAD_ENV_VARS)
+    return env
+
+
+def _train_and_eval_standalone_subprocess(name, X_train, y_train, X_test, y_test, n_raw):
+    """Run a standalone model in a fresh subprocess to avoid XGBoost/torch runtime conflicts."""
+    script_path = Path(__file__).resolve()
+    worker_code = r"""
+import json, sys
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+import numpy as np
+
+script_path, input_path, output_path = sys.argv[1:4]
+spec = spec_from_file_location("robustness_eval_worker", script_path)
+module = module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(module)
+
+blob = np.load(input_path, allow_pickle=True)
+metrics, preds = module.train_and_eval_standalone(
+    str(blob["name"].item()),
+    blob["X_train"], blob["y_train"], blob["X_test"], blob["y_test"],
+    int(blob["n_raw"].item()),
+)
+Path(output_path).write_text(json.dumps({
+    "metrics": metrics,
+    "preds": preds.tolist(),
+}), encoding="utf-8")
+"""
+    with tempfile.TemporaryDirectory(prefix="robustness_xgb_") as td:
+        td_path = Path(td)
+        input_path = td_path / "input.npz"
+        output_path = td_path / "output.json"
+        np.savez(
+            input_path,
+            name=np.array(name, dtype=object),
+            X_train=X_train,
+            y_train=y_train,
+            X_test=X_test,
+            y_test=y_test,
+            n_raw=np.array(n_raw),
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", worker_code, str(script_path), str(input_path), str(output_path)],
+            env=_subprocess_env(),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "XGBoost subprocess failed")
+        payload = json.loads(output_path.read_text(encoding="utf-8"))
+        return payload["metrics"], np.array(payload["preds"])
+
+
+def train_and_eval_standalone_isolated(name, X_train, y_train, X_test, y_test, n_raw):
+    """Route XGBoost through a subprocess; run other standalone models in-process."""
+    if name == "XGBoost":
+        return _train_and_eval_standalone_subprocess(name, X_train, y_train, X_test, y_test, n_raw)
+    return train_and_eval_standalone(name, X_train, y_train, X_test, y_test, n_raw)
+
+
+def _train_and_eval_saber_subprocess(name, X_hybrid_train, X_hybrid_test, y_train, y_test,
+                                     selected_mask, X_raw_train, X_raw_test,
+                                     X_saber_train, X_saber_test, mech_idx,
+                                     val_records, X_raw_val, X_saber_val, y_val):
+    """Run XGB(SABER) in a fresh subprocess for the metrics pass."""
+    script_path = Path(__file__).resolve()
+    worker_code = r"""
+import json, sys
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+import numpy as np
+
+script_path, input_path, output_path = sys.argv[1:4]
+spec = spec_from_file_location("robustness_eval_worker", script_path)
+module = module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(module)
+
+blob = np.load(input_path, allow_pickle=True)
+metrics, preds, _extras = module.train_and_eval_saber(
+    str(blob["name"].item()),
+    blob["X_hybrid_train"], blob["X_hybrid_test"], blob["y_train"], blob["y_test"],
+    blob["selected_mask"].astype(bool),
+    blob["X_raw_train"], blob["X_raw_test"],
+    blob["X_saber_train"], blob["X_saber_test"], blob["mech_idx"].astype(int).tolist(),
+    [], blob["X_raw_val"], blob["X_saber_val"], blob["y_val"],
+)
+Path(output_path).write_text(json.dumps({
+    "metrics": metrics,
+    "preds": preds.tolist(),
+    "extras": {"subprocess_isolated": True},
+}), encoding="utf-8")
+"""
+    with tempfile.TemporaryDirectory(prefix="robustness_xgb_saber_") as td:
+        td_path = Path(td)
+        input_path = td_path / "input.npz"
+        output_path = td_path / "output.json"
+        np.savez(
+            input_path,
+            name=np.array(name, dtype=object),
+            X_hybrid_train=X_hybrid_train,
+            X_hybrid_test=X_hybrid_test,
+            y_train=y_train,
+            y_test=y_test,
+            selected_mask=selected_mask.astype(bool),
+            X_raw_train=X_raw_train,
+            X_raw_test=X_raw_test,
+            X_saber_train=X_saber_train,
+            X_saber_test=X_saber_test,
+            mech_idx=np.array(mech_idx),
+            X_raw_val=X_raw_val,
+            X_saber_val=X_saber_val,
+            y_val=y_val,
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", worker_code, str(script_path), str(input_path), str(output_path)],
+            env=_subprocess_env(),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "XGB(SABER) subprocess failed")
+        payload = json.loads(output_path.read_text(encoding="utf-8"))
+        return payload["metrics"], np.array(payload["preds"]), payload["extras"]
+
+
+def train_and_eval_saber_isolated(name, X_hybrid_train, X_hybrid_test, y_train, y_test,
+                                  selected_mask, X_raw_train, X_raw_test,
+                                  X_saber_train, X_saber_test, mech_idx,
+                                  val_records, X_raw_val, X_saber_val, y_val):
+    """Route XGB(SABER) through a subprocess; run other SABER models in-process."""
+    if name == "XGB(SABER)":
+        return _train_and_eval_saber_subprocess(
+            name, X_hybrid_train, X_hybrid_test, y_train, y_test,
+            selected_mask, X_raw_train, X_raw_test,
+            X_saber_train, X_saber_test, mech_idx,
+            val_records, X_raw_val, X_saber_val, y_val,
+        )
+    return train_and_eval_saber(
+        name, X_hybrid_train, X_hybrid_test, y_train, y_test,
+        selected_mask, X_raw_train, X_raw_test,
+        X_saber_train, X_saber_test, mech_idx,
+        val_records, X_raw_val, X_saber_val, y_val,
+    )
 
 
 # ======================================================================
@@ -195,7 +367,8 @@ def train_and_eval_standalone(name, X_train, y_train, X_test, y_test, n_raw):
         from xgboost import XGBRegressor
         m, s = train_sklearn(XGBRegressor, X_train, y_train,
                               n_estimators=500, max_depth=6, learning_rate=0.03,
-                              subsample=0.8, colsample_bytree=0.8, random_state=42)
+                              subsample=0.8, colsample_bytree=0.8, random_state=42,
+                              n_jobs=1, verbosity=0)
         preds = predict_sklearn(m, s, X_test)
     elif name == "CNN":
         ms, s = train_torch_ensemble(lambda: build_cnn(n=n_raw), X_train, y_train, epochs=200)
@@ -244,7 +417,8 @@ def train_and_eval_saber(name, X_hybrid_train, X_hybrid_test, y_train, y_test,
         "GB(SABER)": (GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03,
                                                     "subsample": 0.8, "random_state": 42, "min_samples_leaf": 3}),
         "XGB(SABER)": (XGBRegressor, {"n_estimators": 500, "max_depth": 6, "learning_rate": 0.03,
-                                        "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42}),
+                                        "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42,
+                                        "n_jobs": 1, "verbosity": 0}),
         "GPR(SABER)": (GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01),
                                                     "n_restarts_optimizer": 3, "alpha": 1e-6}),
         "LSTM(SABER)": (RandomForestRegressor, {"n_estimators": 10, "random_state": 42}),
@@ -422,7 +596,7 @@ def main():
             # --- Standalone models ---
             for mname in STANDALONE_NAMES:
                 try:
-                    met, _ = train_and_eval_standalone(
+                    met, _ = train_and_eval_standalone_isolated(
                         mname, X_raw_train, y_train, X_raw_test_mod, y_test, n_raw)
                     all_results[mname][scen].append(met)
                     print(f"      {mname:<20} MAPE={met['MAPE_%']:.4f}  RMSE={met['RMSE']:.6f}")
@@ -433,7 +607,7 @@ def main():
             # --- SABER models ---
             for mname in SABER_NAMES:
                 try:
-                    met, _, _ = train_and_eval_saber(
+                    met, _, _ = train_and_eval_saber_isolated(
                         mname, X_hybrid_train, X_hybrid_test_mod,
                         y_train, y_test, selected_mask,
                         X_raw_train, X_raw_test_mod,

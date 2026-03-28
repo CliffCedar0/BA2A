@@ -1,0 +1,12 @@
+model,framework,n_segments,soh_mean,soh_std,prediction_spread,collapse_flag,unique_prediction_ratio
+SVR,standalone,324,0.8005,0.0,0.0,True,0.0031
+Random Forest,standalone,324,0.7689,0.0772,0.2772,False,0.6975
+GPR,standalone,324,0.5,0.0,0.0,True,0.0031
+CNN,standalone_dl,324,0.5,0.0,0.0,True,0.0031
+RNN,standalone_dl,324,0.5875,0.1265,0.3886,False,0.4537
+LSTM,standalone_dl,324,0.8057,0.0301,0.1209,False,0.8241
+3-Modal ResNet (local),standalone_dl,324,1.0,0.0,0.0,True,0.0031
+RF (A2A),a2a,324,0.7806,0.0644,0.2503,False,0.6512
+GB (A2A),a2a,324,0.7497,0.0639,0.2758,False,0.8333
+SVR (A2A),a2a,324,0.6892,0.0922,0.4396,False,0.9228
+GPR (A2A),a2a,324,0.7319,0.0839,0.4225,False,0.9352

@@ -1,0 +1,61 @@
+model,framework,scenario,mape_pct_mean,mape_pct_std,rmse_mean,rmse_std,max_ae_mean,max_ae_std,source
+RF(SABER),SABER,A,0.8089,0.0,0.0127,0.0,0.0889,0.0,robustness_eval_backup
+GPR(SABER),SABER,A,0.9078,0.0,0.0124,0.0,0.0738,0.0,robustness_eval_backup
+SVR,Standalone,A,0.9682,0.0,0.0145,0.0,0.0691,0.0,robustness_eval_backup
+XGB(SABER),SABER,A,0.9977,0.0,0.0139,0.0,0.0781,0.0,xgb_saber_only_patch
+LSTM(SABER),SABER,A,1.0522,0.0,0.0145,0.0,0.0999,0.0,robustness_eval_backup
+GB(SABER),SABER,A,1.0592,0.0,0.0158,0.0,0.0975,0.0,robustness_eval_backup
+GPR,Standalone,A,1.0594,0.0,0.0153,0.0,0.0782,0.0,robustness_eval_backup
+RF,Standalone,A,1.1232,0.0,0.016,0.0,0.0783,0.0,robustness_eval_backup
+XGBoost,Standalone,A,1.1537,0.0,0.017253,0.0,0.07505,0.0,xgboost_only_patch
+SVR(SABER),SABER,A,1.2906,0.0,0.0188,0.0,0.1265,0.0,robustness_eval_backup
+Multi-modal (Liu SOTA),Standalone,A,1.788,0.0,0.022,0.0,0.1096,0.0,robustness_eval_backup
+3-Modal ResNet,Standalone,A,1.9737,0.0,0.0273,0.0,0.155,0.0,robustness_eval_backup
+RNN,Standalone,A,2.3797,0.0,0.0282,0.0,0.0638,0.0,robustness_eval_backup
+LSTM,Standalone,A,3.0473,0.0,0.0363,0.0,0.1215,0.0,robustness_eval_backup
+CNN,Standalone,A,4.6328,0.0,0.0598,0.0,0.3366,0.0,robustness_eval_backup
+RF(SABER),SABER,B,1.9488,0.3021,0.0281,0.0046,0.1179,0.0175,robustness_eval_backup
+RF,Standalone,B,2.3115,0.2976,0.035,0.005,0.1526,0.0204,robustness_eval_backup
+XGB(SABER),SABER,B,2.5003,0.4026,0.034,0.0046,0.1375,0.0128,xgb_saber_only_patch
+XGBoost,Standalone,B,2.6372666666666666,0.28738297714992717,0.03618333333333333,0.004560537858143002,0.14708966666666667,0.021466973460540623,xgboost_only_patch
+GB(SABER),SABER,B,2.6373,0.3853,0.0357,0.0045,0.1384,0.0143,robustness_eval_backup
+LSTM(SABER),SABER,B,2.7463,0.4105,0.0369,0.0054,0.1733,0.0254,robustness_eval_backup
+LSTM,Standalone,B,3.1233,0.0207,0.0373,0.0003,0.1195,0.015,robustness_eval_backup
+RNN,Standalone,B,4.0479,0.3022,0.0639,0.0047,0.3861,0.0208,robustness_eval_backup
+SVR(SABER),SABER,B,4.6096,0.5082,0.0708,0.0089,0.3232,0.0138,robustness_eval_backup
+3-Modal ResNet,Standalone,B,4.999,0.4889,0.0574,0.0047,0.1498,0.0047,robustness_eval_backup
+Multi-modal (Liu SOTA),Standalone,B,6.1423,0.3002,0.0843,0.0022,0.3923,0.0823,robustness_eval_backup
+GPR(SABER),SABER,B,9.1515,1.0422,0.146,0.0145,0.4836,0.0116,robustness_eval_backup
+SVR,Standalone,B,9.8928,0.4143,0.1158,0.0053,0.3055,0.1166,robustness_eval_backup
+CNN,Standalone,B,14.0337,0.3591,0.1931,0.0044,0.4986,0.0011,robustness_eval_backup
+GPR,Standalone,B,14.7166,1.8491,0.2118,0.02,0.4993,0.0009,robustness_eval_backup
+RF(SABER),SABER,C,1.282,0.0597,0.0175,0.0009,0.0811,0.0116,robustness_eval_backup
+RF,Standalone,C,1.4385,0.0334,0.0194,0.0008,0.0726,0.0108,robustness_eval_backup
+XGB(SABER),SABER,C,1.4711,0.0362,0.0185,0.0005,0.0686,0.0022,xgb_saber_only_patch
+LSTM(SABER),SABER,C,1.517,0.0268,0.0193,0.0008,0.0855,0.0158,robustness_eval_backup
+GB(SABER),SABER,C,1.5224,0.0142,0.0197,0.0005,0.0846,0.0103,robustness_eval_backup
+XGBoost,Standalone,C,1.5723333333333331,0.0022065558884580114,0.021625333333333333,0.000525325507555924,0.07915300000000002,0.006659389511559348,xgboost_only_patch
+GPR(SABER),SABER,C,1.6898,0.0356,0.0246,0.0005,0.1203,0.0031,robustness_eval_backup
+GPR,Standalone,C,1.865,0.1061,0.0246,0.002,0.1002,0.0072,robustness_eval_backup
+SVR(SABER),SABER,C,1.9005,0.0399,0.0251,0.0008,0.1199,0.0158,robustness_eval_backup
+RNN,Standalone,C,2.4813,0.0132,0.0297,0.0005,0.0688,0.0034,robustness_eval_backup
+Multi-modal (Liu SOTA),Standalone,C,2.7928,0.1124,0.0359,0.0014,0.1189,0.0039,robustness_eval_backup
+3-Modal ResNet,Standalone,C,2.9379,0.2271,0.0379,0.0026,0.1509,0.025,robustness_eval_backup
+SVR,Standalone,C,2.9462,0.0988,0.0394,0.0005,0.1532,0.0165,robustness_eval_backup
+LSTM,Standalone,C,2.955,0.025,0.035,0.0003,0.1096,0.0146,robustness_eval_backup
+CNN,Standalone,C,5.7227,0.3446,0.0747,0.0056,0.3044,0.0165,robustness_eval_backup
+RF(SABER),SABER,D,1.3319,0.0363,0.0182,0.0005,0.0784,0.0132,robustness_eval_backup
+RF,Standalone,D,1.4385,0.0334,0.0194,0.0008,0.0726,0.0108,robustness_eval_backup
+XGB(SABER),SABER,D,1.4711,0.0362,0.0185,0.0005,0.0686,0.0022,xgb_saber_only_patch
+XGBoost,Standalone,D,1.5723333333333331,0.0022065558884580114,0.021625333333333333,0.000525325507555924,0.07915300000000002,0.006659389511559348,xgboost_only_patch
+GPR,Standalone,D,1.865,0.1061,0.0246,0.002,0.1002,0.0072,robustness_eval_backup
+GB(SABER),SABER,D,1.887,0.0265,0.0243,0.0011,0.1009,0.0127,robustness_eval_backup
+LSTM(SABER),SABER,D,1.9964,0.0701,0.0254,0.0012,0.0981,0.0098,robustness_eval_backup
+RNN,Standalone,D,2.4813,0.0132,0.0297,0.0005,0.0688,0.0034,robustness_eval_backup
+Multi-modal (Liu SOTA),Standalone,D,2.7928,0.1124,0.0359,0.0014,0.1189,0.0039,robustness_eval_backup
+3-Modal ResNet,Standalone,D,2.9379,0.2271,0.0379,0.0026,0.1509,0.025,robustness_eval_backup
+SVR,Standalone,D,2.9462,0.0988,0.0394,0.0005,0.1532,0.0165,robustness_eval_backup
+LSTM,Standalone,D,2.955,0.025,0.035,0.0003,0.1096,0.0146,robustness_eval_backup
+SVR(SABER),SABER,D,4.5272,0.2549,0.0649,0.0032,0.2852,0.0255,robustness_eval_backup
+CNN,Standalone,D,5.7227,0.3446,0.0747,0.0056,0.3044,0.0165,robustness_eval_backup
+GPR(SABER),SABER,D,6.8054,0.4092,0.1056,0.0042,0.4093,0.0223,robustness_eval_backup

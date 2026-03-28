@@ -1,0 +1,25 @@
+scenario,model,n_reports,path_a_hallucination,path_a_traceability,path_a_meta_coverage,path_b_hallucination,path_b_traceability,path_b_meta_coverage,source
+Clean (baseline),SVR(SABER),5,0.7856400000000001,0.028999999999999998,,0.0,1.0,,robustness_eval_backup
+Clean (baseline),RF(SABER),5,0.84202,0.02046,,0.0,1.0,,robustness_eval_backup
+Clean (baseline),GB(SABER),5,0.8007799999999999,0.020880000000000003,,0.0,1.0,,robustness_eval_backup
+Clean (baseline),GPR(SABER),5,0.8283999999999999,0.02696,,0.0,1.0,,robustness_eval_backup
+Clean (baseline),LSTM(SABER),5,0.78914,0.07404,,0.0,1.0,,robustness_eval_backup
+20% corruption,SVR(SABER),5,0.8109999999999999,0.08118,,0.0,1.0,,robustness_eval_backup
+20% corruption,RF(SABER),5,0.8284600000000001,0.011120000000000001,,0.0,1.0,,robustness_eval_backup
+20% corruption,GB(SABER),5,0.7983999999999999,0.03582,,0.0,1.0,,robustness_eval_backup
+20% corruption,GPR(SABER),5,0.7451000000000001,0.04512000000000001,,0.0,1.0,,robustness_eval_backup
+20% corruption,LSTM(SABER),5,0.78474,0.10356000000000001,,0.0,1.0,,robustness_eval_backup
+20% missingness,SVR(SABER),5,0.7430399999999999,0.062040000000000005,,0.0,1.0,,robustness_eval_backup
+20% missingness,RF(SABER),5,0.86204,0.028900000000000002,,0.0,1.0,,robustness_eval_backup
+20% missingness,GB(SABER),5,0.7973,0.04004,,0.0,1.0,,robustness_eval_backup
+20% missingness,GPR(SABER),5,0.7763,0.049620000000000004,,0.0,1.0,,robustness_eval_backup
+20% missingness,LSTM(SABER),5,0.8270800000000001,0.07165999999999999,,0.0,1.0,,robustness_eval_backup
+20% miss + LLM,SVR(SABER),5,0.75968,0.07238,,0.0,1.0,,robustness_eval_backup
+20% miss + LLM,RF(SABER),5,0.79204,0.03584,,0.0,1.0,,robustness_eval_backup
+20% miss + LLM,GB(SABER),5,0.8658800000000001,0.028699999999999996,,0.0,1.0,,robustness_eval_backup
+20% miss + LLM,GPR(SABER),5,0.7427,0.14053999999999997,,0.0,1.0,,robustness_eval_backup
+20% miss + LLM,LSTM(SABER),5,0.7154,0.12071999999999998,,0.0,1.0,,robustness_eval_backup
+Clean (baseline),XGB(SABER),5,0.9151400000000001,0.027800000000000002,0.0942,0.0,1.0,1.0,xgb_saber_only_patch
+20% corruption,XGB(SABER),5,0.86136,0.02112,0.035,0.0,1.0,1.0,xgb_saber_only_patch
+20% missingness,XGB(SABER),5,0.8595799999999999,0.04888,0.1873,0.0,1.0,1.0,xgb_saber_only_patch
+20% miss + LLM,XGB(SABER),5,0.9154000000000002,0.03624,0.1167,0.0,1.0,1.0,xgb_saber_only_patch
