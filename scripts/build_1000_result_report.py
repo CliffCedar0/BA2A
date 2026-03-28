@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import argparse
 import csv
 import json
+import os
 from pathlib import Path
 from typing import Iterable
 
@@ -10,17 +12,13 @@ from typing import Iterable
 ROOT = Path("/Users/cliffcedar/Desktop/code/Battery_A2A_Framework")
 RESULTS = ROOT / "results"
 REPORT_ROOT = RESULTS / "1000_result"
-SUMMARY_DIR = REPORT_ROOT / "summary"
-
-SOURCE_JSON = RESULTS / "a2a_vs_standalone.json"
-CROSS_JSON = RESULTS / "cross_dataset" / "cross_dataset_results.json"
-ROBUST_JSON = RESULTS / "robustness_20pct_eval" / "robustness_eval.json"
-SOURCE_TIMING_JSON = RESULTS / "source_timing_summary.json"
-CROSS_TIMING_JSON = RESULTS / "cross_dataset" / "cross_timing_summary.json"
-FULL_TIMING_JSON = RESULTS / "timing" / "full_timing.json"
-
-REPORT_MD = REPORT_ROOT / "1000_result_report.md"
-APPENDIX_MD = REPORT_ROOT / "1000_result_appendix_tables.md"
+DEFAULT_SOURCE_JSON = RESULTS / "a2a_vs_standalone.json"
+DEFAULT_CROSS_JSON = RESULTS / "cross_dataset" / "cross_dataset_results.json"
+DEFAULT_ROBUST_JSON = RESULTS / "robustness_20pct_eval" / "robustness_eval.json"
+DEFAULT_SOURCE_TIMING_JSON = RESULTS / "source_timing_summary.json"
+DEFAULT_CROSS_TIMING_JSON = RESULTS / "cross_dataset" / "cross_timing_summary.json"
+DEFAULT_FULL_TIMING_JSON = RESULTS / "timing" / "full_timing.json"
+DEFAULT_REPORT_TITLE = "1000 Result Report"
 
 def load_json(path: Path) -> dict:
     return json.loads(path.read_text())
@@ -40,9 +38,9 @@ def fmt(value) -> str:
     return str(value)
 
 
-def build_run_times(source: dict, cross: dict) -> list[dict]:
-    source_timing = load_json(SOURCE_TIMING_JSON) if SOURCE_TIMING_JSON.exists() else source.get("timing_summary", {})
-    cross_timing = load_json(CROSS_TIMING_JSON) if CROSS_TIMING_JSON.exists() else cross.get("timing_summary", {})
+def build_run_times(source: dict, cross: dict, source_timing_path: Path, cross_timing_path: Path) -> list[dict]:
+    source_timing = load_json(source_timing_path) if source_timing_path.exists() else source.get("timing_summary", {})
+    cross_timing = load_json(cross_timing_path) if cross_timing_path.exists() else cross.get("timing_summary", {})
     rows: list[dict] = []
     for experiment, dataset, timing in [
         ("Source benchmark + LLM audit", "Lu -> Lu test", source_timing),
@@ -65,10 +63,10 @@ def build_run_times(source: dict, cross: dict) -> list[dict]:
     return rows
 
 
-def build_per_model_timing() -> tuple[list[dict], list[dict]]:
-    if not FULL_TIMING_JSON.exists():
+def build_per_model_timing(full_timing_path: Path) -> tuple[list[dict], list[dict]]:
+    if not full_timing_path.exists():
         return [], []
-    payload = load_json(FULL_TIMING_JSON)
+    payload = load_json(full_timing_path)
     models = payload.get("models", [])
     source_rows: list[dict] = []
     cross_rows: list[dict] = []
@@ -138,7 +136,7 @@ def md_table(title: str, rows: list[dict], columns: list[str], directions: dict[
     return "\n".join(lines)
 
 
-def appendixed_tables(report_text: str) -> str:
+def appendixed_tables(report_text: str, title: str) -> str:
     appendix_titles = [
         "Table 1. Source Per-Model Timing (Train + Source Validation + Audit)",
         "Table 2. Cross-Dataset Per-Model Timing (Train + Cross Validation + Audit)",
@@ -169,7 +167,8 @@ def appendixed_tables(report_text: str) -> str:
         else:
             rewritten.append(line)
     output = "\n".join(rewritten)
-    return output.replace("# 1000 Result Report", "# 1000 Result Appendix Tables", 1)
+    output = output.replace(f"# {title}", "# 1000 Result Appendix Tables", 1)
+    return output
 
 
 def build_source_tables(source: dict) -> tuple[list[str], dict[str, list[dict]]]:
@@ -318,6 +317,9 @@ def build_cross_tables(cross: dict) -> tuple[list[str], dict[str, list[dict]]]:
                 "Model": model,
                 "Framework": metrics["framework"],
                 "Segments": metrics["n_segments"],
+                "MAPE(%)": "N/A",
+                "RMSE": "N/A",
+                "Max AE": "N/A",
                 "SOH Mean": metrics["soh_mean"],
                 "SOH Std": metrics["soh_std"],
                 "Spread": metrics["prediction_spread"],
@@ -342,7 +344,7 @@ def build_cross_tables(cross: dict) -> tuple[list[str], dict[str, list[dict]]]:
         md_table(
             "Cross-Dataset Transfer Summary (Lu Train -> Liu vin93 Test)",
             rows,
-            ["Model", "Framework", "Segments", "SOH Mean", "SOH Std", "Spread", "Unique Ratio", "Collapse"],
+            ["Model", "Framework", "Segments", "MAPE(%)", "RMSE", "Max AE", "SOH Mean", "SOH Std", "Spread", "Unique Ratio", "Collapse"],
             {"Spread": "max", "Unique Ratio": "max"},
             note="No target-side ground truth exists for Liu vin93, so `SOH Mean` is not an accuracy metric. Bolded values mark the largest observed transfer spread and unique-prediction ratio.",
         ),
@@ -430,35 +432,67 @@ def build_robustness_tables(robust: dict) -> tuple[list[str], dict[str, list[dic
     return parts, tables
 
 
-def main() -> None:
-    source = load_json(SOURCE_JSON)
-    cross = load_json(CROSS_JSON)
-    robust = load_json(ROBUST_JSON)
-    run_times = build_run_times(source, cross)
-    source_model_timing, cross_model_timing = build_per_model_timing()
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source-json")
+    parser.add_argument("--cross-json")
+    parser.add_argument("--robust-json")
+    parser.add_argument("--source-timing-json")
+    parser.add_argument("--cross-timing-json")
+    parser.add_argument("--full-timing-json")
+    parser.add_argument("--report-root")
+    parser.add_argument("--summary-dir")
+    parser.add_argument("--report-path")
+    parser.add_argument("--appendix-path")
+    parser.add_argument("--title", default=os.environ.get("BATTERYCLAW_REPORT_TITLE", DEFAULT_REPORT_TITLE))
+    return parser.parse_args()
 
-    SUMMARY_DIR.mkdir(parents=True, exist_ok=True)
+
+def _resolve_path(raw: str | None, default: Path) -> Path:
+    return Path(raw).resolve() if raw else default.resolve()
+
+
+def main() -> None:
+    args = parse_args()
+    source_json = _resolve_path(args.source_json, DEFAULT_SOURCE_JSON)
+    cross_json = _resolve_path(args.cross_json, DEFAULT_CROSS_JSON)
+    robust_json = _resolve_path(args.robust_json, DEFAULT_ROBUST_JSON)
+    source_timing_json = _resolve_path(args.source_timing_json, DEFAULT_SOURCE_TIMING_JSON)
+    cross_timing_json = _resolve_path(args.cross_timing_json, DEFAULT_CROSS_TIMING_JSON)
+    full_timing_json = _resolve_path(args.full_timing_json, DEFAULT_FULL_TIMING_JSON)
+    report_root = _resolve_path(args.report_root, REPORT_ROOT)
+    summary_dir = _resolve_path(args.summary_dir, report_root / "summary")
+    report_md = _resolve_path(args.report_path, report_root / "1000_result_report.md")
+    appendix_md = _resolve_path(args.appendix_path, report_root / "1000_result_appendix_tables.md")
+
+    source = load_json(source_json)
+    cross = load_json(cross_json)
+    robust = load_json(robust_json)
+    run_times = build_run_times(source, cross, source_timing_json, cross_timing_json)
+    source_model_timing, cross_model_timing = build_per_model_timing(full_timing_json)
+
+    summary_dir.mkdir(parents=True, exist_ok=True)
 
     write_csv(
-        SUMMARY_DIR / "run_times.csv",
+        summary_dir / "run_times.csv",
         run_times,
         ["experiment", "dataset", "training_seconds", "validation_seconds", "audit_seconds", "total_seconds"],
     )
     if source_model_timing:
         write_csv(
-            SUMMARY_DIR / "source_timing_per_model.csv",
+            summary_dir / "source_timing_per_model.csv",
             source_model_timing,
             ["Model", "Framework", "Training(s)", "Validation(s)", "Audit/report(s)", "Total(s)"],
         )
     if cross_model_timing:
         write_csv(
-            SUMMARY_DIR / "cross_timing_per_model.csv",
+            summary_dir / "cross_timing_per_model.csv",
             cross_model_timing,
             ["Model", "Framework", "Training(s)", "Validation(s)", "Audit/report(s)", "Total(s)"],
         )
 
     report_parts = [
-        "# 1000 Result Report",
+        f"# {args.title}",
         "",
         "This report consolidates the rerun source benchmark, cross-dataset transfer experiment, source robustness stress test, and all available LLM audit quality outputs. Best results in directly comparable columns are shown in **bold**.",
         "",
@@ -500,30 +534,30 @@ def main() -> None:
     report_parts.extend(robust_parts)
 
     report_text = "\n".join(report_parts)
-    REPORT_MD.write_text(report_text)
-    APPENDIX_MD.write_text(appendixed_tables(report_text))
+    report_md.write_text(report_text)
+    appendix_md.write_text(appendixed_tables(report_text, args.title))
 
-    write_csv(SUMMARY_DIR / "source_benchmark_summary.csv", source_tables["source_benchmark"], ["Model", "Framework", "MAPE(%)", "RMSE", "Max AE"])
-    write_csv(SUMMARY_DIR / "source_protocol_binding.csv", source_tables["source_protocol_binding"], ["Bucket", "Vehicles", "SOH Std Before", "SOH Std After", "Reduction %"])
-    write_csv(SUMMARY_DIR / "source_audit_summary.csv", source_tables["source_audit"], ["Model", "Reports", "Claims", "Path A Hall", "Path A Trace", "Path A Meta", "Path B Hall", "Path B Trace", "Path B Meta"])
-    write_csv(SUMMARY_DIR / "source_hybrid_ablation.csv", source_tables["source_hybrid_ablation"], ["Variant", "MAPE(%)", "RMSE", "Max AE"])
-    write_csv(SUMMARY_DIR / "source_predictor_ablation.csv", source_tables["source_predictor_ablation"], ["Variant", "MAPE(%)", "RMSE", "Max AE"])
+    write_csv(summary_dir / "source_benchmark_summary.csv", source_tables["source_benchmark"], ["Model", "Framework", "MAPE(%)", "RMSE", "Max AE"])
+    write_csv(summary_dir / "source_protocol_binding.csv", source_tables["source_protocol_binding"], ["Bucket", "Vehicles", "SOH Std Before", "SOH Std After", "Reduction %"])
+    write_csv(summary_dir / "source_audit_summary.csv", source_tables["source_audit"], ["Model", "Reports", "Claims", "Path A Hall", "Path A Trace", "Path A Meta", "Path B Hall", "Path B Trace", "Path B Meta"])
+    write_csv(summary_dir / "source_hybrid_ablation.csv", source_tables["source_hybrid_ablation"], ["Variant", "MAPE(%)", "RMSE", "Max AE"])
+    write_csv(summary_dir / "source_predictor_ablation.csv", source_tables["source_predictor_ablation"], ["Variant", "MAPE(%)", "RMSE", "Max AE"])
 
-    write_csv(SUMMARY_DIR / "cross_dataset_summary.csv", cross_tables["cross_dataset_transfer"], ["Model", "Framework", "Segments", "SOH Mean", "SOH Std", "Spread", "Unique Ratio", "Collapse"])
-    write_csv(SUMMARY_DIR / "cross_dataset_audit_summary.csv", cross_tables["cross_dataset_audit"], ["Dataset Pair", "Audit Reports", "Hallucination", "Traceability", "Meta Coverage"])
+    write_csv(summary_dir / "cross_dataset_summary.csv", cross_tables["cross_dataset_transfer"], ["Model", "Framework", "Segments", "MAPE(%)", "RMSE", "Max AE", "SOH Mean", "SOH Std", "Spread", "Unique Ratio", "Collapse"])
+    write_csv(summary_dir / "cross_dataset_audit_summary.csv", cross_tables["cross_dataset_audit"], ["Dataset Pair", "Audit Reports", "Hallucination", "Traceability", "Meta Coverage"])
 
-    write_csv(SUMMARY_DIR / "robustness_mape.csv", robust_tables["robustness_mape"], ["Model", "Type", "A: Clean", "B: Corrupt", "C: Missing", "D: Miss+LLM"])
-    write_csv(SUMMARY_DIR / "robustness_rmse.csv", robust_tables["robustness_rmse"], ["Model", "Type", "A: Clean", "B: Corrupt", "C: Missing", "D: Miss+LLM"])
-    write_csv(SUMMARY_DIR / "robustness_max_ae.csv", robust_tables["robustness_max_ae"], ["Model", "Type", "A: Clean", "B: Corrupt", "C: Missing", "D: Miss+LLM"])
-    write_csv(SUMMARY_DIR / "robustness_llm_audit_summary.csv", robust_tables["robustness_llm_audit"], ["Scenario", "Model", "Reports", "Path A Hall", "Path A Trace", "Path B Hall", "Path B Trace"])
-    write_csv(SUMMARY_DIR / "robustness_llm_audit_clean.csv", robust_tables["robustness_llm_audit__Clean (baseline)"], ["Model", "Reports", "Path A Hall", "Path A Trace", "Path B Hall", "Path B Trace"])
-    write_csv(SUMMARY_DIR / "robustness_llm_audit_corruption.csv", robust_tables["robustness_llm_audit__20% corruption"], ["Model", "Reports", "Path A Hall", "Path A Trace", "Path B Hall", "Path B Trace"])
-    write_csv(SUMMARY_DIR / "robustness_llm_audit_missingness.csv", robust_tables["robustness_llm_audit__20% missingness"], ["Model", "Reports", "Path A Hall", "Path A Trace", "Path B Hall", "Path B Trace"])
-    write_csv(SUMMARY_DIR / "robustness_llm_audit_miss_llm.csv", robust_tables["robustness_llm_audit__20% miss + LLM"], ["Model", "Reports", "Path A Hall", "Path A Trace", "Path B Hall", "Path B Trace"])
+    write_csv(summary_dir / "robustness_mape.csv", robust_tables["robustness_mape"], ["Model", "Type", "A: Clean", "B: Corrupt", "C: Missing", "D: Miss+LLM"])
+    write_csv(summary_dir / "robustness_rmse.csv", robust_tables["robustness_rmse"], ["Model", "Type", "A: Clean", "B: Corrupt", "C: Missing", "D: Miss+LLM"])
+    write_csv(summary_dir / "robustness_max_ae.csv", robust_tables["robustness_max_ae"], ["Model", "Type", "A: Clean", "B: Corrupt", "C: Missing", "D: Miss+LLM"])
+    write_csv(summary_dir / "robustness_llm_audit_summary.csv", robust_tables["robustness_llm_audit"], ["Scenario", "Model", "Reports", "Path A Hall", "Path A Trace", "Path B Hall", "Path B Trace"])
+    write_csv(summary_dir / "robustness_llm_audit_clean.csv", robust_tables["robustness_llm_audit__Clean (baseline)"], ["Model", "Reports", "Path A Hall", "Path A Trace", "Path B Hall", "Path B Trace"])
+    write_csv(summary_dir / "robustness_llm_audit_corruption.csv", robust_tables["robustness_llm_audit__20% corruption"], ["Model", "Reports", "Path A Hall", "Path A Trace", "Path B Hall", "Path B Trace"])
+    write_csv(summary_dir / "robustness_llm_audit_missingness.csv", robust_tables["robustness_llm_audit__20% missingness"], ["Model", "Reports", "Path A Hall", "Path A Trace", "Path B Hall", "Path B Trace"])
+    write_csv(summary_dir / "robustness_llm_audit_miss_llm.csv", robust_tables["robustness_llm_audit__20% miss + LLM"], ["Model", "Reports", "Path A Hall", "Path A Trace", "Path B Hall", "Path B Trace"])
 
-    print(f"Wrote report: {REPORT_MD}")
-    print(f"Wrote appendix: {APPENDIX_MD}")
-    print(f"Wrote summaries to: {SUMMARY_DIR}")
+    print(f"Wrote report: {report_md}")
+    print(f"Wrote appendix: {appendix_md}")
+    print(f"Wrote summaries to: {summary_dir}")
 
 
 if __name__ == "__main__":

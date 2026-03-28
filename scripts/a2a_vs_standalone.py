@@ -31,15 +31,42 @@ warnings.filterwarnings("ignore")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+
+def _parse_optional_sample_limit(raw: str | None) -> int | None:
+    if raw is None:
+        return None
+    raw = str(raw).strip()
+    if raw == "":
+        return None
+    value = int(raw)
+    if value <= 0:
+        raise ValueError("BATTERYCLAW_N_SAMPLES must be a positive integer when set")
+    return value
+
+
+def choose_sample_indices(total_count: int, sample_limit: int | None, seed: int = 42) -> list[int]:
+    if sample_limit is None or sample_limit >= total_count:
+        return list(range(total_count))
+    rng = random.Random(seed)
+    return sorted(rng.sample(range(total_count), sample_limit))
+
+
 # ── Config ──
-N_SAMPLES = 1000
+N_SAMPLES = _parse_optional_sample_limit(os.environ.get("BATTERYCLAW_N_SAMPLES"))
 DATA_DIR = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/data")
 LABEL_CSV = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/label/label.csv")
-OUTPUT_DIR = Path("/tmp/batteryclaw-saber-comparison")
+OUTPUT_DIR = Path(os.environ.get("BATTERYCLAW_SOURCE_OUTPUT_DIR", "/tmp/batteryclaw-saber-comparison")).resolve()
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+PROJECT_RESULTS_DIR = Path(
+    os.environ.get(
+        "BATTERYCLAW_SOURCE_RESULTS_DIR",
+        str(Path(__file__).resolve().parent.parent / "results"),
+    )
+).resolve()
+PROJECT_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 os.environ["BATTERYCLAW_LLM_BACKEND"] = "openai"
-os.environ["BATTERYCLAW_LLM_MODEL"] = "qwen2.5:7b"
+os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "qwen2.5:7b")
 os.environ.setdefault("OPENAI_API_KEY", "ollama")
 os.environ.setdefault("OPENAI_BASE_URL", "http://localhost:11434/v1")
 
@@ -282,8 +309,7 @@ def load_dataset():
     labels = pd.read_csv(LABEL_CSV)
     label_map = dict(zip(labels["car"], labels["label"]))
     pkl_files = sorted(DATA_DIR.glob("*.pkl"), key=lambda x: int(x.stem))
-    random.seed(42)
-    indices = sorted(random.sample(range(len(pkl_files)), N_SAMPLES))
+    indices = choose_sample_indices(len(pkl_files), N_SAMPLES, seed=42)
 
     records = []
     for idx in indices:
@@ -1930,9 +1956,7 @@ def main():
         "audit_time_s": round(audit_time_s, 3),
         "total_time_s": round(time.time() - t_total, 3),
     }
-    proj_results = Path(__file__).resolve().parent.parent / "results"
-    proj_results.mkdir(exist_ok=True)
-    (proj_results / "source_timing_summary.json").write_text(json.dumps(timing_summary, indent=2))
+    (PROJECT_RESULTS_DIR / "source_timing_summary.json").write_text(json.dumps(timing_summary, indent=2))
 
     # ══════════════════════════════════════════════════════════════════════
     # OUTPUT
@@ -2424,10 +2448,10 @@ def main():
     out_path = OUTPUT_DIR / "a2a_vs_standalone.json"
     out_path.write_text(json.dumps(output, indent=2, default=str))
     # Also save to project results dir
-    (proj_results / "a2a_vs_standalone.json").write_text(json.dumps(output, indent=2, default=str))
-    (proj_results / "source_timing_summary.json").write_text(json.dumps(output["timing_summary"], indent=2))
+    (PROJECT_RESULTS_DIR / "a2a_vs_standalone.json").write_text(json.dumps(output, indent=2, default=str))
+    (PROJECT_RESULTS_DIR / "source_timing_summary.json").write_text(json.dumps(output["timing_summary"], indent=2))
     print(f"\n\nResults saved: {out_path}")
-    print(f"Also saved to: {proj_results / 'a2a_vs_standalone.json'}")
+    print(f"Also saved to: {PROJECT_RESULTS_DIR / 'a2a_vs_standalone.json'}")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ warnings.filterwarnings("ignore")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 os.environ.setdefault("BATTERYCLAW_LLM_BACKEND", "openai")
-os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "qwen3:8b")
+os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "qwen2.5:7b")
 os.environ.setdefault("OPENAI_API_KEY", "ollama")
 os.environ.setdefault("OPENAI_BASE_URL", "http://localhost:11434/v1")
 
@@ -54,10 +54,13 @@ def extract_features(arr, meta, max_mileage):
     soh=max(0.5,min(1.0, 1.0-(mil/max(max_mileage,1))*0.15-min(imb,0.2)*1.5-lab*0.10+min(cah,5)/5*0.05))
     return raw, mech, soh, int(meta["car"])
 
-def load_lu(n=1000):
+def load_lu(n=None):
     labels=pd.read_csv(LABEL_CSV); lmap=dict(zip(labels["car"],labels["label"]))
     pkls=sorted(DATA_DIR.glob("*.pkl"),key=lambda x:int(x.stem))
-    random.seed(42); indices=sorted(random.sample(range(len(pkls)),n))
+    if n is None or n >= len(pkls):
+        indices=list(range(len(pkls)))
+    else:
+        random.seed(42); indices=sorted(random.sample(range(len(pkls)),n))
     metas=[]
     for idx in indices:
         _,m=load_pkl(str(pkls[idx])); m["label"]=lmap.get(int(m["car"]),0); metas.append(m)

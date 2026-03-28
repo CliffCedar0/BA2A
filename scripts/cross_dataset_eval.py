@@ -28,14 +28,40 @@ import pandas as pd
 
 warnings.filterwarnings("ignore")
 
+
+def _parse_optional_sample_limit(raw: str | None) -> int | None:
+    if raw is None:
+        return None
+    raw = str(raw).strip()
+    if raw == "":
+        return None
+    value = int(raw)
+    if value <= 0:
+        raise ValueError("BATTERYCLAW_N_SAMPLES must be a positive integer when set")
+    return value
+
+
+def choose_sample_indices(total_count: int, sample_limit: int | None, seed: int = 42) -> list[int]:
+    if sample_limit is None or sample_limit >= total_count:
+        return list(range(total_count))
+    rng = random.Random(seed)
+    return sorted(rng.sample(range(total_count), sample_limit))
+
+
 # ── Config ──
 LU_DATA_DIR = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/data")
 LU_LABEL_CSV = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/label/label.csv")
 LIU_CSV = Path("/Users/cliffcedar/Desktop/code/data/vin93.csv")
-OUTPUT_DIR = Path("/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/cross_dataset")
+OUTPUT_DIR = Path(
+    os.environ.get(
+        "BATTERYCLAW_CROSS_OUTPUT_DIR",
+        "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/cross_dataset",
+    )
+).resolve()
+LU_SAMPLE_LIMIT = _parse_optional_sample_limit(os.environ.get("BATTERYCLAW_N_SAMPLES"))
 
 os.environ["BATTERYCLAW_LLM_BACKEND"] = "openai"
-os.environ["BATTERYCLAW_LLM_MODEL"] = "qwen2.5:7b"
+os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "qwen2.5:7b")
 os.environ.setdefault("OPENAI_API_KEY", "ollama")
 os.environ.setdefault("OPENAI_BASE_URL", "http://localhost:11434/v1")
 
@@ -280,18 +306,19 @@ def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     # ── Step 1: Load Lu training data ──
-    print("\n[1/6] Loading Lu dataset (1000 segments)...")
+    requested_desc = "full dataset" if LU_SAMPLE_LIMIT is None else f"{LU_SAMPLE_LIMIT} segments"
+    print(f"\n[1/6] Loading Lu dataset ({requested_desc})...")
     labels = pd.read_csv(LU_LABEL_CSV)
     label_map = dict(zip(labels["car"], labels["label"]))
     pkl_files = sorted(LU_DATA_DIR.glob("*.pkl"), key=lambda x: int(x.stem))
 
     random.seed(42)
     np.random.seed(42)
-    indices = sorted(random.sample(range(len(pkl_files)), 1000))
+    indices = choose_sample_indices(len(pkl_files), LU_SAMPLE_LIMIT, seed=42)
 
-    # First pass: train mileages for max_mileage
+    # First pass: selected-set mileages for provisional max_mileage
     mileages = []
-    for idx in indices[:700]:
+    for idx in indices:
         _, meta = load_lu_pkl(str(pkl_files[idx]))
         mileages.append(float(meta.get("mileage", 0)))
     max_mileage = max(mileages) if mileages else 1.0
@@ -829,8 +856,9 @@ def main():
     # ── Save ──
     output = {
         "experiment": "cross_dataset_lu_to_liu",
-        "train_dataset": "Lu et al. (battery_dataset1, 1000 segments, 700 train)",
+        "train_dataset": f"Lu et al. (battery_dataset1, {len(indices)} sampled segments)",
         "test_dataset": "Liu et al. (vin93.csv, single vehicle, 96 cells)",
+        "source_sample_count": len(indices),
         "test_segments": len(X_liu),
         "timestamp": datetime.now().isoformat(),
         "results": results,

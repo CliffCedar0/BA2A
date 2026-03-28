@@ -54,7 +54,12 @@ for _k, _v in THREAD_ENV_VARS.items():
     os.environ.setdefault(_k, _v)
 
 # ── output dir ──
-OUTPUT_DIR = PROJ_ROOT / "results" / "robustness_20pct_eval"
+OUTPUT_DIR = Path(
+    os.environ.get(
+        "BATTERYCLAW_ROBUSTNESS_OUTPUT_DIR",
+        str(PROJ_ROOT / "results" / "robustness_20pct_eval"),
+    )
+).resolve()
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # ── Import shared functions from a2a_vs_standalone ──

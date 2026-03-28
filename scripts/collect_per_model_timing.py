@@ -180,9 +180,9 @@ def spec_by_name(name: str) -> dict:
     raise KeyError(name)
 
 
-def run_single_model(name: str) -> dict:
+def run_single_model(name: str, sample_limit: int | None = None) -> dict:
     spec = spec_by_name(name)
-    Xh, Xr, Xm, y, tr, va, te, _ = load_lu(1000)
+    Xh, Xr, Xm, y, tr, va, te, _ = load_lu(sample_limit)
     Xlr, Xlm = load_liu()
     Xlh = np.hstack([Xlr, Xlm])
     sel = feat_select(Xh[tr], y[tr])
@@ -251,20 +251,25 @@ def run_single_model(name: str) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--single-model", dest="single_model")
+    parser.add_argument("--n", type=int)
+    parser.add_argument("--output-dir")
     args = parser.parse_args()
 
     if args.single_model:
-        result = run_single_model(args.single_model)
+        result = run_single_model(args.single_model, sample_limit=args.n)
         sys.stdout.write(json.dumps(result))
         return
 
-    out_dir = ROOT / "results" / "timing"
+    out_dir = Path(args.output_dir).resolve() if args.output_dir else (ROOT / "results" / "timing")
     out_dir.mkdir(parents=True, exist_ok=True)
     results = []
     for spec in MODELS:
         print(f"[timing] {spec['name']}...", flush=True)
+        cmd = [sys.executable, __file__, "--single-model", spec["name"]]
+        if args.n is not None:
+            cmd.extend(["--n", str(args.n)])
         cp = subprocess.run(
-            [sys.executable, __file__, "--single-model", spec["name"]],
+            cmd,
             capture_output=True,
             text=True,
             env=os.environ.copy(),
