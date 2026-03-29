@@ -1,0 +1,141 @@
+$ /opt/anaconda3/envs/BatteryA2A/bin/python -u scripts/cross_dataset_eval.py
+
+==========================================================================================
+Cross-Dataset Evaluation: Train on Lu → Test on Liu (vin93)
+==========================================================================================
+
+[1/6] Loading Lu dataset (1000 segments)...
+  Train max_mileage: 246754 km
+  Train max_mileage (vehicle-disjoint): 246754 km
+  Vehicle-disjoint: 121 train / 26 val vehicles
+  Segments: Train=744 Val=125
+
+[2/6] SABER hybrid feature selection (Raw+Mech, shift-aware)...
+  Importance-selected 13/21 features (threshold=0.005)
+  Dropped by importance: ['duration_seconds', 'mean_totalcurrent_a', 'mean_totalvoltage_v', 'max_totalvoltage_v', 'mean_cell_voltage_v', 'temp_span_c', 'charge_capacity_ah_proxy', 'charge_curve_slope']
+
+[3/6] Training models on Lu data...
+  SVR trained
+  Random Forest trained
+  GPR trained
+  Training CNN...
+  CNN trained
+  Training RNN...
+  RNN trained
+  Training LSTM...
+  LSTM trained
+  Training 3-Modal ResNet (local)...
+  3-Modal ResNet (local) trained
+  RF (SABER) trained (3-head Skill)
+  GB (SABER) trained (3-head Skill)
+  SVR (SABER) trained (3-head Skill)
+  GPR (SABER) trained (3-head Skill)
+
+[4/6] Extracting Liu vin93 charging segments...
+  Loading Liu vin93.csv...
+  Total rows: 1203513
+  Charging rows: 119991
+  Extracted 324 charging segments (>=20 rows)
+  Valid Liu segments: 324
+
+[4a/6] Running transfer adapter on Liu segments...
+  Mean shift severity: 143.89 (range [10.94, 1128.22])
+  Adapter flags: {'odometer_unit_validated': True, 'voltage_normalized_to_cell': True, 'current_scale_checked': True, 'soc_relative_coordinates': True}
+
+[4b/6] Source-target shift analysis...
+    duration_seconds: z=2545.5 (SEVERE) src=1270.00 tgt=3815.54
+    soc_delta: z=7.8 (SEVERE) src=6.07 tgt=56.39
+    odometer_end_km: z=59.7 (SEVERE) src=110431.71 tgt=3091829.63
+    mean_totalcurrent_a: z=1.8 (MODERATE) src=23.12 tgt=68.38
+    max_totalcurrent_a: z=2.7 (MODERATE) src=26.41 tgt=113.70
+    mean_totalvoltage_v: z=81.1 (SEVERE) src=85.25 tgt=380.43
+    max_totalvoltage_v: z=82.9 (SEVERE) src=85.77 tgt=398.43
+    voltage_span_v: z=5.9 (SEVERE) src=0.08 tgt=0.49
+    temp_span_c: z=6.1 (SEVERE) src=3.30 tgt=16.60
+    max_cell_imbalance_v: z=2.1 (MODERATE) src=0.03 tgt=0.11
+    charge_capacity_ah_proxy: z=7.2 (SEVERE) src=8.16 tgt=70.82
+    charge_curve_slope: z=32.8 (SEVERE) src=0.00 tgt=0.10
+    voltage_trend_slope: z=6.9 (SEVERE) src=0.01 tgt=0.10
+    voltage_rolling_std: z=7.0 (SEVERE) src=0.01 tgt=0.12
+    ic_peak_height: z=2.2 (MODERATE) src=47522.35 tgt=121889.75
+  Shift-gated: dropped ['soc_delta', 'odometer_end_km', 'voltage_span_v', 'voltage_trend_slope', 'voltage_rolling_std'] (z > 3.0)
+  Final SABER features: 8/13
+  Retrained SABER models with shift-gated features (3-head Skill)
+
+[5/6] Predicting SOH on Liu segments...
+  SVR                  mean=0.8005 std=0.0000 range=[0.8005, 0.8005]
+  Random Forest        mean=0.7688 std=0.0772 range=[0.6442, 0.9214]
+  GPR                  mean=0.5000 std=0.0000 range=[0.5000, 0.5000]
+  CNN                  mean=0.5000 std=0.0000 range=[0.5000, 0.5000]
+  RNN                  mean=0.5875 std=0.1265 range=[0.5000, 0.8886]
+  LSTM                 mean=0.8057 std=0.0301 range=[0.7672, 0.8881]
+  3-Modal ResNet (local) mean=1.0000 std=0.0000 range=[1.0000, 1.0000]
+  RF (SABER)           mean=0.8082 std=0.0591 range=[0.6337, 0.9411]
+  GB (SABER)           mean=0.8181 std=0.0883 range=[0.5082, 0.9618]
+  SVR (SABER)          mean=0.9340 std=0.1655 range=[0.5000, 1.0000]
+  GPR (SABER)          mean=0.9350 std=0.1658 range=[0.5000, 1.0000]
+
+[6/6] Running LLM audit on Liu segments (5 reports)...
+  LLM audit 1/5: segment 0 (SOH=0.9411)
+  LLM audit 2/5: segment 99 (SOH=0.8091)
+  LLM audit 3/5: segment 112 (SOH=0.7528)
+  LLM audit 4/5: segment 144 (SOH=0.6337)
+  LLM audit 5/5: segment 231 (SOH=0.8711)
+
+==========================================================================================
+TABLE 2: Cross-Dataset Evaluation Setup
+==========================================================================================
+  Source dataset:       Lu et al. (battery_dataset1)
+  Target dataset:       Liu et al. (vin93.csv)
+  Source vehicles:      121
+  Target vehicles:      1 (vin93)
+  Source train segs:    744
+  Target test segs:     324
+  Label type:           proxy (source) / none (target)
+  Protocol overlap:     partial (different cell count: 22 vs 96)
+  Result type:          TRANSFER ANALYSIS (no target labels)
+
+==========================================================================================
+TABLE 3: Cross-Dataset Transfer Summary (no ground-truth labels)
+==========================================================================================
+Model                Framework    N      SOH Mean   SOH Std    Spread     Q25      Q50      Q75     
+------------------------------------------------------------------------------------------
+SVR                  standalone   324    0.8005     0.0        0.0        0.8005   0.8005   0.8005  
+Random Forest        standalone   324    0.7688     0.0772     0.2772     0.669    0.7739   0.8461  
+GPR                  standalone   324    0.5        0.0        0.0        0.5      0.5      0.5     
+3-Modal ResNet (local) standalone_dl 324    1.0        0.0        0.0        1.0      1.0      1.0     
+RNN                  standalone_dl 324    0.5875     0.1265     0.3886     0.5      0.5      0.6561  
+CNN                  standalone_dl 324    0.5        0.0        0.0        0.5      0.5      0.5     
+LSTM                 standalone_dl 324    0.8057     0.0301     0.1209     0.7842   0.795    0.8183  
+SVR (SABER)          saber_skill  324    0.934      0.1655     0.5        0.9937   1.0      1.0     
+RF (SABER)           saber_skill  324    0.8082     0.0591     0.3074     0.7528   0.809    0.871   
+GB (SABER)           saber_skill  324    0.8181     0.0883     0.4536     0.7956   0.8435   0.8775  
+GPR (SABER)          saber_skill  324    0.935      0.1658     0.5        1.0      1.0      1.0     
+  ⚠️  SVR: COLLAPSE DETECTED (std=0.0, spread=0.0)
+       → Do NOT interpret low std as stability. This is constant-output failure.
+  ⚠️  GPR: COLLAPSE DETECTED (std=0.0, spread=0.0)
+       → Do NOT interpret low std as stability. This is constant-output failure.
+  ⚠️  CNN: COLLAPSE DETECTED (std=0.0, spread=0.0)
+       → Do NOT interpret low std as stability. This is constant-output failure.
+  ⚠️  3-Modal ResNet (local): COLLAPSE DETECTED (std=0.0, spread=0.0)
+       → Do NOT interpret low std as stability. This is constant-output failure.
+
+  IMPORTANT: This is a TRANSFER ANALYSIS, not a benchmark.
+  No ground-truth SOH labels exist for the Liu vin93 target vehicle.
+  SOH Mean cannot be interpreted as accuracy without ground truth.
+  Spread measures distributional variation — not quality alone:
+    • near-zero spread = OOD collapse (SVR, GPR, CNN, 3-Modal ResNet)
+    • very high spread may = over-sensitivity (SVR SABER: 0.440)
+    • moderate spread with reasonable mean = best transfer candidate
+  RF (SABER) is the most balanced transfer candidate:
+    mean=0.78, spread=0.25, no collapse, shift-gated features
+
+Results saved: /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260329_abser_rerun_1000/raw/cross_dataset/cross_dataset_results.json
+
+Generating charts...
+  Saved: /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260329_abser_rerun_1000/raw/cross_dataset/fig_cross_dataset_boxplot.png
+  Saved: /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260329_abser_rerun_1000/raw/cross_dataset/fig_cross_dataset_spread.png
+  Saved: /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260329_abser_rerun_1000/raw/cross_dataset/fig_cross_dataset_timeline.png
+  Exported 10 audit reports
+
+Done!

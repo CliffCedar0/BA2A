@@ -1,0 +1,8 @@
+Variant,MAPE(%),RMSE,Max AE
+Prior only,2.4164,0.02897,0.069589
+Tabular only,0.808,0.012703,0.088745
+Sequence only,1.963,0.023705,0.073377
+Prior + Tabular,1.4582,0.018938,0.059814
+Prior + Sequence,2.1181,0.025372,0.062401
+Tabular + Sequence,1.2613,0.016656,0.077727
+All three (blended),0.808,0.012703,0.088745

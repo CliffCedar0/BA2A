@@ -1,0 +1,12 @@
+Model,Framework,Segments,MAPE(%),RMSE,Max AE,SOH Mean,SOH Std,Spread,Unique Ratio,Collapse
+SVR,standalone,324,N/A,N/A,N/A,0.8005,0.0,0.0,0.0031,YES
+Random Forest,standalone,324,N/A,N/A,N/A,0.7688,0.0772,0.2772,0.6821,No
+GPR,standalone,324,N/A,N/A,N/A,0.5,0.0,0.0,0.0031,YES
+CNN,standalone_dl,324,N/A,N/A,N/A,0.5,0.0,0.0,0.0031,YES
+RNN,standalone_dl,324,N/A,N/A,N/A,0.5875,0.1265,0.3886,0.4537,No
+LSTM,standalone_dl,324,N/A,N/A,N/A,0.8057,0.0301,0.1209,0.8241,No
+3-Modal ResNet (local),standalone_dl,324,N/A,N/A,N/A,1.0,0.0,0.0,0.0031,YES
+RF (SABER),saber_skill,324,N/A,N/A,N/A,0.8082,0.0591,0.3074,0.8519,No
+GB (SABER),saber_skill,324,N/A,N/A,N/A,0.8181,0.0883,0.4536,0.9043,No
+SVR (SABER),saber_skill,324,N/A,N/A,N/A,0.934,0.1655,0.5,0.1698,No
+GPR (SABER),saber_skill,324,N/A,N/A,N/A,0.935,0.1658,0.5,0.1235,No

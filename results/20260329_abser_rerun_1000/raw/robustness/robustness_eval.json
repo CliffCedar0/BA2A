@@ -1,0 +1,1225 @@
+{
+  "config": {
+    "n_seeds": 3,
+    "seeds": [
+      42,
+      123,
+      7
+    ],
+    "corruption_fraction": 0.2,
+    "missingness_fraction": 0.2,
+    "n_test": 135,
+    "n_train": 744,
+    "n_val": 121,
+    "n_selected_features": 13,
+    "selected_features": [
+      "soc_start",
+      "soc_end",
+      "soc_delta",
+      "odometer_end_km",
+      "max_totalcurrent_a",
+      "voltage_span_v",
+      "mean_probe_temp_c",
+      "max_cell_imbalance_v",
+      "capacity_decay_rate",
+      "resistance_proxy",
+      "charge_curve_slope",
+      "voltage_trend_slope",
+      "voltage_rolling_std"
+    ]
+  },
+  "aggregated_results": {
+    "SVR(SABER)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 1.292,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0188,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.1268,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 4.606,
+          "std": 0.5091
+        },
+        "RMSE": {
+          "mean": 0.0707,
+          "std": 0.0089
+        },
+        "Max_AE": {
+          "mean": 0.3232,
+          "std": 0.0138
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.9015,
+          "std": 0.0398
+        },
+        "RMSE": {
+          "mean": 0.0251,
+          "std": 0.0008
+        },
+        "Max_AE": {
+          "mean": 0.1201,
+          "std": 0.0159
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 2.3954,
+          "std": 0.2338
+        },
+        "RMSE": {
+          "mean": 0.0431,
+          "std": 0.0046
+        },
+        "Max_AE": {
+          "mean": 0.3056,
+          "std": 0.0143
+        }
+      }
+    },
+    "RF(SABER)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 0.808,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0127,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0887,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 1.9474,
+          "std": 0.3018
+        },
+        "RMSE": {
+          "mean": 0.0281,
+          "std": 0.0046
+        },
+        "Max_AE": {
+          "mean": 0.118,
+          "std": 0.0176
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.2802,
+          "std": 0.0593
+        },
+        "RMSE": {
+          "mean": 0.0175,
+          "std": 0.0009
+        },
+        "Max_AE": {
+          "mean": 0.081,
+          "std": 0.0115
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 1.3618,
+          "std": 0.0244
+        },
+        "RMSE": {
+          "mean": 0.019,
+          "std": 0.0005
+        },
+        "Max_AE": {
+          "mean": 0.0818,
+          "std": 0.0098
+        }
+      }
+    },
+    "GB(SABER)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 1.0893,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0159,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0963,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 2.6459,
+          "std": 0.3729
+        },
+        "RMSE": {
+          "mean": 0.0358,
+          "std": 0.0044
+        },
+        "Max_AE": {
+          "mean": 0.1414,
+          "std": 0.0152
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.5303,
+          "std": 0.0198
+        },
+        "RMSE": {
+          "mean": 0.0198,
+          "std": 0.0006
+        },
+        "Max_AE": {
+          "mean": 0.0849,
+          "std": 0.0109
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 1.7125,
+          "std": 0.0583
+        },
+        "RMSE": {
+          "mean": 0.0245,
+          "std": 0.0011
+        },
+        "Max_AE": {
+          "mean": 0.1234,
+          "std": 0.0015
+        }
+      }
+    },
+    "XGB(SABER)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 0.9977,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0139,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0781,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 2.5003,
+          "std": 0.4026
+        },
+        "RMSE": {
+          "mean": 0.034,
+          "std": 0.0046
+        },
+        "Max_AE": {
+          "mean": 0.1375,
+          "std": 0.0128
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.4711,
+          "std": 0.0362
+        },
+        "RMSE": {
+          "mean": 0.0185,
+          "std": 0.0005
+        },
+        "Max_AE": {
+          "mean": 0.0686,
+          "std": 0.0022
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 1.7112,
+          "std": 0.0839
+        },
+        "RMSE": {
+          "mean": 0.0258,
+          "std": 0.0015
+        },
+        "Max_AE": {
+          "mean": 0.159,
+          "std": 0.0073
+        }
+      }
+    },
+    "GPR(SABER)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 0.9078,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0124,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0738,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 9.1515,
+          "std": 1.0422
+        },
+        "RMSE": {
+          "mean": 0.146,
+          "std": 0.0145
+        },
+        "Max_AE": {
+          "mean": 0.4836,
+          "std": 0.0116
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.6898,
+          "std": 0.0356
+        },
+        "RMSE": {
+          "mean": 0.0246,
+          "std": 0.0005
+        },
+        "Max_AE": {
+          "mean": 0.1203,
+          "std": 0.0031
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 2.5126,
+          "std": 0.3478
+        },
+        "RMSE": {
+          "mean": 0.0595,
+          "std": 0.0089
+        },
+        "Max_AE": {
+          "mean": 0.4423,
+          "std": 0.0268
+        }
+      }
+    },
+    "LSTM(SABER)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 1.049,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0143,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0945,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 2.7287,
+          "std": 0.4025
+        },
+        "RMSE": {
+          "mean": 0.0366,
+          "std": 0.0053
+        },
+        "Max_AE": {
+          "mean": 0.1704,
+          "std": 0.0242
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.5103,
+          "std": 0.0251
+        },
+        "RMSE": {
+          "mean": 0.0192,
+          "std": 0.0007
+        },
+        "Max_AE": {
+          "mean": 0.0836,
+          "std": 0.0134
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 1.6906,
+          "std": 0.0501
+        },
+        "RMSE": {
+          "mean": 0.0238,
+          "std": 0.0009
+        },
+        "Max_AE": {
+          "mean": 0.1254,
+          "std": 0.0046
+        }
+      }
+    }
+  },
+  "robustness_summaries": {
+    "SVR(SABER)": {
+      "clean_baseline": {
+        "MAPE_%": 1.292,
+        "RMSE": 0.0188,
+        "Max_AE": 0.1268
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 4.606,
+            "RMSE": 0.0707,
+            "Max_AE": 0.3232
+          },
+          "degradation": {
+            "MAPE_%": 3.565,
+            "RMSE": 3.7606,
+            "Max_AE": 2.5489
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.9015,
+            "RMSE": 0.0251,
+            "Max_AE": 0.1201
+          },
+          "degradation": {
+            "MAPE_%": 1.4717,
+            "RMSE": 1.3351,
+            "Max_AE": 0.9472
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 2.3954,
+            "RMSE": 0.0431,
+            "Max_AE": 0.3056
+          },
+          "degradation": {
+            "MAPE_%": 1.854,
+            "RMSE": 2.2926,
+            "Max_AE": 2.4101
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -0.8103,
+        "RMSE": -2.8571,
+        "Max_AE": 27.6866
+      }
+    },
+    "RF(SABER)": {
+      "clean_baseline": {
+        "MAPE_%": 0.808,
+        "RMSE": 0.0127,
+        "Max_AE": 0.0887
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 1.9474,
+            "RMSE": 0.0281,
+            "Max_AE": 0.118
+          },
+          "degradation": {
+            "MAPE_%": 2.4101,
+            "RMSE": 2.2126,
+            "Max_AE": 1.3303
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.2802,
+            "RMSE": 0.0175,
+            "Max_AE": 0.081
+          },
+          "degradation": {
+            "MAPE_%": 1.5844,
+            "RMSE": 1.378,
+            "Max_AE": 0.9132
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 1.3618,
+            "RMSE": 0.019,
+            "Max_AE": 0.0818
+          },
+          "degradation": {
+            "MAPE_%": 1.6854,
+            "RMSE": 1.4961,
+            "Max_AE": 0.9222
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -0.1728,
+        "RMSE": -0.3125,
+        "Max_AE": 0.1039
+      }
+    },
+    "GB(SABER)": {
+      "clean_baseline": {
+        "MAPE_%": 1.0893,
+        "RMSE": 0.0159,
+        "Max_AE": 0.0963
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 2.6459,
+            "RMSE": 0.0358,
+            "Max_AE": 0.1414
+          },
+          "degradation": {
+            "MAPE_%": 2.429,
+            "RMSE": 2.2516,
+            "Max_AE": 1.4683
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.5303,
+            "RMSE": 0.0198,
+            "Max_AE": 0.0849
+          },
+          "degradation": {
+            "MAPE_%": 1.4048,
+            "RMSE": 1.2453,
+            "Max_AE": 0.8816
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 1.7125,
+            "RMSE": 0.0245,
+            "Max_AE": 0.1234
+          },
+          "degradation": {
+            "MAPE_%": 1.5721,
+            "RMSE": 1.5409,
+            "Max_AE": 1.2814
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -0.4132,
+        "RMSE": -1.2051,
+        "Max_AE": 3.3772
+      }
+    },
+    "XGB(SABER)": {
+      "clean_baseline": {
+        "MAPE_%": 0.9977,
+        "RMSE": 0.0139,
+        "Max_AE": 0.0781
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 2.5003,
+            "RMSE": 0.034,
+            "Max_AE": 0.1375
+          },
+          "degradation": {
+            "MAPE_%": 2.5061,
+            "RMSE": 2.446,
+            "Max_AE": 1.7606
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.4711,
+            "RMSE": 0.0185,
+            "Max_AE": 0.0686
+          },
+          "degradation": {
+            "MAPE_%": 1.4745,
+            "RMSE": 1.3309,
+            "Max_AE": 0.8784
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 1.7112,
+            "RMSE": 0.0258,
+            "Max_AE": 0.159
+          },
+          "degradation": {
+            "MAPE_%": 1.7151,
+            "RMSE": 1.8561,
+            "Max_AE": 2.0359
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -0.5072,
+        "RMSE": -1.587,
+        "Max_AE": 9.5158
+      }
+    },
+    "GPR(SABER)": {
+      "clean_baseline": {
+        "MAPE_%": 0.9078,
+        "RMSE": 0.0124,
+        "Max_AE": 0.0738
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 9.1515,
+            "RMSE": 0.146,
+            "Max_AE": 0.4836
+          },
+          "degradation": {
+            "MAPE_%": 10.081,
+            "RMSE": 11.7742,
+            "Max_AE": 6.5528
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.6898,
+            "RMSE": 0.0246,
+            "Max_AE": 0.1203
+          },
+          "degradation": {
+            "MAPE_%": 1.8614,
+            "RMSE": 1.9839,
+            "Max_AE": 1.6301
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 2.5126,
+            "RMSE": 0.0595,
+            "Max_AE": 0.4423
+          },
+          "degradation": {
+            "MAPE_%": 2.7678,
+            "RMSE": 4.7984,
+            "Max_AE": 5.9932
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -1.0522,
+        "RMSE": -2.8607,
+        "Max_AE": -6.9247
+      }
+    },
+    "LSTM(SABER)": {
+      "clean_baseline": {
+        "MAPE_%": 1.049,
+        "RMSE": 0.0143,
+        "Max_AE": 0.0945
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 2.7287,
+            "RMSE": 0.0366,
+            "Max_AE": 0.1704
+          },
+          "degradation": {
+            "MAPE_%": 2.6012,
+            "RMSE": 2.5594,
+            "Max_AE": 1.8032
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.5103,
+            "RMSE": 0.0192,
+            "Max_AE": 0.0836
+          },
+          "degradation": {
+            "MAPE_%": 1.4398,
+            "RMSE": 1.3427,
+            "Max_AE": 0.8847
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 1.6906,
+            "RMSE": 0.0238,
+            "Max_AE": 0.1254
+          },
+          "degradation": {
+            "MAPE_%": 1.6116,
+            "RMSE": 1.6643,
+            "Max_AE": 1.327
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -0.3909,
+        "RMSE": -0.9388,
+        "Max_AE": 3.8349
+      }
+    }
+  },
+  "llm_audit_per_scenario": {
+    "Clean (baseline)": {
+      "SVR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.83454,
+        "path_a_traceability": 0.05399999999999999,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "RF(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8692,
+        "path_a_traceability": 0.01832,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "GB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.7937,
+        "path_a_traceability": 0.06532,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "XGB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8589,
+        "path_a_traceability": 0.01558,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "GPR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.89428,
+        "path_a_traceability": 0.05156000000000001,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "LSTM(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.7793,
+        "path_a_traceability": 0.077,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      }
+    },
+    "20% corruption": {
+      "SVR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8793599999999999,
+        "path_a_traceability": 0.07762,
+        "path_a_meta_coverage": 0.02942,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "RF(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.84536,
+        "path_a_traceability": 0.02654,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "GB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.87456,
+        "path_a_traceability": 0.03982,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "XGB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.86836,
+        "path_a_traceability": 0.021500000000000002,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "GPR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8837400000000001,
+        "path_a_traceability": 0.02942,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "LSTM(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.74994,
+        "path_a_traceability": 0.1014,
+        "path_a_meta_coverage": 0.02702,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      }
+    },
+    "20% missingness": {
+      "SVR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8152799999999999,
+        "path_a_traceability": 0.0511,
+        "path_a_meta_coverage": 0.05888,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "RF(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.88604,
+        "path_a_traceability": 0.047,
+        "path_a_meta_coverage": 0.03846,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "GB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.78124,
+        "path_a_traceability": 0.01876,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "XGB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8213600000000001,
+        "path_a_traceability": 0.04916,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "GPR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.81966,
+        "path_a_traceability": 0.050539999999999995,
+        "path_a_meta_coverage": 0.03572,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "LSTM(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.65958,
+        "path_a_traceability": 0.1202,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      }
+    },
+    "20% miss + LLM": {
+      "SVR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8479599999999999,
+        "path_a_traceability": 0.05576,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "RF(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.82568,
+        "path_a_traceability": 0.02556,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "GB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.81842,
+        "path_a_traceability": 0.07916,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "XGB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.75816,
+        "path_a_traceability": 0.02964,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "GPR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.7194,
+        "path_a_traceability": 0.08165999999999998,
+        "path_a_meta_coverage": 0.04,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      },
+      "LSTM(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.7433,
+        "path_a_traceability": 0.1135,
+        "path_a_meta_coverage": 0.0,
+        "path_b_hallucination": 0.0,
+        "path_b_traceability": 1.0,
+        "path_b_meta_coverage": 1.0
+      }
+    }
+  },
+  "audit_path_ablation_per_scenario": {
+    "Clean (baseline)": {
+      "SVR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.83454,
+        "path_a_traceability": 0.05399999999999999,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "RF(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8692,
+        "path_a_traceability": 0.01832,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "GB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.7937,
+        "path_a_traceability": 0.06532,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "XGB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8589,
+        "path_a_traceability": 0.01558,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "GPR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.89428,
+        "path_a_traceability": 0.05156000000000001,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "LSTM(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.7793,
+        "path_a_traceability": 0.077,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      }
+    },
+    "20% corruption": {
+      "SVR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8793599999999999,
+        "path_a_traceability": 0.07762,
+        "path_a_meta_coverage": 0.02942,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "RF(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.84536,
+        "path_a_traceability": 0.02654,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "GB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.87456,
+        "path_a_traceability": 0.03982,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "XGB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.86836,
+        "path_a_traceability": 0.021500000000000002,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "GPR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8837400000000001,
+        "path_a_traceability": 0.02942,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "LSTM(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.74994,
+        "path_a_traceability": 0.1014,
+        "path_a_meta_coverage": 0.02702,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      }
+    },
+    "20% missingness": {
+      "SVR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8152799999999999,
+        "path_a_traceability": 0.0511,
+        "path_a_meta_coverage": 0.05888,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "RF(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.88604,
+        "path_a_traceability": 0.047,
+        "path_a_meta_coverage": 0.03846,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "GB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.78124,
+        "path_a_traceability": 0.01876,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "XGB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8213600000000001,
+        "path_a_traceability": 0.04916,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "GPR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.81966,
+        "path_a_traceability": 0.050539999999999995,
+        "path_a_meta_coverage": 0.03572,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "LSTM(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.65958,
+        "path_a_traceability": 0.1202,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      }
+    },
+    "20% miss + LLM": {
+      "SVR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.8479599999999999,
+        "path_a_traceability": 0.05576,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "RF(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.82568,
+        "path_a_traceability": 0.02556,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "GB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.81842,
+        "path_a_traceability": 0.07916,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "XGB(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.75816,
+        "path_a_traceability": 0.02964,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "GPR(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.7194,
+        "path_a_traceability": 0.08165999999999998,
+        "path_a_meta_coverage": 0.04,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      },
+      "LSTM(SABER)": {
+        "n_reports": 5,
+        "path_a_hallucination": 0.7433,
+        "path_a_traceability": 0.1135,
+        "path_a_meta_coverage": 0.0,
+        "path_b_no_policy_hallucination": 0.0,
+        "path_b_no_policy_traceability": 1.0,
+        "path_b_no_policy_meta_coverage": 1.0,
+        "path_b_full_hallucination": 0.0,
+        "path_b_full_traceability": 1.0,
+        "path_b_full_meta_coverage": 1.0
+      }
+    }
+  }
+}
