@@ -1,0 +1,17 @@
+{
+  "project_root": "/Users/cliffcedar/.config/superpowers/worktrees/Battery_A2A_Framework/codex-abser-eval",
+  "run_root": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260329_abser_rerun_1000",
+  "raw_root": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260329_abser_rerun_1000/raw",
+  "summary_root": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260329_abser_rerun_1000/summary",
+  "report_root": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260329_abser_rerun_1000/report",
+  "logs_root": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260329_abser_rerun_1000/logs",
+  "sample_limit": 1000,
+  "llm_model": "qwen2.5:7b",
+  "include_baseline_robustness": false,
+  "source_results_dir": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260329_abser_rerun_1000/raw/source",
+  "cross_results_dir": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260329_abser_rerun_1000/raw/cross_dataset",
+  "robustness_results_dir": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260329_abser_rerun_1000/raw/robustness",
+  "timing_results_dir": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260329_abser_rerun_1000/raw/timing",
+  "report_md_path": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260329_abser_rerun_1000/report/experiment_report.md",
+  "appendix_md_path": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260329_abser_rerun_1000/report/experiment_appendix_tables.md"
+}

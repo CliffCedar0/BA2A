@@ -1,0 +1,32 @@
+{
+  "source_id": "CN_BATTERY_RECYCLING_NORM",
+  "doc_id": "CN_BATTERY_RECYCLING_NORM",
+  "title": "NEV Retired Power Battery Comprehensive Utilization Industry Norm Conditions",
+  "source_url": "https://www.miit.gov.cn/cms_files/filemanager/1226211233/attach/202410/8cee9eb9b5af4f7a8bb05880e552ac66.pdf",
+  "jurisdiction": "China",
+  "issuing_body": "Ministry of Industry and Information Technology",
+  "document_type": "regulator_guidance",
+  "authority_level": 3,
+  "domain_tags": [
+    "recycling_and_end_of_life",
+    "battery_safety"
+  ],
+  "fetch_mode": "web",
+  "enabled": true,
+  "effective_date": "2024-10-01",
+  "version_or_revision": "2024",
+  "accessed_at": "2026-03-29",
+  "sections": [
+    {
+      "citation": "recycle_1",
+      "heading": "Retired battery handling and utilization requirements",
+      "text": "The industry norm conditions for retired NEV power batteries emphasize traceable collection, safe handling, and compliant comprehensive utilization. Battery-health audit reports that discuss second-life suitability or end-of-life handling should therefore explicitly separate present-state SOH evidence from recycling or disposition recommendations.",
+      "domain_tags": [
+        "recycling_and_end_of_life",
+        "battery_safety"
+      ],
+      "obligation_level": "recommended",
+      "human_review_required": true
+    }
+  ]
+}

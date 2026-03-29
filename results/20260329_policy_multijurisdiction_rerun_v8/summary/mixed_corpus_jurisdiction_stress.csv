@@ -1,0 +1,3 @@
+Mode,Policy Citation Validity,Jurisdiction Consistency,Wrong-Jurisdiction Citation Rate,Decision-Gating Accuracy
+Path B-full (AU-routed),1.0,1.0,0.0,1.0
+Path B-full (mixed-corpus stress),1.0,0.6667,0.3333,1.0

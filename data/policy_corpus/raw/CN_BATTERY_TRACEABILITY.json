@@ -1,0 +1,45 @@
+{
+  "source_id": "CN_BATTERY_TRACEABILITY",
+  "doc_id": "CN_BATTERY_TRACEABILITY",
+  "title": "Interim Provisions on Traceability Management for Recycling and Utilization of Power Batteries for New Energy Vehicles (draft official text)",
+  "source_url": "https://www.miit.gov.cn/n1146295/n7281310/c7293615/part/7293619.pdf",
+  "jurisdiction": "China",
+  "issuing_body": "Ministry of Industry and Information Technology",
+  "document_type": "regulator_guidance",
+  "authority_level": 3,
+  "domain_tags": [
+    "consumer_disclosure",
+    "warranty_support",
+    "recycling_and_end_of_life"
+  ],
+  "fetch_mode": "web",
+  "enabled": true,
+  "effective_date": "2018-02-26",
+  "version_or_revision": "draft / official consultation text",
+  "accessed_at": "2026-03-29",
+  "sections": [
+    {
+      "citation": "trace_1",
+      "heading": "Traceability records across the battery lifecycle",
+      "text": "The MIIT traceability provisions require lifecycle records for new-energy-vehicle power batteries, including key identifiers, flow information, and recycling-linked traceability data. For battery-health audits, report authority increases when the diagnostic record can be tied to identifiable metadata and decreases when required lifecycle metadata is unavailable.",
+      "domain_tags": [
+        "consumer_disclosure",
+        "warranty_support"
+      ],
+      "obligation_level": "recommended",
+      "human_review_required": true
+    },
+    {
+      "citation": "trace_2",
+      "heading": "Limitations when traceability evidence is incomplete",
+      "text": "Where lifecycle traceability information is incomplete, downstream actors should avoid overstating compliance or disposal conclusions. This supports decision-gating language in audit reports: missing software version or balancing metadata should block stronger warranty or compliance assertions.",
+      "domain_tags": [
+        "consumer_disclosure",
+        "warranty_support",
+        "recycling_and_end_of_life"
+      ],
+      "obligation_level": "recommended",
+      "human_review_required": true
+    }
+  ]
+}

@@ -33,6 +33,8 @@ def run_audit_agent(
     jurisdiction: str = "Australia",
     retrieval_enabled: bool = True,
     policy_enabled: bool = True,
+    audit_mode: str = "path_b_full",
+    policy_routing_mode: str = "jurisdiction_routed",
 ) -> dict:
     """Top-level Audit Agent orchestrator with internal retrieval and policy skills.
 
@@ -44,7 +46,13 @@ def run_audit_agent(
       5. Score both reports
       6. Return structured result dict
     """
+    if audit_mode not in {"path_b_full", "path_b_no_policy"}:
+        raise ValueError(f"Unsupported audit_mode: {audit_mode}")
+    if policy_routing_mode not in {"jurisdiction_routed", "mixed_corpus_stress"}:
+        raise ValueError(f"Unsupported policy_routing_mode: {policy_routing_mode}")
+
     ep = evidence_package
+    policy_enabled_effective = bool(policy_enabled and policy_corpus is not None and audit_mode == "path_b_full")
 
     # ── 1. Retrieval support skill ──
     if retrieval_enabled and retrieval_index is not None:
@@ -60,9 +68,15 @@ def run_audit_agent(
         )
 
     # ── 2. Policy constraint skill ──
-    if policy_enabled and policy_corpus is not None:
+    if policy_enabled_effective:
         from .policy_retrieval import run_policy_constraint_skill
-        pc, gaps = run_policy_constraint_skill(ep, policy_corpus, jurisdiction, top_k=3)
+        pc, gaps = run_policy_constraint_skill(
+            ep,
+            policy_corpus,
+            jurisdiction,
+            top_k=3,
+            routing_mode=policy_routing_mode,
+        )
         ep["policy_context"] = pc
         ep["compliance_gaps"] = gaps
         _logger.info("Policy skill: %d hits, %d compliance gaps",
@@ -71,7 +85,9 @@ def run_audit_agent(
         if "policy_context" not in ep:
             from .policy_retrieval import build_policy_context_fallback
             ep["policy_context"] = build_policy_context_fallback(
-                jurisdiction, reason="policy_disabled" if not policy_enabled else "no_corpus_provided"
+                jurisdiction,
+                reason="policy_disabled" if audit_mode == "path_b_no_policy" or not policy_enabled else "no_corpus_provided",
+                routing_mode=policy_routing_mode,
             )
         if "compliance_gaps" not in ep:
             ep["compliance_gaps"] = []
@@ -89,10 +105,72 @@ def run_audit_agent(
     return {
         "vehicle_id": vehicle_id,
         "algorithm": algo,
+        "audit_mode": audit_mode,
+        "policy_enabled_effective": policy_enabled_effective,
+        "policy_routing_mode": policy_routing_mode,
         "unconstrained_report": unconstrained_report,
         "constrained_report": constrained_report,
         "path_a": path_a_scores,
         "path_b": path_b_scores,
+        "policy_eval_gold": _build_policy_eval_gold(ep, jurisdiction, policy_routing_mode),
+    }
+
+
+def _derive_decision_use(evidence_package: dict[str, object], compliance_gaps: list[dict] | None = None) -> str:
+    proto = evidence_package.get("protocol_binding", {}) or {}
+    ma = evidence_package.get("metadata_availability", {}) or {}
+    psc = evidence_package.get("present_state_confidence", evidence_package.get("overall_confidence", "MEDIUM"))
+    bms_ver = ma.get("bms_software_version", "unavailable")
+    bal_state = ma.get("balancing_state", "unavailable")
+    applicability = proto.get("applicability_status", "IN_PROTOCOL")
+    gaps = compliance_gaps if compliance_gaps is not None else list(evidence_package.get("compliance_gaps", []) or [])
+
+    has_warranty_blocking_gaps = any(
+        "warranty" in str(g.get("blocks_decision_type", "")).lower()
+        for g in gaps
+    )
+    if bms_ver == "unavailable" or bal_state == "unavailable":
+        return "not suitable for warranty decision"
+    if has_warranty_blocking_gaps:
+        return "not suitable for warranty decision"
+    if applicability not in ("IN_PROTOCOL", "In Protocol") or psc != "HIGH":
+        return "advisory only"
+    return "operational"
+
+
+def _build_policy_eval_gold(
+    evidence_package: dict[str, object],
+    jurisdiction: str,
+    policy_routing_mode: str,
+) -> dict[str, object]:
+    pc = dict(evidence_package.get("policy_context", {}) or {})
+    gaps = list(evidence_package.get("compliance_gaps", []) or [])
+    retrieved_hits = [
+        {
+            "title": hit.get("title"),
+            "section_citation": hit.get("section_citation"),
+            "jurisdiction": hit.get("jurisdiction", pc.get("jurisdiction", jurisdiction)),
+        }
+        for hit in pc.get("retrieved_hits", []) or []
+    ]
+    expected_policy_claims = 0
+    if retrieved_hits:
+        expected_policy_claims += 1
+    expected_policy_claims += min(2, len(gaps))
+    return {
+        "requested_jurisdiction": jurisdiction,
+        "policy_routing_mode": policy_routing_mode,
+        "retrieved_hits": retrieved_hits,
+        "compliance_gaps": [
+            {
+                "gap_id": gap.get("gap_id"),
+                "required_field": gap.get("required_field"),
+                "blocks_decision_type": gap.get("blocks_decision_type"),
+            }
+            for gap in gaps
+        ],
+        "decision_use_expected": _derive_decision_use(evidence_package, gaps),
+        "expected_policy_claims": expected_policy_claims,
     }
 
 

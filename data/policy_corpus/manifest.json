@@ -1,9 +1,13 @@
 {
   "corpus_version": "2.0.0",
-  "corpus_built_at": "2026-03-26T12:21:12.417762+00:00",
-  "jurisdiction": "Australia",
-  "n_sources": 12,
-  "n_chunks": 61,
+  "corpus_built_at": "2026-03-29T04:04:54.448085+00:00",
+  "jurisdiction": "Australia+China",
+  "jurisdictions": [
+    "Australia",
+    "China"
+  ],
+  "n_sources": 16,
+  "n_chunks": 68,
   "doc_ids": [
     "ACL_2010",
     "ACCC_CARS",
@@ -16,11 +20,129 @@
     "CHB_PROGRAM",
     "CEC_APPROVED",
     "PSA_BATTERIES",
-    "BCYCLE"
+    "BCYCLE",
+    "CN_AUTO_THREE_GUARANTEE",
+    "CN_GB38031_INTERP",
+    "CN_BATTERY_TRACEABILITY",
+    "CN_BATTERY_RECYCLING_NORM"
+  ],
+  "sources": [
+    {
+      "source_id": "ACL_2010",
+      "title": "Australian Consumer Law (Competition and Consumer Act 2010, Schedule 2)",
+      "source_url": "https://www.legislation.gov.au/C2004A00109/2022-07-01/text",
+      "jurisdiction": "Australia",
+      "issuing_body": "Australian Parliament"
+    },
+    {
+      "source_id": "ACCC_CARS",
+      "title": "ACCC Guidance: New and second-hand cars",
+      "source_url": "https://www.accc.gov.au/business/specific-products-and-activities/buying-hiring-and-repairing-cars",
+      "jurisdiction": "Australia",
+      "issuing_body": "Australian Competition and Consumer Commission"
+    },
+    {
+      "source_id": "RVSA_2018",
+      "title": "Road Vehicle Standards Act 2018",
+      "source_url": "https://www.legislation.gov.au/Series/C2021C00555",
+      "jurisdiction": "Australia",
+      "issuing_body": "Australian Parliament"
+    },
+    {
+      "source_id": "WHS_ACT_2011",
+      "title": "Work Health and Safety Act 2011",
+      "source_url": "https://www.legislation.gov.au/C2011A00137",
+      "jurisdiction": "Australia",
+      "issuing_body": "Australian Parliament"
+    },
+    {
+      "source_id": "WHS_REG_2011",
+      "title": "Work Health and Safety Regulations 2011",
+      "source_url": "https://www.legislation.gov.au/F2011L02664/latest/text",
+      "jurisdiction": "Australia",
+      "issuing_body": "Australian Parliament"
+    },
+    {
+      "source_id": "ADG_CODE",
+      "title": "Australian Dangerous Goods Code",
+      "source_url": "https://www.ntc.gov.au/codes-and-guidelines/australian-dangerous-goods-code",
+      "jurisdiction": "Australia",
+      "issuing_body": "National Transport Commission"
+    },
+    {
+      "source_id": "RWRA_2020",
+      "title": "Recycling and Waste Reduction Act 2020",
+      "source_url": "https://www.legislation.gov.au/C2020A00119/latest",
+      "jurisdiction": "Australia",
+      "issuing_body": "Australian Parliament"
+    },
+    {
+      "source_id": "DCCEEW_STEWARDSHIP",
+      "title": "DCCEEW Product Stewardship for Batteries",
+      "source_url": "https://www.dcceew.gov.au/environment/protection/waste/product-stewardship",
+      "jurisdiction": "Australia",
+      "issuing_body": "Department of Climate Change, Energy, the Environment and Water"
+    },
+    {
+      "source_id": "CHB_PROGRAM",
+      "title": "Cheaper Home Batteries Program",
+      "source_url": "https://www.dcceew.gov.au/energy/programs/cheaper-home-batteries/eligibility-information",
+      "jurisdiction": "Australia",
+      "issuing_body": "Department of Climate Change, Energy, the Environment and Water"
+    },
+    {
+      "source_id": "CEC_APPROVED",
+      "title": "Clean Energy Council Approved Batteries",
+      "source_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/batteries",
+      "jurisdiction": "Australia",
+      "issuing_body": "Clean Energy Council"
+    },
+    {
+      "source_id": "PSA_BATTERIES",
+      "title": "Product Safety Australia: Battery Safety Notices",
+      "source_url": "https://www.productsafety.gov.au/products/electronics-technology/batteries",
+      "jurisdiction": "Australia",
+      "issuing_body": "ACCC Product Safety"
+    },
+    {
+      "source_id": "BCYCLE",
+      "title": "B-cycle Battery Stewardship Scheme",
+      "source_url": "https://bcycle.com.au/",
+      "jurisdiction": "Australia",
+      "issuing_body": "Battery Stewardship Council"
+    },
+    {
+      "source_id": "CN_AUTO_THREE_GUARANTEE",
+      "title": "Regulation on Repair, Replacement and Return Liability for Household Automotive Products",
+      "source_url": "https://www.gov.cn/flfg/2013-01/15/content_2312609.htm",
+      "jurisdiction": "China",
+      "issuing_body": "State Council / AQSIQ publication via State Council portal"
+    },
+    {
+      "source_id": "CN_GB38031_INTERP",
+      "title": "MIIT Interpretation of GB 38031-2025 Safety Requirements for Power Batteries for Electric Vehicles",
+      "source_url": "https://www.miit.gov.cn/jgsj/zbys/qcgy/art/2025/art_7148fc8feb2f489a81f6bd26d0751210.html",
+      "jurisdiction": "China",
+      "issuing_body": "Ministry of Industry and Information Technology"
+    },
+    {
+      "source_id": "CN_BATTERY_TRACEABILITY",
+      "title": "Interim Provisions on Traceability Management for Recycling and Utilization of Power Batteries for New Energy Vehicles (draft official text)",
+      "source_url": "https://www.miit.gov.cn/n1146295/n7281310/c7293615/part/7293619.pdf",
+      "jurisdiction": "China",
+      "issuing_body": "Ministry of Industry and Information Technology"
+    },
+    {
+      "source_id": "CN_BATTERY_RECYCLING_NORM",
+      "title": "NEV Retired Power Battery Comprehensive Utilization Industry Norm Conditions",
+      "source_url": "https://www.miit.gov.cn/cms_files/filemanager/1226211233/attach/202410/8cee9eb9b5af4f7a8bb05880e552ac66.pdf",
+      "jurisdiction": "China",
+      "issuing_body": "Ministry of Industry and Information Technology"
+    }
   ],
   "embeddings_available": true,
   "embedding_model": "perplexity-ai/pplx-embed-context-v1-0.6b",
   "embedding_dim": 1024,
-  "policy_index_version": "v2-au-seed",
-  "note": "Advisory only. This corpus is a structured snapshot of publicly referenced Australian policy sources relevant to battery health audits.  It does not constitute legal advice."
+  "policy_index_version": "v3-au-cn-seed",
+  "note": "Advisory only. This corpus is a structured snapshot of publicly referenced Australian and Chinese policy sources relevant to battery health audits. It does not constitute legal advice."
 }

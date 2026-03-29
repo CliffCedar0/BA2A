@@ -31,6 +31,12 @@ warnings.filterwarnings("ignore")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+try:
+    from tqdm.auto import tqdm
+except Exception:  # pragma: no cover - fallback when tqdm is unavailable
+    def tqdm(iterable=None, *args, **kwargs):
+        return iterable
+
 
 def _parse_optional_sample_limit(raw: str | None) -> int | None:
     if raw is None:
@@ -1171,16 +1177,33 @@ def build_evidence_package(rec, y_pred, y_std, algo_family, importance=None,
     }
 
 
-def run_llm_audit(evidence_packages, n_audit=10, retrieval_index=None, policy_corpus=None):
+def run_llm_audit(
+    evidence_packages,
+    n_audit=10,
+    retrieval_index=None,
+    policy_corpus=None,
+    audit_mode="path_b_full",
+    policy_routing_mode="jurisdiction_routed",
+    progress_label="LLM audit",
+):
     from batteryclaw.audit_agent import run_audit_agent
     rng = np.random.RandomState(123)
     sample_idx = rng.choice(len(evidence_packages), min(n_audit, len(evidence_packages)), replace=False)
 
     results = []
-    for i, idx in enumerate(sample_idx):
+    progress = tqdm(
+        list(enumerate(sample_idx)),
+        total=len(sample_idx),
+        desc=progress_label,
+        leave=False,
+    )
+    for i, idx in progress:
         ep = evidence_packages[idx]
         vid = ep["input_segment_metadata"]["vehicle_id"]
-        print(f"    LLM audit {i+1}/{n_audit}: {vid}")
+        if hasattr(progress, "set_postfix_str"):
+            progress.set_postfix_str(str(vid))
+        else:
+            print(f"    {progress_label} {i+1}/{n_audit}: {vid}")
         try:
             result = run_audit_agent(
                 ep, vid, status="ok",
@@ -1188,6 +1211,8 @@ def run_llm_audit(evidence_packages, n_audit=10, retrieval_index=None, policy_co
                 policy_corpus=policy_corpus,
                 retrieval_enabled=retrieval_index is not None,
                 policy_enabled=policy_corpus is not None,
+                audit_mode=audit_mode,
+                policy_routing_mode=policy_routing_mode,
             )
             results.append(result)
         except Exception as e:

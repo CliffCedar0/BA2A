@@ -1,0 +1,43 @@
+{
+  "source_id": "CN_AUTO_THREE_GUARANTEE",
+  "doc_id": "CN_AUTO_THREE_GUARANTEE",
+  "title": "Regulation on Repair, Replacement and Return Liability for Household Automotive Products",
+  "source_url": "https://www.gov.cn/flfg/2013-01/15/content_2312609.htm",
+  "jurisdiction": "China",
+  "issuing_body": "State Council / AQSIQ publication via State Council portal",
+  "document_type": "statute",
+  "authority_level": 1,
+  "domain_tags": [
+    "consumer_disclosure",
+    "warranty_support"
+  ],
+  "fetch_mode": "web",
+  "enabled": true,
+  "effective_date": "2013-10-01",
+  "version_or_revision": "2013",
+  "accessed_at": "2026-03-29",
+  "sections": [
+    {
+      "citation": "art_1",
+      "heading": "Consumer protection and three-guarantee responsibility",
+      "text": "China's household vehicle three-guarantee regulation requires sellers, repairers, and manufacturers to honor repair, replacement, and return obligations for household automotive products. For battery-health audits, this creates a governance basis for warranty-facing statements: the report should clearly separate operational findings from conclusions that would trigger repair, replacement, or return responsibility.",
+      "domain_tags": [
+        "consumer_disclosure",
+        "warranty_support"
+      ],
+      "obligation_level": "mandatory",
+      "human_review_required": true
+    },
+    {
+      "citation": "art_8",
+      "heading": "Information disclosure and record-keeping expectations",
+      "text": "The regulation expects automotive product operators to maintain service records and provide accurate product information to consumers. In battery-health reporting, missing key diagnostic metadata should be disclosed as a limitation rather than used to support warranty-grade conclusions.",
+      "domain_tags": [
+        "consumer_disclosure",
+        "warranty_support"
+      ],
+      "obligation_level": "mandatory",
+      "human_review_required": true
+    }
+  ]
+}

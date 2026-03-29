@@ -46,7 +46,12 @@ def _load_embed_model():
     try:
         from sentence_transformers import SentenceTransformer
         logger.info(f"Loading embedding model: {_embed_model_name}")
-        _embed_model = SentenceTransformer(_embed_model_name, trust_remote_code=True)
+        _embed_model = SentenceTransformer(
+            _embed_model_name,
+            trust_remote_code=True,
+            model_kwargs={"trust_remote_code": True},
+            tokenizer_kwargs={"trust_remote_code": True},
+        )
         logger.info("Embedding model loaded successfully")
         return _embed_model
     except Exception as e:

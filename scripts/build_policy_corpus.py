@@ -35,6 +35,12 @@ from typing import Any
 
 import numpy as np
 
+try:
+    from tqdm.auto import tqdm
+except Exception:  # pragma: no cover - fallback when tqdm is unavailable
+    def tqdm(iterable=None, *args, **kwargs):
+        return iterable
+
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
@@ -62,7 +68,12 @@ def _try_load_embed_model():
     """Attempt to load the embedding model; return None on failure."""
     try:
         from sentence_transformers import SentenceTransformer
-        model = SentenceTransformer(_EMBED_MODEL_NAME, trust_remote_code=True)
+        model = SentenceTransformer(
+            _EMBED_MODEL_NAME,
+            trust_remote_code=True,
+            model_kwargs={"trust_remote_code": True},
+            tokenizer_kwargs={"trust_remote_code": True},
+        )
         logger.info("Loaded embedding model: %s", _EMBED_MODEL_NAME)
         return model
     except Exception as exc:
@@ -77,7 +88,7 @@ def _embed_texts(model, texts: list[str]) -> np.ndarray | None:
     if model is None:
         return None
     try:
-        return model.encode(texts, normalize_embeddings=True)
+        return model.encode(texts, normalize_embeddings=True, show_progress_bar=True)
     except Exception as exc:
         logger.warning("Embedding failed: %s", exc)
         return None
@@ -642,6 +653,166 @@ SOURCE_REGISTRY: list[dict[str, Any]] = [
     },
 ]
 
+SOURCE_REGISTRY += [
+    {
+        "source_id": "CN_AUTO_THREE_GUARANTEE",
+        "doc_id": "CN_AUTO_THREE_GUARANTEE",
+        "title": "Regulation on Repair, Replacement and Return Liability for Household Automotive Products",
+        "source_url": "https://www.gov.cn/flfg/2013-01/15/content_2312609.htm",
+        "jurisdiction": "China",
+        "issuing_body": "State Council / AQSIQ publication via State Council portal",
+        "document_type": "statute",
+        "authority_level": 1,
+        "domain_tags": ["consumer_disclosure", "warranty_support"],
+        "fetch_mode": "web",
+        "enabled": True,
+        "effective_date": "2013-10-01",
+        "version_or_revision": "2013",
+        "accessed_at": "",
+        "sections": [
+            {
+                "citation": "art_1",
+                "heading": "Consumer protection and three-guarantee responsibility",
+                "text": (
+                    "China's household vehicle three-guarantee regulation requires sellers, repairers, and manufacturers "
+                    "to honor repair, replacement, and return obligations for household automotive products. "
+                    "For battery-health audits, this creates a governance basis for warranty-facing statements: the report "
+                    "should clearly separate operational findings from conclusions that would trigger repair, replacement, "
+                    "or return responsibility."
+                ),
+                "domain_tags": ["consumer_disclosure", "warranty_support"],
+                "obligation_level": "mandatory",
+                "human_review_required": True,
+            },
+            {
+                "citation": "art_8",
+                "heading": "Information disclosure and record-keeping expectations",
+                "text": (
+                    "The regulation expects automotive product operators to maintain service records and provide accurate product information "
+                    "to consumers. In battery-health reporting, missing key diagnostic metadata should be disclosed as a limitation rather than "
+                    "used to support warranty-grade conclusions."
+                ),
+                "domain_tags": ["consumer_disclosure", "warranty_support"],
+                "obligation_level": "mandatory",
+                "human_review_required": True,
+            },
+        ],
+    },
+    {
+        "source_id": "CN_GB38031_INTERP",
+        "doc_id": "CN_GB38031_INTERP",
+        "title": "MIIT Interpretation of GB 38031-2025 Safety Requirements for Power Batteries for Electric Vehicles",
+        "source_url": "https://www.miit.gov.cn/jgsj/zbys/qcgy/art/2025/art_7148fc8feb2f489a81f6bd26d0751210.html",
+        "jurisdiction": "China",
+        "issuing_body": "Ministry of Industry and Information Technology",
+        "document_type": "regulator_guidance",
+        "authority_level": 3,
+        "domain_tags": ["battery_safety", "product_recall_and_product_safety"],
+        "fetch_mode": "web",
+        "enabled": True,
+        "effective_date": "2025-03-28",
+        "version_or_revision": "2025",
+        "accessed_at": "",
+        "sections": [
+            {
+                "citation": "interp_1",
+                "heading": "Thermal runaway and safety event prevention",
+                "text": (
+                    "The MIIT interpretation of GB 38031-2025 emphasizes that traction-battery safety management must prevent thermal runaway, "
+                    "internal short-circuit propagation, and hazardous events across the battery system. For audit reports, safety flags, abnormal "
+                    "temperature behavior, and severe quality warnings should be escalated as safety-relevant evidence rather than treated as routine variance."
+                ),
+                "domain_tags": ["battery_safety", "product_recall_and_product_safety"],
+                "obligation_level": "mandatory",
+                "human_review_required": True,
+            },
+            {
+                "citation": "interp_2",
+                "heading": "Evidence sufficiency for safety-facing conclusions",
+                "text": (
+                    "The interpretation stresses test evidence, traceability, and system-level verification for battery safety claims. "
+                    "Battery audit conclusions that imply safety compliance should therefore be supported by explicit evidence references and should downgrade "
+                    "decision use when critical metadata or quality signals are missing."
+                ),
+                "domain_tags": ["battery_safety"],
+                "obligation_level": "mandatory",
+                "human_review_required": True,
+            },
+        ],
+    },
+    {
+        "source_id": "CN_BATTERY_TRACEABILITY",
+        "doc_id": "CN_BATTERY_TRACEABILITY",
+        "title": "Interim Provisions on Traceability Management for Recycling and Utilization of Power Batteries for New Energy Vehicles (draft official text)",
+        "source_url": "https://www.miit.gov.cn/n1146295/n7281310/c7293615/part/7293619.pdf",
+        "jurisdiction": "China",
+        "issuing_body": "Ministry of Industry and Information Technology",
+        "document_type": "regulator_guidance",
+        "authority_level": 3,
+        "domain_tags": ["consumer_disclosure", "warranty_support", "recycling_and_end_of_life"],
+        "fetch_mode": "web",
+        "enabled": True,
+        "effective_date": "2018-02-26",
+        "version_or_revision": "draft / official consultation text",
+        "accessed_at": "",
+        "sections": [
+            {
+                "citation": "trace_1",
+                "heading": "Traceability records across the battery lifecycle",
+                "text": (
+                    "The MIIT traceability provisions require lifecycle records for new-energy-vehicle power batteries, including key identifiers, "
+                    "flow information, and recycling-linked traceability data. For battery-health audits, report authority increases when the diagnostic "
+                    "record can be tied to identifiable metadata and decreases when required lifecycle metadata is unavailable."
+                ),
+                "domain_tags": ["consumer_disclosure", "warranty_support"],
+                "obligation_level": "recommended",
+                "human_review_required": True,
+            },
+            {
+                "citation": "trace_2",
+                "heading": "Limitations when traceability evidence is incomplete",
+                "text": (
+                    "Where lifecycle traceability information is incomplete, downstream actors should avoid overstating compliance or disposal conclusions. "
+                    "This supports decision-gating language in audit reports: missing software version or balancing metadata should block stronger warranty or compliance assertions."
+                ),
+                "domain_tags": ["consumer_disclosure", "warranty_support", "recycling_and_end_of_life"],
+                "obligation_level": "recommended",
+                "human_review_required": True,
+            },
+        ],
+    },
+    {
+        "source_id": "CN_BATTERY_RECYCLING_NORM",
+        "doc_id": "CN_BATTERY_RECYCLING_NORM",
+        "title": "NEV Retired Power Battery Comprehensive Utilization Industry Norm Conditions",
+        "source_url": "https://www.miit.gov.cn/cms_files/filemanager/1226211233/attach/202410/8cee9eb9b5af4f7a8bb05880e552ac66.pdf",
+        "jurisdiction": "China",
+        "issuing_body": "Ministry of Industry and Information Technology",
+        "document_type": "regulator_guidance",
+        "authority_level": 3,
+        "domain_tags": ["recycling_and_end_of_life", "battery_safety"],
+        "fetch_mode": "web",
+        "enabled": True,
+        "effective_date": "2024-10-01",
+        "version_or_revision": "2024",
+        "accessed_at": "",
+        "sections": [
+            {
+                "citation": "recycle_1",
+                "heading": "Retired battery handling and utilization requirements",
+                "text": (
+                    "The industry norm conditions for retired NEV power batteries emphasize traceable collection, safe handling, and compliant comprehensive utilization. "
+                    "Battery-health audit reports that discuss second-life suitability or end-of-life handling should therefore explicitly separate present-state SOH evidence "
+                    "from recycling or disposition recommendations."
+                ),
+                "domain_tags": ["recycling_and_end_of_life", "battery_safety"],
+                "obligation_level": "recommended",
+                "human_review_required": True,
+            },
+        ],
+    },
+]
+
 
 # ---------------------------------------------------------------------------
 # Web fetch -- best-effort, fails gracefully to synthetic chunks
@@ -718,7 +889,7 @@ def _try_parse_legislation_sections(html: str) -> list[dict] | None:
 def _write_raw_snapshots(sources: list[dict]) -> None:
     """Write one raw JSON snapshot per source document."""
     _RAW_DIR.mkdir(parents=True, exist_ok=True)
-    for src in sources:
+    for src in tqdm(sources, desc="Write raw snapshots", leave=False):
         path = _RAW_DIR / f"{src['source_id']}.json"
         with open(path, "w") as fh:
             json.dump(src, fh, indent=2, ensure_ascii=False)
@@ -733,7 +904,7 @@ def _fetch_and_enrich_sources(sources: list[dict]) -> list[dict]:
     """
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
     enriched = []
-    for src in sources:
+    for src in tqdm(sources, desc="Fetch policy sources", leave=False):
         if not src.get("enabled", True):
             logger.info("  Skipping disabled source: %s", src["source_id"])
             continue
@@ -782,7 +953,7 @@ def _parse_chunks(sources: list[dict]) -> list[dict]:
     """Parse sources into citation-aware chunk dicts (flat list)."""
     chunks: list[dict] = []
     global_order = 0
-    for src in sources:
+    for src in tqdm(sources, desc="Parse policy chunks", leave=False):
         for sec in src["sections"]:
             chunk_id = f"{src['doc_id']}_{sec['citation']}"
             chunks.append({
@@ -858,21 +1029,33 @@ def _write_manifest(
     """Write manifest.json with corpus metadata."""
     now = datetime.datetime.now(datetime.timezone.utc).isoformat()
     doc_ids = [s["doc_id"] for s in sources]
+    jurisdictions = sorted({s["jurisdiction"] for s in sources})
     manifest = {
         "corpus_version": "2.0.0",
         "corpus_built_at": now,
-        "jurisdiction": "Australia",
+        "jurisdiction": "Australia+China" if len(jurisdictions) > 1 else jurisdictions[0],
+        "jurisdictions": jurisdictions,
         "n_sources": len(sources),
         "n_chunks": build_info["n_chunks"],
         "doc_ids": doc_ids,
+        "sources": [
+            {
+                "source_id": s["source_id"],
+                "title": s["title"],
+                "source_url": s["source_url"],
+                "jurisdiction": s["jurisdiction"],
+                "issuing_body": s["issuing_body"],
+            }
+            for s in sources
+        ],
         "embeddings_available": build_info["embeddings_available"],
         "embedding_model": build_info["embedding_model"],
         "embedding_dim": build_info["embedding_dim"],
-        "policy_index_version": "v2-au-seed",
+        "policy_index_version": "v3-au-cn-seed",
         "note": (
             "Advisory only. This corpus is a structured snapshot of publicly "
-            "referenced Australian policy sources relevant to battery health "
-            "audits.  It does not constitute legal advice."
+            "referenced Australian and Chinese policy sources relevant to battery "
+            "health audits. It does not constitute legal advice."
         ),
     }
     with open(_MANIFEST_PATH, "w") as fh:
@@ -886,7 +1069,7 @@ def _write_manifest(
 
 def build_corpus() -> None:
     """Run the full corpus build pipeline."""
-    logger.info("=== Building policy corpus (12 Australian sources) ===")
+    logger.info("=== Building policy corpus (Australia + China official sources) ===")
 
     enabled = [s for s in SOURCE_REGISTRY if s.get("enabled", True)]
     logger.info("Enabled sources: %d / %d", len(enabled), len(SOURCE_REGISTRY))

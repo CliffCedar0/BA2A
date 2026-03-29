@@ -108,6 +108,13 @@ def best_map(rows: list[dict], directions: dict[str, str]) -> dict[tuple[int, st
                 vals.append((idx, float(val)))
         if not vals:
             continue
+        if direction.startswith("closest:"):
+            target_value = float(direction.split(":", 1)[1])
+            target = min(abs(v - target_value) for _, v in vals)
+            for idx, val in vals:
+                if abs(abs(val - target_value) - target) < 1e-12:
+                    marks[(idx, col)] = True
+            continue
         target = min(v for _, v in vals) if direction == "min" else max(v for _, v in vals)
         for idx, val in vals:
             if abs(val - target) < 1e-12:
@@ -143,17 +150,29 @@ def appendixed_tables(report_text: str, title: str) -> str:
         "Table 3. Source Benchmark (Lu -> Lu Test)",
         "Table 4. Protocol Binding / Temperature Stratification",
         "Table 5. Source LLM Audit Quality",
-        "Table 6. SABER Hybrid Feature Ablation",
-        "Table 7. SABER 3-Head Predictor Ablation",
-        "Table 8. Cross-Dataset Transfer Summary (Lu Train -> Liu vin93 Test)",
-        "Table 9. Cross-Dataset LLM Audit Summary",
-        "Table 10. Robustness MAPE (%)",
-        "Table 11. Robustness RMSE",
-        "Table 12. Robustness Max AE",
-        "Table 13. Robustness LLM Audit — Clean (baseline)",
-        "Table 14. Robustness LLM Audit — 20% corruption",
-        "Table 15. Robustness LLM Audit — 20% missingness",
-        "Table 16. Robustness LLM Audit — 20% miss + LLM",
+        "Table 6. Source Uncertainty Calibration",
+        "Table 7. Source Audit Path Ablation",
+        "Table 8. SABER Hybrid Feature Ablation",
+        "Table 9. SABER 3-Head Predictor Ablation",
+        "Table 10. Source Policy Support Evaluation",
+        "Table 11. Mixed-Corpus Jurisdiction Stress Test",
+        "Table 12. Cross-Dataset Transfer Summary (Lu Train -> Liu vin93 Test)",
+        "Table 13. Cross-Dataset LLM Audit Summary",
+        "Table 14. Robustness MAPE (%)",
+        "Table 15. Robustness RMSE",
+        "Table 16. Robustness Max AE",
+        "Table 17. Robustness LLM Audit — Clean (baseline)",
+        "Table 18. Robustness LLM Audit — 20% corruption",
+        "Table 19. Robustness LLM Audit — 20% missingness",
+        "Table 20. Robustness LLM Audit — 20% miss + LLM",
+        "Table 21. Robustness Audit Path Ablation — Clean (baseline)",
+        "Table 22. Robustness Audit Path Ablation — 20% corruption",
+        "Table 23. Robustness Audit Path Ablation — 20% missingness",
+        "Table 24. Robustness Audit Path Ablation — 20% miss + LLM",
+        "Table 25. Robustness Policy Support — Clean (baseline)",
+        "Table 26. Robustness Policy Support — 20% corruption",
+        "Table 27. Robustness Policy Support — 20% missingness",
+        "Table 28. Robustness Policy Support — 20% miss + LLM",
     ]
     lines = report_text.splitlines()
     title_iter = iter(appendix_titles)
@@ -242,6 +261,12 @@ def build_source_tables(source: dict) -> tuple[list[str], dict[str, list[dict]]]
     )
     tables["source_audit"] = source_audit_rows
 
+    uncertainty_rows = list(source.get("uncertainty_calibration", []))
+    tables["source_uncertainty_calibration"] = uncertainty_rows
+
+    audit_path_rows = list(source.get("audit_path_ablation_source", []))
+    tables["source_audit_path_ablation"] = audit_path_rows
+
     hybrid_rows: list[dict] = []
     for variant, metrics in source["hybrid_ablation"].items():
         hybrid_rows.append(
@@ -265,6 +290,12 @@ def build_source_tables(source: dict) -> tuple[list[str], dict[str, list[dict]]]
             }
         )
     tables["source_predictor_ablation"] = predictor_rows
+
+    policy_rows = list(source.get("policy_support_eval_source", []))
+    tables["source_policy_support_eval"] = policy_rows
+
+    mixed_stress_rows = list(source.get("policy_support_mixed_stress_source", []))
+    tables["mixed_corpus_jurisdiction_stress"] = mixed_stress_rows
 
     parts = [
         md_table(
@@ -293,6 +324,29 @@ def build_source_tables(source: dict) -> tuple[list[str], dict[str, list[dict]]]
             },
         ),
         md_table(
+            "Source Uncertainty Calibration",
+            uncertainty_rows,
+            ["Model", "Framework", "PICP@80", "PICP@90", "MPIW@80", "MPIW@90", "CalErr@80", "CalErr@90"],
+            {
+                "PICP@80": "closest:0.8",
+                "PICP@90": "closest:0.9",
+                "MPIW@80": "min",
+                "MPIW@90": "min",
+                "CalErr@80": "min",
+                "CalErr@90": "min",
+            },
+        ),
+        md_table(
+            "Source Audit Path Ablation",
+            audit_path_rows,
+            ["Path", "Reports", "Claims", "Hallucination", "Traceability", "Meta Coverage"],
+            {
+                "Hallucination": "min",
+                "Traceability": "max",
+                "Meta Coverage": "max",
+            },
+        ),
+        md_table(
             "SABER Hybrid Feature Ablation",
             hybrid_rows,
             ["Variant", "MAPE(%)", "RMSE", "Max AE"],
@@ -305,6 +359,49 @@ def build_source_tables(source: dict) -> tuple[list[str], dict[str, list[dict]]]
             {"MAPE(%)": "min", "RMSE": "min", "Max AE": "min"},
         ),
     ]
+    if policy_rows:
+        parts.append(
+            md_table(
+                "Source Policy Support Evaluation",
+                policy_rows,
+                [
+                    "Path",
+                    "Reports",
+                    "Policy Citation Coverage",
+                    "Policy Citation Validity",
+                    "Compliance Gap Recall",
+                    "Decision-Gating Accuracy",
+                    "Jurisdiction Consistency",
+                ],
+                {
+                    "Policy Citation Coverage": "max",
+                    "Policy Citation Validity": "max",
+                    "Compliance Gap Recall": "max",
+                    "Decision-Gating Accuracy": "max",
+                    "Jurisdiction Consistency": "max",
+                },
+            )
+        )
+    if mixed_stress_rows:
+        parts.append(
+            md_table(
+                "Mixed-Corpus Jurisdiction Stress Test",
+                mixed_stress_rows,
+                [
+                    "Mode",
+                    "Policy Citation Validity",
+                    "Jurisdiction Consistency",
+                    "Wrong-Jurisdiction Citation Rate",
+                    "Decision-Gating Accuracy",
+                ],
+                {
+                    "Policy Citation Validity": "max",
+                    "Jurisdiction Consistency": "max",
+                    "Wrong-Jurisdiction Citation Rate": "min",
+                    "Decision-Gating Accuracy": "max",
+                },
+            )
+        )
     return [p for p in parts if p], tables
 
 
@@ -400,6 +497,57 @@ def build_robustness_tables(robust: dict) -> tuple[list[str], dict[str, list[dic
         tables[f"robustness_llm_audit__{scen_label}"] = scenario_rows
     tables["robustness_llm_audit"] = llm_rows
 
+    ablation_rows_all: list[dict] = []
+    for scen_label in llm_scenario_order:
+        model_dict = robust.get("audit_path_ablation_per_scenario", {}).get(scen_label, {})
+        scenario_rows: list[dict] = []
+        for model, metrics in model_dict.items():
+            if not metrics or "error" in metrics:
+                continue
+            row = {
+                "Scenario": scen_label,
+                "Model": model,
+                "Reports": metrics["n_reports"],
+                "Path A Hall": metrics["path_a_hallucination"],
+                "Path A Trace": metrics["path_a_traceability"],
+                "Path A Meta": metrics["path_a_meta_coverage"],
+                "Path B-no-policy Hall": metrics["path_b_no_policy_hallucination"],
+                "Path B-no-policy Trace": metrics["path_b_no_policy_traceability"],
+                "Path B-no-policy Meta": metrics["path_b_no_policy_meta_coverage"],
+                "Path B-full Hall": metrics["path_b_full_hallucination"],
+                "Path B-full Trace": metrics["path_b_full_traceability"],
+                "Path B-full Meta": metrics["path_b_full_meta_coverage"],
+            }
+            ablation_rows_all.append(row)
+            scenario_rows.append(row)
+        tables[f"robustness_audit_path_ablation__{scen_label}"] = scenario_rows
+    tables["robustness_audit_path_ablation"] = ablation_rows_all
+
+    policy_eval = robust.get("policy_support_eval_per_scenario", {})
+    for scen_label in llm_scenario_order:
+        model_dict = policy_eval.get(scen_label, {})
+        scenario_rows: list[dict] = []
+        for model, metrics in model_dict.items():
+            if not metrics or "error" in metrics:
+                continue
+            scenario_rows.append(
+                {
+                    "Model": model,
+                    "Reports": metrics["n_reports"],
+                    "Path B-no-policy Coverage": metrics["path_b_no_policy_policy_citation_coverage"],
+                    "Path B-no-policy Validity": metrics["path_b_no_policy_policy_citation_validity"],
+                    "Path B-no-policy Gap Recall": metrics["path_b_no_policy_compliance_gap_recall"],
+                    "Path B-no-policy Gate": metrics["path_b_no_policy_decision_gating_accuracy"],
+                    "Path B-no-policy Jurisdiction": metrics["path_b_no_policy_jurisdiction_consistency"],
+                    "Path B-full Coverage": metrics["path_b_full_policy_citation_coverage"],
+                    "Path B-full Validity": metrics["path_b_full_policy_citation_validity"],
+                    "Path B-full Gap Recall": metrics["path_b_full_compliance_gap_recall"],
+                    "Path B-full Gate": metrics["path_b_full_decision_gating_accuracy"],
+                    "Path B-full Jurisdiction": metrics["path_b_full_jurisdiction_consistency"],
+                }
+            )
+        tables[f"robustness_policy_support__{scen_label}"] = scenario_rows
+
     parts = [
         md_table(
             "Robustness MAPE (%)",
@@ -427,6 +575,63 @@ def build_robustness_tables(robust: dict) -> tuple[list[str], dict[str, list[dic
                 tables[f"robustness_llm_audit__{scen_label}"],
                 ["Model", "Reports", "Path A Hall", "Path A Trace", "Path B Hall", "Path B Trace"],
                 {"Path A Hall": "min", "Path A Trace": "max", "Path B Hall": "min", "Path B Trace": "max"},
+            )
+        )
+    for scen_label in llm_scenario_order:
+        parts.append(
+            md_table(
+                f"Robustness Audit Path Ablation — {scen_label}",
+                tables[f"robustness_audit_path_ablation__{scen_label}"],
+                [
+                    "Model", "Reports",
+                    "Path A Hall", "Path A Trace", "Path A Meta",
+                    "Path B-no-policy Hall", "Path B-no-policy Trace", "Path B-no-policy Meta",
+                    "Path B-full Hall", "Path B-full Trace", "Path B-full Meta",
+                ],
+                {
+                    "Path A Hall": "min",
+                    "Path A Trace": "max",
+                    "Path A Meta": "max",
+                    "Path B-no-policy Hall": "min",
+                    "Path B-no-policy Trace": "max",
+                    "Path B-no-policy Meta": "max",
+                    "Path B-full Hall": "min",
+                    "Path B-full Trace": "max",
+                    "Path B-full Meta": "max",
+                },
+            )
+        )
+    for scen_label in llm_scenario_order:
+        parts.append(
+            md_table(
+                f"Robustness Policy Support — {scen_label}",
+                tables[f"robustness_policy_support__{scen_label}"],
+                [
+                    "Model",
+                    "Reports",
+                    "Path B-no-policy Coverage",
+                    "Path B-no-policy Validity",
+                    "Path B-no-policy Gap Recall",
+                    "Path B-no-policy Gate",
+                    "Path B-no-policy Jurisdiction",
+                    "Path B-full Coverage",
+                    "Path B-full Validity",
+                    "Path B-full Gap Recall",
+                    "Path B-full Gate",
+                    "Path B-full Jurisdiction",
+                ],
+                {
+                    "Path B-no-policy Coverage": "max",
+                    "Path B-no-policy Validity": "max",
+                    "Path B-no-policy Gap Recall": "max",
+                    "Path B-no-policy Gate": "max",
+                    "Path B-no-policy Jurisdiction": "max",
+                    "Path B-full Coverage": "max",
+                    "Path B-full Validity": "max",
+                    "Path B-full Gap Recall": "max",
+                    "Path B-full Gate": "max",
+                    "Path B-full Jurisdiction": "max",
+                },
             )
         )
     return parts, tables
@@ -540,8 +745,22 @@ def main() -> None:
     write_csv(summary_dir / "source_benchmark_summary.csv", source_tables["source_benchmark"], ["Model", "Framework", "MAPE(%)", "RMSE", "Max AE"])
     write_csv(summary_dir / "source_protocol_binding.csv", source_tables["source_protocol_binding"], ["Bucket", "Vehicles", "SOH Std Before", "SOH Std After", "Reduction %"])
     write_csv(summary_dir / "source_audit_summary.csv", source_tables["source_audit"], ["Model", "Reports", "Claims", "Path A Hall", "Path A Trace", "Path A Meta", "Path B Hall", "Path B Trace", "Path B Meta"])
+    write_csv(summary_dir / "source_uncertainty_calibration.csv", source_tables["source_uncertainty_calibration"], ["Model", "Framework", "PICP@80", "PICP@90", "MPIW@80", "MPIW@90", "CalErr@80", "CalErr@90"])
+    write_csv(summary_dir / "source_audit_path_ablation.csv", source_tables["source_audit_path_ablation"], ["Path", "Reports", "Claims", "Hallucination", "Traceability", "Meta Coverage"])
     write_csv(summary_dir / "source_hybrid_ablation.csv", source_tables["source_hybrid_ablation"], ["Variant", "MAPE(%)", "RMSE", "Max AE"])
     write_csv(summary_dir / "source_predictor_ablation.csv", source_tables["source_predictor_ablation"], ["Variant", "MAPE(%)", "RMSE", "Max AE"])
+    if source_tables.get("source_policy_support_eval") is not None:
+        write_csv(
+            summary_dir / "source_policy_support_eval.csv",
+            source_tables["source_policy_support_eval"],
+            ["Path", "Reports", "Policy Citation Coverage", "Policy Citation Validity", "Compliance Gap Recall", "Decision-Gating Accuracy", "Jurisdiction Consistency"],
+        )
+    if source_tables.get("mixed_corpus_jurisdiction_stress") is not None:
+        write_csv(
+            summary_dir / "mixed_corpus_jurisdiction_stress.csv",
+            source_tables["mixed_corpus_jurisdiction_stress"],
+            ["Mode", "Policy Citation Validity", "Jurisdiction Consistency", "Wrong-Jurisdiction Citation Rate", "Decision-Gating Accuracy"],
+        )
 
     write_csv(summary_dir / "cross_dataset_summary.csv", cross_tables["cross_dataset_transfer"], ["Model", "Framework", "Segments", "MAPE(%)", "RMSE", "Max AE", "SOH Mean", "SOH Std", "Spread", "Unique Ratio", "Collapse"])
     write_csv(summary_dir / "cross_dataset_audit_summary.csv", cross_tables["cross_dataset_audit"], ["Dataset Pair", "Audit Reports", "Hallucination", "Traceability", "Meta Coverage"])
@@ -554,6 +773,14 @@ def main() -> None:
     write_csv(summary_dir / "robustness_llm_audit_corruption.csv", robust_tables["robustness_llm_audit__20% corruption"], ["Model", "Reports", "Path A Hall", "Path A Trace", "Path B Hall", "Path B Trace"])
     write_csv(summary_dir / "robustness_llm_audit_missingness.csv", robust_tables["robustness_llm_audit__20% missingness"], ["Model", "Reports", "Path A Hall", "Path A Trace", "Path B Hall", "Path B Trace"])
     write_csv(summary_dir / "robustness_llm_audit_miss_llm.csv", robust_tables["robustness_llm_audit__20% miss + LLM"], ["Model", "Reports", "Path A Hall", "Path A Trace", "Path B Hall", "Path B Trace"])
+    write_csv(summary_dir / "robustness_audit_path_ablation_clean.csv", robust_tables["robustness_audit_path_ablation__Clean (baseline)"], ["Model", "Reports", "Path A Hall", "Path A Trace", "Path A Meta", "Path B-no-policy Hall", "Path B-no-policy Trace", "Path B-no-policy Meta", "Path B-full Hall", "Path B-full Trace", "Path B-full Meta"])
+    write_csv(summary_dir / "robustness_audit_path_ablation_corruption.csv", robust_tables["robustness_audit_path_ablation__20% corruption"], ["Model", "Reports", "Path A Hall", "Path A Trace", "Path A Meta", "Path B-no-policy Hall", "Path B-no-policy Trace", "Path B-no-policy Meta", "Path B-full Hall", "Path B-full Trace", "Path B-full Meta"])
+    write_csv(summary_dir / "robustness_audit_path_ablation_missingness.csv", robust_tables["robustness_audit_path_ablation__20% missingness"], ["Model", "Reports", "Path A Hall", "Path A Trace", "Path A Meta", "Path B-no-policy Hall", "Path B-no-policy Trace", "Path B-no-policy Meta", "Path B-full Hall", "Path B-full Trace", "Path B-full Meta"])
+    write_csv(summary_dir / "robustness_audit_path_ablation_miss_llm.csv", robust_tables["robustness_audit_path_ablation__20% miss + LLM"], ["Model", "Reports", "Path A Hall", "Path A Trace", "Path A Meta", "Path B-no-policy Hall", "Path B-no-policy Trace", "Path B-no-policy Meta", "Path B-full Hall", "Path B-full Trace", "Path B-full Meta"])
+    write_csv(summary_dir / "robustness_policy_support_clean.csv", robust_tables["robustness_policy_support__Clean (baseline)"], ["Model", "Reports", "Path B-no-policy Coverage", "Path B-no-policy Validity", "Path B-no-policy Gap Recall", "Path B-no-policy Gate", "Path B-no-policy Jurisdiction", "Path B-full Coverage", "Path B-full Validity", "Path B-full Gap Recall", "Path B-full Gate", "Path B-full Jurisdiction"])
+    write_csv(summary_dir / "robustness_policy_support_corruption.csv", robust_tables["robustness_policy_support__20% corruption"], ["Model", "Reports", "Path B-no-policy Coverage", "Path B-no-policy Validity", "Path B-no-policy Gap Recall", "Path B-no-policy Gate", "Path B-no-policy Jurisdiction", "Path B-full Coverage", "Path B-full Validity", "Path B-full Gap Recall", "Path B-full Gate", "Path B-full Jurisdiction"])
+    write_csv(summary_dir / "robustness_policy_support_missingness.csv", robust_tables["robustness_policy_support__20% missingness"], ["Model", "Reports", "Path B-no-policy Coverage", "Path B-no-policy Validity", "Path B-no-policy Gap Recall", "Path B-no-policy Gate", "Path B-no-policy Jurisdiction", "Path B-full Coverage", "Path B-full Validity", "Path B-full Gap Recall", "Path B-full Gate", "Path B-full Jurisdiction"])
+    write_csv(summary_dir / "robustness_policy_support_miss_llm.csv", robust_tables["robustness_policy_support__20% miss + LLM"], ["Model", "Reports", "Path B-no-policy Coverage", "Path B-no-policy Validity", "Path B-no-policy Gap Recall", "Path B-no-policy Gate", "Path B-no-policy Jurisdiction", "Path B-full Coverage", "Path B-full Validity", "Path B-full Gap Recall", "Path B-full Gate", "Path B-full Jurisdiction"])
 
     print(f"Wrote report: {report_md}")
     print(f"Wrote appendix: {appendix_md}")

@@ -586,8 +586,12 @@ def build_policy_context(
     corpus: PolicyCorpus,
     jurisdiction: str = "Australia",
     top_k: int = 5,
+    routing_mode: str = "jurisdiction_routed",
 ) -> dict:
     """Build policy_context artifact from evidence package and policy corpus."""
+    if routing_mode not in {"jurisdiction_routed", "mixed_corpus_stress"}:
+        raise ValueError(f"Unsupported routing_mode: {routing_mode}")
+
     t0 = time.time()
 
     domains = route_policy_domains(evidence_package)
@@ -599,7 +603,7 @@ def build_policy_context(
     for q in queries:
         hits = corpus.retrieve(
             q["query_text"], top_k=3,
-            jurisdiction=jurisdiction,
+            jurisdiction=jurisdiction if routing_mode == "jurisdiction_routed" else None,
             domain=q["domain"],
         )
         if not hits:
@@ -610,6 +614,7 @@ def build_policy_context(
                 "chunk_id": chunk.chunk_id,
                 "title": chunk.title,
                 "source_url": chunk.source_url,
+                "jurisdiction": chunk.jurisdiction,
                 "section_citation": chunk.section_citation,
                 "document_type": chunk.document_type,
                 "authority_level": chunk.authority_level,
@@ -650,6 +655,7 @@ def build_policy_context(
         "query_id": f"policy_audit_{jurisdiction}",
         "queries": queries,
         "jurisdiction": jurisdiction,
+        "policy_routing_mode": routing_mode,
         "retrieval_model_query": _QUERY_MODEL_NAME,
         "retrieval_model_document": _CONTEXT_MODEL_NAME,
         "policy_index_version": manifest["policy_index_version"] if manifest else "hardcoded-v1",
@@ -664,7 +670,13 @@ def build_policy_context(
     }
 
 
-def run_policy_constraint_skill(evidence_package: dict, policy_corpus=None, jurisdiction: str = "Australia", top_k: int = 3) -> tuple:
+def run_policy_constraint_skill(
+    evidence_package: dict,
+    policy_corpus=None,
+    jurisdiction: str = "Australia",
+    top_k: int = 3,
+    routing_mode: str = "jurisdiction_routed",
+) -> tuple:
     """Internal policy skill for the Audit Agent.
 
     Wraps existing policy retrieval and compliance gap detection so the
@@ -677,21 +689,29 @@ def run_policy_constraint_skill(evidence_package: dict, policy_corpus=None, juri
         return build_policy_context_fallback(jurisdiction, reason="policy_corpus_not_provided"), []
 
     try:
-        pc = build_policy_context(evidence_package, policy_corpus, jurisdiction, top_k=top_k)
+        pc = build_policy_context(
+            evidence_package,
+            policy_corpus,
+            jurisdiction,
+            top_k=top_k,
+            routing_mode=routing_mode,
+        )
         gaps = detect_compliance_gaps(evidence_package, pc)
         return pc, gaps
     except Exception as e:
         logger.warning("Policy constraint skill failed: %s", e)
-        return build_policy_context_fallback(jurisdiction, reason=str(e)), []
+        return build_policy_context_fallback(jurisdiction, reason=str(e), routing_mode=routing_mode), []
 
 
 def build_policy_context_fallback(jurisdiction: str = "Australia",
-                                   reason: str = "policy_corpus_unavailable") -> dict:
+                                   reason: str = "policy_corpus_unavailable",
+                                   routing_mode: str = "jurisdiction_routed") -> dict:
     """Fallback when policy retrieval is unavailable."""
     return {
         "query_id": f"policy_audit_{jurisdiction}",
         "queries": [],
         "jurisdiction": jurisdiction,
+        "policy_routing_mode": routing_mode,
         "retrieval_model_query": _QUERY_MODEL_NAME,
         "retrieval_model_document": _CONTEXT_MODEL_NAME,
         "policy_index_version": None,
@@ -712,6 +732,7 @@ def build_policy_context_from_local(
     evidence_package: dict,
     jurisdiction: str = "Australia",
     top_k: int = 5,
+    routing_mode: str = "jurisdiction_routed",
 ) -> dict:
     """Build policy_context using the local file-based corpus.
 
@@ -721,15 +742,15 @@ def build_policy_context_from_local(
     corpus = load_local_corpus()
     if corpus is not None:
         logger.info("Using local file-based policy corpus.")
-        return build_policy_context(evidence_package, corpus, jurisdiction, top_k)
+        return build_policy_context(evidence_package, corpus, jurisdiction, top_k, routing_mode=routing_mode)
 
     logger.info("Local corpus unavailable; falling back to hardcoded corpus.")
     try:
         corpus = build_australian_corpus()
-        return build_policy_context(evidence_package, corpus, jurisdiction, top_k)
+        return build_policy_context(evidence_package, corpus, jurisdiction, top_k, routing_mode=routing_mode)
     except Exception as exc:
         logger.warning("Hardcoded corpus also failed: %s", exc)
-        return build_policy_context_fallback(jurisdiction, reason=str(exc))
+        return build_policy_context_fallback(jurisdiction, reason=str(exc), routing_mode=routing_mode)
 
 
 # ── Compliance Gap Detection ──
