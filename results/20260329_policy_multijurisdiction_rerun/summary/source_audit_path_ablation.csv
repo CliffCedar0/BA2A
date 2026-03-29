@@ -1,4 +1,0 @@
-Path,Reports,Claims,Hallucination,Traceability,Meta Coverage
-Path A,15,285,0.831,0.0462,0.0298
-Path B-no-policy,15,285,0.0,1.0,1.0
-Path B-full,15,285,0.0,1.0,1.0

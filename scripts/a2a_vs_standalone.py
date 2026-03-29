@@ -1185,25 +1185,31 @@ def run_llm_audit(
     audit_mode="path_b_full",
     policy_routing_mode="jurisdiction_routed",
     progress_label="LLM audit",
+    export_root: str | Path | None = None,
+    export_timestamp: str | None = None,
+    max_workers: int = 1,
 ):
     from batteryclaw.audit_agent import run_audit_agent
-    rng = np.random.RandomState(123)
-    sample_idx = rng.choice(len(evidence_packages), min(n_audit, len(evidence_packages)), replace=False)
+    if n_audit >= len(evidence_packages):
+        sample_idx = np.arange(len(evidence_packages))
+    else:
+        rng = np.random.RandomState(123)
+        sample_idx = np.sort(
+            rng.choice(len(evidence_packages), min(n_audit, len(evidence_packages)), replace=False)
+        )
 
     results = []
-    progress = tqdm(
-        list(enumerate(sample_idx)),
-        total=len(sample_idx),
-        desc=progress_label,
-        leave=False,
-    )
-    for i, idx in progress:
+    export_base = Path(export_root).resolve() if export_root is not None else None
+    path_a_dir = export_base / "path_a" if export_base is not None else None
+    path_b_dir = export_base / "path_b" if export_base is not None else None
+    if path_a_dir is not None and path_b_dir is not None:
+        path_a_dir.mkdir(parents=True, exist_ok=True)
+        path_b_dir.mkdir(parents=True, exist_ok=True)
+    manifest_rows: list[dict] = []
+    ts_token = export_timestamp or time.strftime("%Y%m%dT%H%M%S")
+    def _run_one(idx: int):
         ep = evidence_packages[idx]
         vid = ep["input_segment_metadata"]["vehicle_id"]
-        if hasattr(progress, "set_postfix_str"):
-            progress.set_postfix_str(str(vid))
-        else:
-            print(f"    {progress_label} {i+1}/{n_audit}: {vid}")
         try:
             result = run_audit_agent(
                 ep, vid, status="ok",
@@ -1214,11 +1220,126 @@ def run_llm_audit(
                 audit_mode=audit_mode,
                 policy_routing_mode=policy_routing_mode,
             )
-            results.append(result)
+            result["sample_index"] = int(idx)
+            manifest_row = None
+            if export_base is not None:
+                path_a_path = path_a_dir / f"{vid}_sample{idx}_PathA_{ts_token}.md"
+                path_b_path = path_b_dir / f"{vid}_sample{idx}_PathB_{ts_token}.md"
+                path_a_path.write_text(result.get("unconstrained_report", ""), encoding="utf-8")
+                path_b_path.write_text(result.get("constrained_report", ""), encoding="utf-8")
+                result["path_a_report_path"] = str(path_a_path)
+                result["path_b_report_path"] = str(path_b_path)
+                manifest_row = {
+                    "vehicle_id": vid,
+                    "sample_index": int(idx),
+                    "path_a_file": str(path_a_path),
+                    "path_b_file": str(path_b_path),
+                    "audit_mode": audit_mode,
+                    "policy_mode": policy_routing_mode,
+                    "status": "ok",
+                }
+            return int(idx), vid, result, manifest_row
         except Exception as e:
             print(f"      Error: {e}")
-            results.append({"vehicle_id": vid, "error": str(e)})
+            error_row = {"vehicle_id": vid, "sample_index": int(idx), "error": str(e)}
+            manifest_row = None
+            if export_base is not None:
+                manifest_row = {
+                    "vehicle_id": vid,
+                    "sample_index": int(idx),
+                    "path_a_file": "",
+                    "path_b_file": "",
+                    "audit_mode": audit_mode,
+                    "policy_mode": policy_routing_mode,
+                    "status": f"error: {e}",
+                }
+            return int(idx), vid, error_row, manifest_row
+
+    if max_workers <= 1:
+        progress = tqdm(
+            list(enumerate(sample_idx)),
+            total=len(sample_idx),
+            desc=progress_label,
+            leave=False,
+        )
+        for i, idx in progress:
+            _, vid, result, manifest_row = _run_one(int(idx))
+            if hasattr(progress, "set_postfix_str"):
+                progress.set_postfix_str(f"{vid} sample={idx} PathA+PathB")
+            else:
+                print(f"    {progress_label} {i+1}/{n_audit}: {vid}")
+            if manifest_row is not None:
+                manifest_rows.append(manifest_row)
+            results.append(result)
+    else:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        ordered_results: dict[int, dict] = {}
+        ordered_manifest: dict[int, dict] = {}
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            future_to_idx = {pool.submit(_run_one, int(idx)): int(idx) for idx in sample_idx}
+            progress = tqdm(total=len(sample_idx), desc=progress_label, leave=False)
+            for future in as_completed(future_to_idx):
+                idx, vid, result, manifest_row = future.result()
+                ordered_results[idx] = result
+                if manifest_row is not None:
+                    ordered_manifest[idx] = manifest_row
+                progress.update(1)
+                if hasattr(progress, "set_postfix_str"):
+                    progress.set_postfix_str(f"{vid} sample={idx} PathA+PathB")
+            progress.close()
+        for idx in sample_idx:
+            int_idx = int(idx)
+            results.append(ordered_results[int_idx])
+            if int_idx in ordered_manifest:
+                manifest_rows.append(ordered_manifest[int_idx])
+    if export_base is not None:
+        (export_base / "audit_manifest.json").write_text(
+            json.dumps(manifest_rows, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
     return results
+
+
+def summarize_audit_results(results, model_name: str = "Random Forest (SABER)") -> dict:
+    valid = [r for r in results if isinstance(r, dict) and "path_a" in r and "path_b" in r]
+    errors = [r for r in results if isinstance(r, dict) and "error" in r]
+    if not valid:
+        return {
+            "model": model_name,
+            "reports": 0,
+            "errors": len(errors),
+            "path_a": {
+                "hallucination_rate": None,
+                "evidence_traceability": None,
+                "meta_cognitive_declaration_coverage": None,
+            },
+            "path_b": {
+                "hallucination_rate": None,
+                "evidence_traceability": None,
+                "meta_cognitive_declaration_coverage": None,
+            },
+        }
+
+    def _mean(path_key: str, metric_key: str) -> float:
+        vals = [float(r[path_key][metric_key]) for r in valid]
+        return round(float(np.mean(vals)), 4)
+
+    return {
+        "model": model_name,
+        "reports": len(valid),
+        "errors": len(errors),
+        "path_a": {
+            "hallucination_rate": _mean("path_a", "hallucination_rate"),
+            "evidence_traceability": _mean("path_a", "evidence_traceability"),
+            "meta_cognitive_declaration_coverage": _mean("path_a", "meta_cognitive_declaration_coverage"),
+        },
+        "path_b": {
+            "hallucination_rate": _mean("path_b", "hallucination_rate"),
+            "evidence_traceability": _mean("path_b", "evidence_traceability"),
+            "meta_cognitive_declaration_coverage": _mean("path_b", "meta_cognitive_declaration_coverage"),
+        },
+    }
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -1923,15 +2044,21 @@ def main():
                     for i in range(len(test))]
 
     # ── Load policy corpus (setup only — per-package injection handled by run_audit_agent) ──
-    print("  Loading policy corpus (local corpus → fallback to hardcoded)...")
+    force_au_only_policy = os.environ.get("BATTERYCLAW_FORCE_AU_ONLY_POLICY", "0") == "1"
+    print("  Loading policy corpus...")
     try:
         from batteryclaw.policy_retrieval import (
             load_local_corpus, build_australian_corpus,
         )
-        policy_corpus = load_local_corpus()
-        if policy_corpus is None:
-            print("  Local corpus not found, falling back to hardcoded...")
+        if force_au_only_policy:
+            print("  Forcing AU-only routed policy corpus (built-in Australia corpus)...")
             policy_corpus = build_australian_corpus()
+        else:
+            print("  Local corpus → fallback to hardcoded...")
+            policy_corpus = load_local_corpus()
+            if policy_corpus is None:
+                print("  Local corpus not found, falling back to hardcoded...")
+                policy_corpus = build_australian_corpus()
         policy_enabled = policy_corpus._embeddings is not None
         print(f"  Policy corpus: {len(policy_corpus.chunks)} chunks, enabled={policy_enabled}")
     except Exception as e:
@@ -1960,25 +2087,111 @@ def main():
 
     # ── LLM Audit ──
     SKIP_LLM = os.environ.get("SKIP_LLM", "0") == "1"
+    SKIP_SAMPLE_AUDITS = os.environ.get("BATTERYCLAW_SKIP_SAMPLE_AUDITS", "0") == "1"
     if SKIP_LLM:
         print("\n[6/7] Skipping LLM Audit (SKIP_LLM=1)...")
         llm_rf, llm_svr = [], []
         audit_time_s = 0.0
     else:
-        t_audit_phase = time.time()
-        print("\n[6/7] Running LLM Audit Agent (Qwen 2.5:7b)...")
-        print("  RF (SABER) audit reports...")
-        llm_rf = run_llm_audit(evidence_rf, n_audit=10,
-                               retrieval_index=retrieval_index, policy_corpus=policy_corpus)
-        print("  SVR (SABER) audit reports...")
-        llm_svr = run_llm_audit(evidence_svr, n_audit=5,
-                                retrieval_index=retrieval_index, policy_corpus=policy_corpus)
-        audit_time_s = time.time() - t_audit_phase
+        if SKIP_SAMPLE_AUDITS:
+            print("\n[6/7] Skipping legacy sampled LLM audits (BATTERYCLAW_SKIP_SAMPLE_AUDITS=1)...")
+            llm_rf, llm_svr = [], []
+            audit_time_s = 0.0
+        else:
+            t_audit_phase = time.time()
+            print("\n[6/7] Running LLM Audit Agent (Qwen 2.5:7b)...")
+            print("  RF (SABER) audit reports...")
+            sample_audit_workers = int(os.environ.get("BATTERYCLAW_AUDIT_SAMPLE_WORKERS", "1"))
+            llm_rf = run_llm_audit(evidence_rf, n_audit=10,
+                                   retrieval_index=retrieval_index, policy_corpus=policy_corpus,
+                                   max_workers=sample_audit_workers)
+            print("  SVR (SABER) audit reports...")
+            llm_svr = run_llm_audit(evidence_svr, n_audit=5,
+                                    retrieval_index=retrieval_index, policy_corpus=policy_corpus,
+                                    max_workers=sample_audit_workers)
+            audit_time_s = time.time() - t_audit_phase
+
+    full_source_export_audit_time_s = 0.0
+    full_source_audit_rf: list[dict] = []
+    full_source_audit_summary: dict[str, object] = {}
+    full_source_audit_paths: list[dict] = []
+    full_source_audit_manifest_path: str | None = None
+    if os.environ.get("BATTERYCLAW_EXPORT_FULL_SOURCE_AUDITS", "0") == "1" and not SKIP_LLM:
+        print("\n[6b/7] Exporting full source audit set (RF (SABER), all sampled source records)...")
+        from batteryclaw.policy_retrieval import build_australian_corpus
+        t_full_source_audit = time.time()
+
+        X_raw_all = np.array([r["raw_features"] for r in records])
+        X_saber_all = np.array([r["saber_features"] for r in records])
+        X_hybrid_all = np.hstack([X_raw_all, X_saber_all[:, mech_idx]])
+        X_mech_all = X_saber_all[:, mech_idx_prior]
+
+        y_pred_rf_all, y_std_rf_all, heads_rf_all = skill_rf.predict(X_hybrid_all, X_raw_all, X_mech_all)
+        predictor_bundles_all = []
+        for i in range(len(y_pred_rf_all)):
+            predictor_bundles_all.append(
+                build_predictor_bundle(
+                    prior_soh=heads_rf_all["prior_pred"][i],
+                    tabular_pred=heads_rf_all["tabular_pred"][i],
+                    seq_residual_pred=heads_rf_all["sequence_pred"][i] - heads_rf_all["prior_pred"][i],
+                    prior_for_seq=heads_rf_all["prior_pred"][i],
+                    y_std=heads_rf_all["ensemble_uncertainty"][i],
+                    final_soh=y_pred_rf_all[i],
+                )
+            )
+
+        evidence_rf_all = [
+            build_evidence_package(
+                records[i],
+                y_pred_rf_all[i],
+                y_std_rf_all[i],
+                "random_forest",
+                rf_importance,
+                rf_model=m_rf_sel,
+                rf_scaler=s_rf_sel,
+                selected_mask=selected_mask,
+                fleet_records=records,
+                predictor_bundle=predictor_bundles_all[i],
+            )
+            for i in range(len(records))
+        ]
+
+        export_root = PROJECT_RESULTS_DIR / "audit_reports"
+        policy_corpus_export = build_australian_corpus()
+        export_timestamp = time.strftime("%Y%m%dT%H%M%S")
+        full_audit_workers = int(os.environ.get("BATTERYCLAW_AUDIT_EXPORT_WORKERS", "1"))
+        full_source_audit_rf = run_llm_audit(
+            evidence_rf_all,
+            n_audit=len(evidence_rf_all),
+            retrieval_index=retrieval_index,
+            policy_corpus=policy_corpus_export,
+            audit_mode="path_b_full",
+            policy_routing_mode="jurisdiction_routed",
+            progress_label=f"Source audit {len(evidence_rf_all)}",
+            export_root=export_root,
+            export_timestamp=export_timestamp,
+            max_workers=full_audit_workers,
+        )
+        full_source_audit_summary = summarize_audit_results(full_source_audit_rf, model_name="Random Forest (SABER)")
+        full_source_audit_paths = [
+            {
+                "vehicle_id": row.get("vehicle_id"),
+                "sample_index": row.get("sample_index"),
+                "path_a_report_path": row.get("path_a_report_path"),
+                "path_b_report_path": row.get("path_b_report_path"),
+            }
+            for row in full_source_audit_rf
+            if row.get("path_a_report_path") and row.get("path_b_report_path")
+        ]
+        full_source_audit_manifest_path = str(export_root / "audit_manifest.json")
+        full_source_export_audit_time_s = time.time() - t_full_source_audit
 
     timing_summary = {
         "train_time_s": round(training_time_s, 3),
         "validation_time_s": round(validation_time_s, 3),
-        "audit_time_s": round(audit_time_s, 3),
+        "audit_time_s": round(audit_time_s + full_source_export_audit_time_s, 3),
+        "audit_sample_time_s": round(audit_time_s, 3),
+        "audit_full_export_time_s": round(full_source_export_audit_time_s, 3),
         "total_time_s": round(time.time() - t_total, 3),
     }
     (PROJECT_RESULTS_DIR / "source_timing_summary.json").write_text(json.dumps(timing_summary, indent=2))
@@ -2446,6 +2659,10 @@ def main():
         },
         "rq3_rf": rq3_rf, "rq3_svr": rq3_svr,
         "llm_reports_rf": llm_rf, "llm_reports_svr": llm_svr,
+        "full_source_audit_rf": full_source_audit_rf,
+        "full_source_audit_summary": full_source_audit_summary,
+        "full_source_audit_paths": full_source_audit_paths,
+        "full_source_audit_manifest_path": full_source_audit_manifest_path,
         "feature_engineering": {
             "total_saber_features": n_saber_feat,
             "selected_features": n_selected,

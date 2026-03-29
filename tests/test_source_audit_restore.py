@@ -1,0 +1,295 @@
+from __future__ import annotations
+
+import json
+import time
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+
+from batteryclaw.audit_agent import _llm_constrained_report
+
+
+ROOT = Path(__file__).resolve().parent.parent
+A2A_SCRIPT = ROOT / "scripts" / "a2a_vs_standalone.py"
+
+
+def load_a2a_module():
+    spec = spec_from_file_location("a2a_vs_standalone_source_audit_restore", A2A_SCRIPT)
+    module = module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def _sample_evidence() -> dict:
+    return {
+        "capacity_soh": 0.897652,
+        "energy_soh": 0.954575,
+        "prediction_interval": [0.839872, 0.955432],
+        "health_grade": "B",
+        "risk_label": "HIGH",
+        "algorithm_family": "random_forest",
+        "present_state_confidence": "LOW",
+        "attribution_confidence": "LOW",
+        "prognosis_confidence": "LOW",
+        "data_quality_score": 0.9,
+        "aleatoric_uncertainty": 0.008234,
+        "epistemic_uncertainty": 0.049546,
+        "physical_attribution": [],
+        "dominant_attributed_feature": {
+            "window_id": "W_2019_07_27_01",
+            "time_start": "2019-07-27T04:58:12",
+            "time_end": "2019-07-27T05:19:22",
+            "window_confidence": 1.0,
+            "dominant_drivers": [
+                {
+                    "rank": 1,
+                    "feature": "odometer_end_km",
+                    "sensitivity_effect_on_soh": -0.023566,
+                },
+                {
+                    "rank": 2,
+                    "feature": "max_totalcurrent_a",
+                    "sensitivity_effect_on_soh": 0.009396,
+                },
+            ],
+            "sensitivity_contributions": None,
+        },
+        "future_band": {
+            "projected_soh_range": [0.8566, 0.8840],
+            "projection_horizon": "next 10 charging events",
+        },
+        "metadata_availability": {
+            "bms_software_version": "unavailable",
+            "balancing_state": "unavailable",
+        },
+        "protocol_binding": {
+            "voltage_window": "[3.82, 3.87] V",
+            "reference_temperature_band": "[15, 35] C",
+            "observed_peak_temperature": "12.0 C",
+            "applicability_status": "PARTIALLY_OUT_OF_PROTOCOL",
+        },
+        "input_segment_metadata": {
+            "vehicle_id": "car_112",
+            "assessment_timestamp": "2026-03-26T23:27:42.239980",
+        },
+        "soh_change_event": {
+            "previous_soh": 0.8834,
+            "current_soh": 0.897652,
+            "delta_capacity_soh": 0.0143,
+        },
+        "mechanism_model_outputs": {
+            "internal_resistance_mohm": 2.65,
+            "capacity_fade_rate_pct_per_10kkm": -0.6814,
+        },
+        "retrieval_context": {
+            "retrieval_enabled": True,
+            "same_vehicle_hits": 5,
+            "cross_vehicle_hits": 5,
+            "retrieval_confidence": "LOW",
+            "top_support_window": {
+                "item_id": "hist_112_622",
+                "item_type": "historical_window",
+                "vehicle_id": 112,
+                "segment_id": 622,
+                "similarity_score": 0.5275,
+                "role": "same_vehicle",
+            },
+        },
+        "policy_context": {
+            "jurisdiction": "Australia",
+            "domains_queried": ["consumer_disclosure", "warranty_support"],
+            "n_total_hits": 5,
+            "retrieval_confidence": "MEDIUM",
+            "retrieved_hits": [
+                {
+                    "doc_id": "ACL_2010",
+                    "chunk_id": "ACL_2010_s271",
+                    "title": "Australian Consumer Law (Competition and Consumer Act 2010, Schedule 2)",
+                    "section_citation": "s271",
+                    "jurisdiction": "Australia",
+                    "version": "N/A",
+                    "accessed_at": "2026-03-26",
+                    "support_text": "Section 271 of the Australian Consumer Law provides that if a consumer is entitled to recover damages from a supplier because of a failure to comply with a guarantee under Subdivision A of Division 1...",
+                },
+                {
+                    "doc_id": "ACL_2010",
+                    "chunk_id": "ACL_2010_s54",
+                    "title": "Australian Consumer Law (Competition and Consumer Act 2010, Schedule 2)",
+                    "section_citation": "s54",
+                    "jurisdiction": "Australia",
+                    "version": "N/A",
+                    "accessed_at": "2026-03-26",
+                    "support_text": "Section 54 of the Australian Consumer Law provides that goods supplied to a consumer must be of acceptable quality...",
+                },
+            ],
+            "top_policy_hit": {
+                "title": "Australian Consumer Law (Competition and Consumer Act 2010, Schedule 2)",
+                "section_citation": "s271",
+                "jurisdiction": "Australia",
+                "version": "N/A",
+                "accessed_at": "2026-03-26",
+                "support_text": "Section 271 of the Australian Consumer Law provides that if a consumer is entitled to recover damages from a supplier because of a failure to comply with a guarantee under Subdivision A of Division 1...",
+            },
+        },
+        "compliance_gaps": [
+            {
+                "gap_id": "GAP_001",
+                "required_field": "bms_software_version",
+                "current_status": "unavailable",
+                "severity": "MEDIUM",
+                "blocks_decision_type": "warranty_attribution",
+                "recommended_next_step": "Obtain BMS software version before making warranty-relevant attribution statements.",
+                "linked_policy_refs": ["ACL_2010_s271"],
+            },
+            {
+                "gap_id": "GAP_002",
+                "required_field": "balancing_state",
+                "current_status": "unavailable",
+                "severity": "MEDIUM",
+                "blocks_decision_type": "warranty_attribution",
+                "recommended_next_step": "Obtain cell balancing state data before warranty-level decision making.",
+                "linked_policy_refs": ["ACL_2010_s271"],
+            },
+        ],
+        "quality_flags": [],
+        "triggered_thresholds": [],
+    }
+
+
+def test_constrained_report_contract_contains_required_sections_and_policy_fields():
+    report = _llm_constrained_report(_sample_evidence(), "ok")
+
+    expected_sections = [
+        "# Traceable Battery Health Audit Report",
+        "## 1. Vehicle and Scope",
+        "## 2. Case Status",
+        "## 3. Interpretation Summary",
+        "## 4. SOH Summary",
+        "## 5. Key Conclusions",
+        "## 6. Evidence and Technical Basis",
+        "## 7. Recommended Actions",
+        "## 8. Audit Confidence and Boundaries",
+        "## 9. Detailed Claim Trace",
+        "## Appendix A: Machine-Readable Evidence Links",
+        "## Appendix B: Mechanism-Model Details",
+        "## Appendix C: Historical Evidence Window",
+        "## Appendix D: Retrieval Context",
+        "## Appendix E: Policy Context",
+        "## Appendix F: Compliance Gaps",
+    ]
+
+    last_idx = -1
+    for section in expected_sections:
+        idx = report.find(section)
+        assert idx >= 0, f"missing section: {section}"
+        assert idx > last_idx, f"section out of order: {section}"
+        last_idx = idx
+
+    for needle in [
+        "### Policy Constraint Evidence",
+        "- Policy Source:",
+        "- Citation:",
+        "- Version:",
+        "- Accessed:",
+        "- Policy wording:",
+        "- Excerpt:",
+        "- Why this matters:",
+        "- What limits:",
+        "| claim_id | claim_type | text | evidence_refs | confidence | applicability | out_of_scope | support_status |",
+    ]:
+        assert needle in report
+
+    assert (
+        'Policy wording: "Section 271 of the Australian Consumer Law provides that if a consumer is entitled'
+        in report
+    )
+
+
+def test_run_llm_audit_exports_path_reports_and_manifest(tmp_path: Path, monkeypatch):
+    module = load_a2a_module()
+
+    def fake_run_audit_agent(ep, vid, **kwargs):
+        return {
+            "vehicle_id": vid,
+            "algorithm": "random_forest",
+            "audit_mode": kwargs.get("audit_mode", "path_b_full"),
+            "policy_routing_mode": kwargs.get("policy_routing_mode", "jurisdiction_routed"),
+            "unconstrained_report": f"PATHA::{vid}",
+            "constrained_report": f"PATHB::{vid}",
+            "path_a": {"hallucination_rate": 0.5, "evidence_traceability": 0.1, "meta_cognitive_declaration_coverage": 0.0},
+            "path_b": {"hallucination_rate": 0.0, "evidence_traceability": 1.0, "meta_cognitive_declaration_coverage": 1.0},
+        }
+
+    monkeypatch.setattr("batteryclaw.audit_agent.run_audit_agent", fake_run_audit_agent, raising=True)
+
+    evidence_packages = [
+        {"input_segment_metadata": {"vehicle_id": "car_001"}},
+        {"input_segment_metadata": {"vehicle_id": "car_002"}},
+    ]
+    export_root = tmp_path / "audit_reports"
+
+    results = module.run_llm_audit(
+        evidence_packages,
+        n_audit=2,
+        retrieval_index=None,
+        policy_corpus=None,
+        export_root=export_root,
+        export_timestamp="20260329T120000",
+        progress_label="test audit",
+    )
+
+    assert len(results) == 2
+    for idx, result in enumerate(results):
+        assert result["sample_index"] == idx
+        assert Path(result["path_a_report_path"]).exists()
+        assert Path(result["path_b_report_path"]).exists()
+        assert Path(result["path_a_report_path"]).read_text() == f"PATHA::car_{idx+1:03d}"
+        assert Path(result["path_b_report_path"]).read_text() == f"PATHB::car_{idx+1:03d}"
+
+    manifest_path = export_root / "audit_manifest.json"
+    assert manifest_path.exists()
+    manifest = json.loads(manifest_path.read_text())
+    assert len(manifest) == 2
+    assert manifest[0]["policy_mode"] == "jurisdiction_routed"
+    assert manifest[0]["audit_mode"] == "path_b_full"
+
+
+def test_run_llm_audit_parallel_workers_preserve_sample_order(tmp_path: Path, monkeypatch):
+    module = load_a2a_module()
+
+    def fake_run_audit_agent(ep, vid, **kwargs):
+        if vid == "car_001":
+            time.sleep(0.05)
+        else:
+            time.sleep(0.01)
+        return {
+            "vehicle_id": vid,
+            "algorithm": "random_forest",
+            "audit_mode": kwargs.get("audit_mode", "path_b_full"),
+            "policy_routing_mode": kwargs.get("policy_routing_mode", "jurisdiction_routed"),
+            "unconstrained_report": f"PATHA::{vid}",
+            "constrained_report": f"PATHB::{vid}",
+            "path_a": {"hallucination_rate": 0.5, "evidence_traceability": 0.1, "meta_cognitive_declaration_coverage": 0.0},
+            "path_b": {"hallucination_rate": 0.0, "evidence_traceability": 1.0, "meta_cognitive_declaration_coverage": 1.0},
+        }
+
+    monkeypatch.setattr("batteryclaw.audit_agent.run_audit_agent", fake_run_audit_agent, raising=True)
+
+    evidence_packages = [
+        {"input_segment_metadata": {"vehicle_id": "car_001"}},
+        {"input_segment_metadata": {"vehicle_id": "car_002"}},
+        {"input_segment_metadata": {"vehicle_id": "car_003"}},
+    ]
+    export_root = tmp_path / "audit_reports"
+    results = module.run_llm_audit(
+        evidence_packages,
+        n_audit=3,
+        export_root=export_root,
+        export_timestamp="20260329T120000",
+        progress_label="parallel audit",
+        max_workers=2,
+    )
+
+    assert [row["sample_index"] for row in results] == [0, 1, 2]
+    manifest = json.loads((export_root / "audit_manifest.json").read_text())
+    assert [row["sample_index"] for row in manifest] == [0, 1, 2]

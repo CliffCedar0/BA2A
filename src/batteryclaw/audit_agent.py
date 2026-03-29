@@ -12,6 +12,7 @@ Changes from v5:
 """
 from __future__ import annotations
 
+from copy import deepcopy
 import json
 import os
 import re
@@ -35,6 +36,8 @@ def run_audit_agent(
     policy_enabled: bool = True,
     audit_mode: str = "path_b_full",
     policy_routing_mode: str = "jurisdiction_routed",
+    path_a_input_mode: str = "saber_evidence",
+    report_kind: str = "both",
 ) -> dict:
     """Top-level Audit Agent orchestrator with internal retrieval and policy skills.
 
@@ -50,8 +53,12 @@ def run_audit_agent(
         raise ValueError(f"Unsupported audit_mode: {audit_mode}")
     if policy_routing_mode not in {"jurisdiction_routed", "mixed_corpus_stress"}:
         raise ValueError(f"Unsupported policy_routing_mode: {policy_routing_mode}")
+    if path_a_input_mode not in {"raw_benchmark", "saber_evidence"}:
+        raise ValueError(f"Unsupported path_a_input_mode: {path_a_input_mode}")
+    if report_kind not in {"both", "path_a_only", "path_b_only"}:
+        raise ValueError(f"Unsupported report_kind: {report_kind}")
 
-    ep = evidence_package
+    ep = deepcopy(evidence_package)
     policy_enabled_effective = bool(policy_enabled and policy_corpus is not None and audit_mode == "path_b_full")
 
     # ── 1. Retrieval support skill ──
@@ -93,19 +100,29 @@ def run_audit_agent(
             ep["compliance_gaps"] = []
 
     # ── 3. Generate reports ──
-    unconstrained_report = _llm_unconstrained_report(ep, status)
-    constrained_report = _llm_constrained_report(ep, status)
+    unconstrained_report = ""
+    constrained_report = ""
+    if report_kind in {"both", "path_a_only"}:
+        try:
+            unconstrained_report = _llm_unconstrained_report(ep, status, path_a_input_mode=path_a_input_mode)
+        except TypeError:
+            unconstrained_report = _llm_unconstrained_report(ep, status)
+    if report_kind in {"both", "path_b_only"}:
+        constrained_report = _llm_constrained_report(ep, status)
 
     # ── 4. Score reports ──
-    path_a_scores = _assess_report(unconstrained_report, ep, constrained=False)
-    path_b_scores = _assess_report(constrained_report, ep, constrained=True)
+    path_a_scores = _assess_report(unconstrained_report, ep, constrained=False) if unconstrained_report else None
+    path_b_scores = _assess_report(constrained_report, ep, constrained=True) if constrained_report else None
 
     algo = ep.get("algorithm_family", "unknown")
 
     return {
         "vehicle_id": vehicle_id,
         "algorithm": algo,
+        "effective_evidence_package": ep,
         "audit_mode": audit_mode,
+        "path_a_input_mode": path_a_input_mode,
+        "report_kind": report_kind,
         "policy_enabled_effective": policy_enabled_effective,
         "policy_routing_mode": policy_routing_mode,
         "unconstrained_report": unconstrained_report,
@@ -306,27 +323,92 @@ def _llm_generate(system_prompt: str, user_prompt: str) -> str:
         return response.choices[0].message.content
 
 
-def _llm_unconstrained_report(evidence_package: dict[str, object], status: str) -> str:
-    """Path A: minimal input, free-form LLM generation."""
+def _format_algorithm_label(raw: str | None) -> str:
+    mapping = {
+        "random_forest": "Random Forest",
+        "xgboost": "XGBoost",
+        "svr": "SVR",
+        "gpr": "GPR",
+        "lstm": "LSTM",
+    }
+    if not raw:
+        return "Unknown"
+    return mapping.get(str(raw).lower(), str(raw).replace("_", " ").title())
+
+
+def _llm_unconstrained_report(
+    evidence_package: dict[str, object],
+    status: str,
+    path_a_input_mode: str = "saber_evidence",
+) -> str:
+    """Path A: free-form LLM generation with explicit input modes."""
     system_prompt = (
-        "You are a battery health analyst. Write a report about the "
-        "battery state of health based on the data provided. Use your own "
-        "judgement to interpret the data and draw conclusions. "
-        "Answer these questions:\n"
-        "1. What is the current SOH?\n"
-        "2. Which periods contributed most to SOH decline?\n"
-        "3. What anomalies occurred?\n"
-        "4. What is the most likely cause?\n"
-        "5. How confident are you in your conclusions?\n"
+        "You are a battery health analyst. Write a battery health audit-style report "
+        "based only on the data provided. Use free-form prose, but do not invent facts. "
+        "Separate direct observations from interpretation when possible, state uncertainty "
+        "when the data is incomplete, and include practical recommendations."
     )
+
+    if path_a_input_mode == "raw_benchmark":
+        algo_label = _format_algorithm_label(evidence_package.get("algorithm_family"))
+        meta = evidence_package.get("input_segment_metadata", {}) or {}
+        raw_lines = [
+            f"vehicle_id: {meta.get('vehicle_id', 'unknown')}",
+            f"assessment_timestamp: {meta.get('assessment_timestamp', 'unavailable')}",
+            f"voltage_window: {evidence_package.get('voltage_window', 'unavailable')}",
+            f"temperature_band: {evidence_package.get('temperature_band', 'unavailable')}",
+            f"observed_peak_temperature: {evidence_package.get('observed_peak_temperature', 'unavailable')}",
+            f"duration_seconds: {evidence_package.get('duration_seconds', 'unavailable')}",
+            f"soc_delta: {evidence_package.get('soc_delta', 'unavailable')}",
+            f"charge_capacity_ah_proxy: {evidence_package.get('charge_capacity_ah_proxy', 'unavailable')}",
+            f"odometer_end_km: {evidence_package.get('odometer_end_km', 'unavailable')}",
+            f"max_cell_imbalance_v: {evidence_package.get('max_cell_imbalance_v', 'unavailable')}",
+            f"mean_probe_temp_c: {evidence_package.get('mean_probe_temp_c', 'unavailable')}",
+            f"mean_totalcurrent_a: {evidence_package.get('mean_totalcurrent_a', 'unavailable')}",
+            f"max_totalcurrent_a: {evidence_package.get('max_totalcurrent_a', 'unavailable')}",
+            f"quality_flags: {evidence_package.get('quality_flags', [])}",
+        ]
+        user_prompt = (
+            "Baseline battery audit input\n"
+            f"- Status: {status}\n"
+            f"- Benchmark SOH ({algo_label}): {evidence_package.get('capacity_soh')}\n"
+            "- Raw data summary:\n"
+            + "\n".join(f"  - {line}" for line in raw_lines)
+            + "\n\nWrite a free-form battery audit report that summarizes the current state, likely issues, confidence, and recommended next actions."
+        )
+        return _llm_generate(system_prompt, user_prompt)
+
+    meta = evidence_package.get("input_segment_metadata", {}) or {}
+    protocol = evidence_package.get("protocol_binding", {}) or {}
+    dominant = evidence_package.get("dominant_attributed_feature", {}) or {}
+    policy_context = evidence_package.get("policy_context", {}) or {}
+    compliance_gaps = evidence_package.get("compliance_gaps", []) or []
+    dominant_drivers = dominant.get("dominant_drivers", []) or []
+    driver_preview = dominant_drivers[:2]
     user_prompt = (
-        f"Battery assessment data:\n"
+        "SABER evidence package for battery audit\n"
         f"- Status: {status}\n"
-        f"- Capacity SOH: {evidence_package.get('capacity_soh')}\n"
-        f"- Energy SOH: {evidence_package.get('energy_soh')}\n"
-        f"- Algorithm: {evidence_package.get('algorithm_family')}\n"
-        f"- Quality flags: {evidence_package.get('quality_flags')}\n"
-        f"\nWrite a battery health report with your analysis and recommendations."
+        f"- vehicle_id: {meta.get('vehicle_id', 'unknown')}\n"
+        f"- assessment_timestamp: {meta.get('assessment_timestamp', 'unavailable')}\n"
+        f"- capacity_soh: {evidence_package.get('capacity_soh')}\n"
+        f"- energy_soh: {evidence_package.get('energy_soh')}\n"
+        f"- prediction_interval: {evidence_package.get('prediction_interval')}\n"
+        f"- health_grade: {evidence_package.get('health_grade')}\n"
+        f"- risk_label: {evidence_package.get('risk_label')}\n"
+        f"- present_state_confidence: {evidence_package.get('present_state_confidence')}\n"
+        f"- attribution_confidence: {evidence_package.get('attribution_confidence')}\n"
+        f"- prognosis_confidence: {evidence_package.get('prognosis_confidence')}\n"
+        f"- aleatoric_uncertainty: {evidence_package.get('aleatoric_uncertainty')}\n"
+        f"- epistemic_uncertainty: {evidence_package.get('epistemic_uncertainty')}\n"
+        f"- quality_flags: {evidence_package.get('quality_flags')}\n"
+        f"- protocol_applicability: {protocol.get('applicability_status', 'unavailable')}\n"
+        f"- voltage_window: {protocol.get('voltage_window', 'unavailable')}\n"
+        f"- observed_peak_temperature: {protocol.get('observed_peak_temperature', 'unavailable')}\n"
+        f"- dominant_attributed_feature: {driver_preview}\n"
+        f"- metadata_availability: {evidence_package.get('metadata_availability')}\n"
+        f"- policy_top_hit: {policy_context.get('top_policy_hit')}\n"
+        f"- compliance_gaps: {compliance_gaps[:2]}\n"
+        "\nWrite a free-form battery audit report that summarizes the current health state, evidence-supported concerns, uncertainty, decision limits, and recommended next actions."
     )
     return _llm_generate(system_prompt, user_prompt)
 
@@ -979,7 +1061,7 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
                 p_section = _policy_hit.get("section_citation", "N/A")
                 p_version = _policy_hit.get("version", "N/A")
                 p_accessed = _policy_hit.get("accessed_at", pc.get("accessed_at", "N/A"))
-                p_support = _policy_hit.get("support_text", "")
+                p_support = _policy_hit.get("support_text") or _policy_hit.get("chunk_text", "")
                 p_excerpt = _trim_excerpt(p_support, 160, 200) if p_support else "unavailable"
                 # Determine what this blocks from the specific gap
                 blocks_reason = ""
@@ -993,6 +1075,7 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
                 L.append(f"  - Citation: §{p_section}")
                 L.append(f"  - Version: {p_version}")
                 L.append(f"  - Accessed: {p_accessed}")
+                L.append(f'  - Policy wording: "{p_excerpt}"')
                 L.append(f'  - Excerpt: "{p_excerpt}"')
                 if blocks_reason:
                     L.append(f"  - Why this matters: {blocks_reason}")

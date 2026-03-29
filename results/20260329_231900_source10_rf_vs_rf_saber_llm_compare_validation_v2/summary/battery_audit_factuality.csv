@@ -1,0 +1,4 @@
+Arm,Model,Claim Support Precision,Numeric Fidelity,Unsupported Claim Rate
+rf_path_a,Random Forest,0.2,0.1,0.7917
+rf_saber_path_a,Random Forest (SABER),0.56,0.1,0.0
+rf_saber_path_b,Random Forest (SABER),0.9857,1.0,0.0
