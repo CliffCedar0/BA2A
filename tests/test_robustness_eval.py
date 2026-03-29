@@ -88,3 +88,30 @@ def test_train_and_eval_saber_isolated_routes_xgb_saber_to_subprocess(monkeypatc
     assert metrics_rf["MAPE_%"] == 1.0
     assert np.allclose(preds_rf, np.array([0.9, 0.8]))
     assert extras_rf["mode"] == "direct"
+
+
+def test_export_audit_reports_writes_patha_pathb_markdown_files(tmp_path: Path):
+    module = load_robustness_eval()
+
+    audit_results = {
+        "clean": {
+            "RF(SABER)": [
+                {
+                    "vehicle_id": "car_5",
+                    "sample_index": 0,
+                    "unconstrained_report": "PATH A REPORT",
+                    "constrained_report": "PATH B REPORT",
+                }
+            ]
+        }
+    }
+
+    module.export_audit_reports(tmp_path, audit_results, timestamp="20260330T010000")
+
+    path_a = tmp_path / "audit_reports" / "clean" / "RF_SABER" / "path_a" / "car_5_sample0_PathA_20260330T010000.md"
+    path_b = tmp_path / "audit_reports" / "clean" / "RF_SABER" / "path_b" / "car_5_sample0_PathB_20260330T010000.md"
+
+    assert path_a.exists()
+    assert path_b.exists()
+    assert path_a.read_text() == "PATH A REPORT"
+    assert path_b.read_text() == "PATH B REPORT"

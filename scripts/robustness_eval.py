@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -118,6 +119,38 @@ def _safe_nan_fill(X):
         if mask.any():
             X[mask, c] = col_medians[c] if np.isfinite(col_medians[c]) else 0.0
     return X
+
+
+def _safe_slug(text: str) -> str:
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", str(text)).strip("_")
+    return slug or "unknown"
+
+
+def export_audit_reports(output_dir: Path, llm_audit_results: dict, timestamp: str | None = None) -> None:
+    audit_root = Path(output_dir) / "audit_reports"
+    audit_root.mkdir(parents=True, exist_ok=True)
+    ts = timestamp or time.strftime("%Y%m%dT%H%M%S")
+
+    for scenario, model_dict in (llm_audit_results or {}).items():
+        for model_name, rows in (model_dict or {}).items():
+            base = audit_root / _safe_slug(scenario) / _safe_slug(model_name)
+            path_a_dir = base / "path_a"
+            path_b_dir = base / "path_b"
+            path_a_dir.mkdir(parents=True, exist_ok=True)
+            path_b_dir.mkdir(parents=True, exist_ok=True)
+            for idx, row in enumerate(rows or []):
+                if not isinstance(row, dict) or "error" in row:
+                    continue
+                vehicle_id = row.get("vehicle_id", f"sample_{idx}")
+                sample_index = int(row.get("sample_index", idx))
+                (path_a_dir / f"{vehicle_id}_sample{sample_index}_PathA_{ts}.md").write_text(
+                    row.get("unconstrained_report", ""),
+                    encoding="utf-8",
+                )
+                (path_b_dir / f"{vehicle_id}_sample{sample_index}_PathB_{ts}.md").write_text(
+                    row.get("constrained_report", ""),
+                    encoding="utf-8",
+                )
 
 
 def build_hybrid(X_raw, X_saber, mech_idx):
@@ -937,6 +970,10 @@ def main():
     json_path = OUTPUT_DIR / "robustness_eval.json"
     json_path.write_text(json.dumps(output_payload, indent=2, default=str))
     print(f"  JSON: {json_path}")
+
+    if os.environ.get("BATTERYCLAW_EXPORT_ROBUSTNESS_AUDITS", "0") == "1":
+        export_audit_reports(OUTPUT_DIR, llm_audit_results)
+        print(f"  Audit reports: {OUTPUT_DIR / 'audit_reports'}")
 
     # Save tables as text
     txt_path = OUTPUT_DIR / "robustness_tables.txt"
