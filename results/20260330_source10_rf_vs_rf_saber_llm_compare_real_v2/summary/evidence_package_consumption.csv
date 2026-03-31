@@ -1,0 +1,4 @@
+Arm,Model,Physical-Evidence Mention Rate,Uncertainty Mention Rate,Data-Quality Mention Rate
+rf_path_a,Random Forest,0.0,0.0,0.2
+rf_saber_path_a,Random Forest (SABER),0.0,0.7667,0.5
+rf_saber_path_b,Random Forest (SABER),1.0,1.0,1.0

@@ -1,0 +1,8 @@
+{
+  "mode": "source-rf-vs-rf-saber-llm-compare",
+  "n_samples": 10,
+  "source_json": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260330_source10_rf_vs_rf_saber_llm_compare_real_v2/raw/source/a2a_vs_standalone.json",
+  "audit_manifest": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260330_source10_rf_vs_rf_saber_llm_compare_real_v2/raw/source/audit_reports/audit_manifest.json",
+  "report_md": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260330_source10_rf_vs_rf_saber_llm_compare_real_v2/report/experiment_report.md",
+  "appendix_md": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260330_source10_rf_vs_rf_saber_llm_compare_real_v2/report/experiment_appendix_tables.md"
+}

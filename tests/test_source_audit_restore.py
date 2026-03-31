@@ -6,6 +6,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 from batteryclaw.audit_agent import _llm_constrained_report
+from batteryclaw.policy_retrieval import render_authority_level
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -109,6 +110,9 @@ def _sample_evidence() -> dict:
                     "jurisdiction": "Australia",
                     "version": "N/A",
                     "accessed_at": "2026-03-26",
+                    "authority_level": "statute",
+                    "human_review_required": True,
+                    "similarity_score": 0.52,
                     "support_text": "Section 271 of the Australian Consumer Law provides that if a consumer is entitled to recover damages from a supplier because of a failure to comply with a guarantee under Subdivision A of Division 1...",
                 },
                 {
@@ -119,6 +123,9 @@ def _sample_evidence() -> dict:
                     "jurisdiction": "Australia",
                     "version": "N/A",
                     "accessed_at": "2026-03-26",
+                    "authority_level": "statute",
+                    "human_review_required": True,
+                    "similarity_score": 0.41,
                     "support_text": "Section 54 of the Australian Consumer Law provides that goods supplied to a consumer must be of acceptable quality...",
                 },
             ],
@@ -128,6 +135,9 @@ def _sample_evidence() -> dict:
                 "jurisdiction": "Australia",
                 "version": "N/A",
                 "accessed_at": "2026-03-26",
+                "authority_level": "statute",
+                "human_review_required": True,
+                "similarity_score": 0.52,
                 "support_text": "Section 271 of the Australian Consumer Law provides that if a consumer is entitled to recover damages from a supplier because of a failure to comply with a guarantee under Subdivision A of Division 1...",
             },
         },
@@ -191,18 +201,52 @@ def test_constrained_report_contract_contains_required_sections_and_policy_field
         "- Citation:",
         "- Version:",
         "- Accessed:",
-        "- Policy wording:",
-        "- Excerpt:",
+        "- Support level:",
+        "- Authority level:",
+        "- Human review required:",
+        "- Quoted excerpt:",
+        "- Audit interpretation:",
         "- Why this matters:",
         "- What limits:",
+        "**Why this report is restricted**",
+        "- Statistical meaning:",
+        "- Operational meaning:",
+        "- Proxy-feature caution:",
         "| claim_id | claim_type | text | evidence_refs | confidence | applicability | out_of_scope | support_status |",
     ]:
         assert needle in report
 
-    assert (
-        'Policy wording: "Section 271 of the Australian Consumer Law provides that if a consumer is entitled'
-        in report
-    )
+    assert '- Policy wording:' not in report
+    assert '- Quoted excerpt: "Section 271 of the Australian Consumer Law provides that if a consumer is entitled' in report
+    assert '- Accessed: 2026-03-26' in report
+    assert '- Authority level: statute' in report
+    assert '- Support level: advisory support only' in report
+    assert 'System interpretation (non-authoritative): advisory support only' in report
+    assert report.count("  - Proxy caution:") == 1
+    assert report.count("Policy retrieval metadata is summarized in Appendix E.") == 0
+
+
+def test_constrained_report_falls_back_to_non_empty_policy_accessed_and_flags_proxy_caution():
+    evidence = _sample_evidence()
+    evidence["policy_context"]["accessed_at"] = ""
+    evidence["policy_context"]["retrieved_hits"][0]["accessed_at"] = ""
+    evidence["policy_context"]["top_policy_hit"]["accessed_at"] = ""
+
+    report = _llm_constrained_report(evidence, "ok")
+
+    assert "- Accessed: " in report
+    assert "- Accessed: N/A" not in report
+    assert "- Proxy-feature caution: `present`" in report
+    assert "- Authority level: statute" in report
+    assert "- Authority level: 1" not in report
+    assert "System interpretation (non-authoritative): advisory support only" in report
+
+
+def test_render_authority_level_prefers_readable_legal_labels():
+    assert render_authority_level("statute", 1) == "statute"
+    assert render_authority_level("regulation", 1) == "regulation"
+    assert render_authority_level("standard", 2) == "guidance"
+    assert render_authority_level("industry_scheme_rule", 5) == "advisory corpus"
 
 
 def test_run_llm_audit_exports_path_reports_and_manifest(tmp_path: Path, monkeypatch):

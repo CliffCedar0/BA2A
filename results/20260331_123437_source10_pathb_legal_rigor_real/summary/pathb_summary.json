@@ -1,0 +1,47 @@
+{
+  "result_dir": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260331_123437_source10_pathb_legal_rigor_real",
+  "reports": 10,
+  "manifest_path": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260331_123437_source10_pathb_legal_rigor_real/raw/source/audit_reports/audit_manifest.json",
+  "example_report": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260331_123437_source10_pathb_legal_rigor_real/raw/source/audit_reports/rf_saber_path_b/car_23_sample1_rf_saber_path_b_20260331T123517.md",
+  "validation_tables": {
+    "battery_audit_factuality": [
+      {
+        "Arm": "rf_saber_path_b",
+        "Model": "Random Forest (SABER)",
+        "Claim Support Precision": 0.8395,
+        "Numeric Fidelity": 1.0,
+        "Unsupported Claim Rate": 0.0143
+      }
+    ],
+    "battery_audit_grounding": [
+      {
+        "Arm": "rf_saber_path_b",
+        "Model": "Random Forest (SABER)",
+        "Explicit Evidence Ref Resolution Rate": 0.9617,
+        "Explicit Claim-to-Evidence Completeness": 1.0,
+        "Implicit Evidence Mapping Rate": 0.8146,
+        "Traceability": 1.0
+      }
+    ],
+    "battery_audit_governance": [
+      {
+        "Arm": "rf_saber_path_b",
+        "Model": "Random Forest (SABER)",
+        "Implicit Boundary Declaration Coverage": 1.0,
+        "Implicit Decision-Gating Accuracy": 1.0,
+        "Explicit Policy Citation Validity": 1.0,
+        "Explicit Jurisdiction Consistency": 1.0,
+        "Implicit Policy Grounding Rate": 1.0
+      }
+    ],
+    "evidence_package_consumption": [
+      {
+        "Arm": "rf_saber_path_b",
+        "Model": "Random Forest (SABER)",
+        "Physical-Evidence Mention Rate": 0.5,
+        "Uncertainty Mention Rate": 1.0,
+        "Data-Quality Mention Rate": 1.0
+      }
+    ]
+  }
+}

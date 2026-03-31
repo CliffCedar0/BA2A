@@ -1,0 +1,22 @@
+{
+  "train_vehicles": [
+    5,
+    23,
+    25,
+    56,
+    69,
+    163,
+    187
+  ],
+  "val_vehicles": [
+    35
+  ],
+  "test_vehicles": [
+    29,
+    62
+  ],
+  "train_segments": 7,
+  "val_segments": 1,
+  "test_segments": 2,
+  "train_max_mileage": 150175.7664
+}

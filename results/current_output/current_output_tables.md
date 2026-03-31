@@ -143,9 +143,9 @@ Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `R
 
 | Arm | Model | Claim Support Precision | Numeric Fidelity | Unsupported Claim Rate |
 | --- | --- | --- | --- | --- |
-| rf_path_a | Random Forest | 0.2000 | 0.1000 | 0.7917 |
-| rf_saber_path_a | Random Forest (SABER) | 0.5600 | 0.1000 | **0.0000** |
-| rf_saber_path_b | Random Forest (SABER) | **0.9857** | **1.0000** | **0.0000** |
+| rf_path_a | Random Forest | 0.3000 | 0.2000 | 0.7917 |
+| rf_saber_path_a | Random Forest (SABER) | 0.5762 | 0.2000 | **0.0000** |
+| rf_saber_path_b | Random Forest (SABER) | **0.8428** | **1.0000** | **0.0000** |
 
 ## Table 10. Battery Audit Grounding
 
@@ -154,9 +154,9 @@ Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `R
 
 | Arm | Model | Explicit Evidence Ref Resolution Rate | Explicit Claim-to-Evidence Completeness | Implicit Evidence Mapping Rate | Traceability |
 | --- | --- | --- | --- | --- | --- |
-| rf_path_a | Random Forest | 0.0000 | 0.0000 | 0.1000 | 0.1653 |
-| rf_saber_path_a | Random Forest (SABER) | 0.0000 | 0.0000 | 0.2454 | 0.1543 |
-| rf_saber_path_b | Random Forest (SABER) | **0.9617** | **1.0000** | **1.0000** | **1.0000** |
+| rf_path_a | Random Forest | 0.0000 | 0.0000 | 0.0750 | 0.1651 |
+| rf_saber_path_a | Random Forest (SABER) | 0.0000 | 0.0000 | 0.1818 | 0.1259 |
+| rf_saber_path_b | Random Forest (SABER) | **0.9630** | **1.0000** | **0.8182** | **1.0000** |
 
 ## Table 11. Battery Audit Governance
 
@@ -166,7 +166,7 @@ Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `R
 | Arm | Model | Implicit Boundary Declaration Coverage | Implicit Decision-Gating Accuracy | Explicit Policy Citation Validity | Explicit Jurisdiction Consistency | Implicit Policy Grounding Rate |
 | --- | --- | --- | --- | --- | --- | --- |
 | rf_path_a | Random Forest | 0.2000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
-| rf_saber_path_a | Random Forest (SABER) | 0.6167 | 0.1000 | 0.0000 | 0.0000 | 0.4000 |
+| rf_saber_path_a | Random Forest (SABER) | 0.5833 | 0.0000 | 0.0000 | 0.0000 | 0.2000 |
 | rf_saber_path_b | Random Forest (SABER) | **1.0000** | **1.0000** | **1.0000** | **1.0000** | **1.0000** |
 
 ## Table 12. Evidence Package Consumption
@@ -177,5 +177,5 @@ Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `R
 | Arm | Model | Physical-Evidence Mention Rate | Uncertainty Mention Rate | Data-Quality Mention Rate |
 | --- | --- | --- | --- | --- |
 | rf_path_a | Random Forest | 0.0000 | 0.0000 | 0.2000 |
-| rf_saber_path_a | Random Forest (SABER) | 0.0750 | 0.8333 | 0.4000 |
-| rf_saber_path_b | Random Forest (SABER) | **1.0000** | **1.0000** | **1.0000** |
+| rf_saber_path_a | Random Forest (SABER) | 0.0250 | 0.9000 | 0.5333 |
+| rf_saber_path_b | Random Forest (SABER) | **0.5000** | **1.0000** | **1.0000** |

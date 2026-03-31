@@ -13,6 +13,7 @@ Changes from v5:
 from __future__ import annotations
 
 from copy import deepcopy
+import datetime as dt
 import json
 import os
 import re
@@ -21,6 +22,7 @@ from dataclasses import dataclass
 import logging
 
 from .computation_agent import ComputationAgentOutput
+from .policy_retrieval import render_authority_level
 
 _logger = logging.getLogger(__name__)
 
@@ -141,11 +143,14 @@ def _derive_decision_use(evidence_package: dict[str, object], compliance_gaps: l
     bal_state = ma.get("balancing_state", "unavailable")
     applicability = proto.get("applicability_status", "IN_PROTOCOL")
     gaps = compliance_gaps if compliance_gaps is not None else list(evidence_package.get("compliance_gaps", []) or [])
+    proxy_guard = _has_proxy_feature_caution(evidence_package)
 
     has_warranty_blocking_gaps = any(
         "warranty" in str(g.get("blocks_decision_type", "")).lower()
         for g in gaps
     )
+    if proxy_guard and (bms_ver == "unavailable" or bal_state == "unavailable" or has_warranty_blocking_gaps):
+        return "not suitable for warranty decision"
     if bms_ver == "unavailable" or bal_state == "unavailable":
         return "not suitable for warranty decision"
     if has_warranty_blocking_gaps:
@@ -199,6 +204,13 @@ class AuditAgentOutput:
     unconstrained_assessment: dict[str, float]
     constrained_assessment: dict[str, float]
     comparison: dict[str, object]
+    effective_evidence_package: dict[str, object] | None = None
+    audit_mode: str = "path_b_full"
+    path_a_input_mode: str = "saber_evidence"
+    policy_routing_mode: str = "jurisdiction_routed"
+    path_a_report_path: str | None = None
+    path_b_report_path: str | None = None
+    audit_manifest_row: dict[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -254,6 +266,114 @@ def run_audit_agent_legacy(computation: ComputationAgentOutput, constrained_repo
         unconstrained_assessment=unconstrained_assessment,
         constrained_assessment=constrained_assessment,
         comparison=comparison,
+        effective_evidence_package=evidence_package,
+    )
+
+
+def run_audit_agent_runtime(
+    evidence_package: dict[str, object],
+    *,
+    vehicle_id: str,
+    status: str = "ok",
+    retrieval_index=None,
+    policy_corpus=None,
+    jurisdiction: str = "Australia",
+    retrieval_enabled: bool = True,
+    policy_enabled: bool = True,
+    audit_mode: str = "path_b_full",
+    policy_routing_mode: str = "jurisdiction_routed",
+    path_a_input_mode: str = "saber_evidence",
+) -> AuditAgentOutput:
+    """Runtime wrapper around the modern audit path with no-LLM fallback for Path A."""
+    use_llm = os.environ.get("BATTERYCLAW_LLM_BACKEND") is not None
+    if use_llm:
+        result = run_audit_agent(
+            evidence_package,
+            vehicle_id,
+            status=status,
+            retrieval_index=retrieval_index,
+            policy_corpus=policy_corpus,
+            jurisdiction=jurisdiction,
+            retrieval_enabled=retrieval_enabled,
+            policy_enabled=policy_enabled,
+            audit_mode=audit_mode,
+            policy_routing_mode=policy_routing_mode,
+            path_a_input_mode=path_a_input_mode,
+            report_kind="both",
+        )
+        unconstrained_report = result.get("unconstrained_report", "")
+        constrained_report = result.get("constrained_report", "")
+        unconstrained_assessment = result.get("path_a") or _assess_report(
+            unconstrained_report,
+            result.get("effective_evidence_package", evidence_package),
+            constrained=False,
+        )
+        constrained_assessment = result.get("path_b") or _assess_report(
+            constrained_report,
+            result.get("effective_evidence_package", evidence_package),
+            constrained=True,
+        )
+        effective_evidence_package = result.get("effective_evidence_package", evidence_package)
+    else:
+        result = run_audit_agent(
+            evidence_package,
+            vehicle_id,
+            status=status,
+            retrieval_index=retrieval_index,
+            policy_corpus=policy_corpus,
+            jurisdiction=jurisdiction,
+            retrieval_enabled=retrieval_enabled,
+            policy_enabled=policy_enabled,
+            audit_mode=audit_mode,
+            policy_routing_mode=policy_routing_mode,
+            path_a_input_mode=path_a_input_mode,
+            report_kind="path_b_only",
+        )
+        effective_evidence_package = result.get("effective_evidence_package", evidence_package)
+        unconstrained_report = _stub_unconstrained_report_from_evidence_package(
+            effective_evidence_package,
+            status=status,
+        )
+        constrained_report = result.get("constrained_report", "")
+        unconstrained_assessment = _assess_report(
+            unconstrained_report,
+            effective_evidence_package,
+            constrained=False,
+        )
+        constrained_assessment = result.get("path_b") or _assess_report(
+            constrained_report,
+            effective_evidence_package,
+            constrained=True,
+        )
+
+    comparison = {
+        "path_a_name": "unconstrained_llm",
+        "path_b_name": "constrained_llm",
+        "hallucination_rate_delta": round(
+            float(unconstrained_assessment["hallucination_rate"]) - float(constrained_assessment["hallucination_rate"]),
+            4,
+        ),
+        "traceability_delta": round(
+            float(constrained_assessment["evidence_traceability"]) - float(unconstrained_assessment["evidence_traceability"]),
+            4,
+        ),
+        "meta_cognition_delta": round(
+            float(constrained_assessment["meta_cognitive_declaration_coverage"])
+            - float(unconstrained_assessment["meta_cognitive_declaration_coverage"]),
+            4,
+        ),
+    }
+    return AuditAgentOutput(
+        status=status,
+        unconstrained_report=unconstrained_report,
+        constrained_report=constrained_report,
+        unconstrained_assessment=unconstrained_assessment,
+        constrained_assessment=constrained_assessment,
+        comparison=comparison,
+        effective_evidence_package=effective_evidence_package,
+        audit_mode=audit_mode,
+        path_a_input_mode=path_a_input_mode,
+        policy_routing_mode=policy_routing_mode,
     )
 
 
@@ -454,6 +574,223 @@ _FEATURE_INTERP = {
     "max_totalcurrent_a": "peak charging current; may indicate fast-charging stress",
 }
 
+_FEATURE_LABELS = {
+    "odometer_end_km": "accumulated vehicle usage (represented by odometer reading)",
+    "capacity_decay_rate": "fleet-level capacity fade trend",
+    "charge_capacity_ah_proxy": "observed delivered charge capacity in this segment",
+    "max_cell_imbalance_v": "cell voltage imbalance",
+    "mean_probe_temp_c": "average probe temperature",
+    "mean_totalcurrent_a": "average charging current",
+    "max_totalcurrent_a": "peak charging current",
+    "resistance_proxy": "derived internal resistance proxy",
+}
+
+_FEATURE_TYPE_LABELS = {
+    "direct_measurement": "direct measurement",
+    "derived_physical_proxy": "derived physical proxy",
+    "fleet_level_statistical_proxy": "fleet-level statistical proxy",
+}
+
+_STRONG_POLICY_SUPPORT_THRESHOLD = 0.7
+_ADVISORY_POLICY_SUPPORT_THRESHOLD = 0.5
+
+
+def _today_ymd() -> str:
+    return dt.date.today().isoformat()
+
+
+def _feature_label(feature_name: str | None) -> str:
+    if not feature_name:
+        return "unidentified feature"
+    return _FEATURE_LABELS.get(feature_name, feature_name.replace("_", " "))
+
+
+def _feature_type_from_driver(driver: dict | None) -> str:
+    if not driver:
+        return "derived_physical_proxy"
+    return (
+        driver.get("feature_type")
+        or driver.get("proxy_class")
+        or {
+            "odometer_end_km": "fleet_level_statistical_proxy",
+            "capacity_decay_rate": "fleet_level_statistical_proxy",
+        }.get(str(driver.get("feature")), "derived_physical_proxy")
+    )
+
+
+def _dominant_feature_driver(evidence_package: dict[str, object]) -> dict[str, object]:
+    daf = evidence_package.get("dominant_attributed_feature", {}) or {}
+    drivers = list(daf.get("dominant_drivers", []) or [])
+    if drivers and isinstance(drivers[0], dict):
+        return drivers[0]
+    return {
+        "feature": daf.get("top_feature_name"),
+        "feature_type": daf.get("top_feature_type"),
+        "proxy_class": daf.get("top_feature_type"),
+        "sensitivity_effect_on_soh": daf.get("top_feature_effect"),
+    }
+
+
+def _has_proxy_feature_caution(evidence_package: dict[str, object]) -> bool:
+    return _feature_type_from_driver(_dominant_feature_driver(evidence_package)) == "fleet_level_statistical_proxy"
+
+
+def _policy_hit_version(hit: dict[str, object] | None) -> str:
+    if not hit:
+        return "N/A"
+    return str(hit.get("version") or hit.get("version_or_revision") or "N/A")
+
+
+def _policy_hit_accessed(hit: dict[str, object] | None, policy_context: dict[str, object]) -> str:
+    if hit and hit.get("accessed_at"):
+        return str(hit["accessed_at"])
+    if policy_context.get("accessed_at"):
+        return str(policy_context["accessed_at"])
+    return _today_ymd()
+
+
+def _policy_support_level(hit: dict[str, object] | None) -> str:
+    if not hit:
+        return "context_only"
+    score = hit.get("similarity_score")
+    if isinstance(score, (int, float)):
+        if score >= _STRONG_POLICY_SUPPORT_THRESHOLD:
+            return "direct"
+        if score >= _ADVISORY_POLICY_SUPPORT_THRESHOLD:
+            return "advisory"
+    return "context_only"
+
+
+def _policy_support_label(hit: dict[str, object] | None) -> str:
+    level = _policy_support_level(hit)
+    if level == "direct":
+        return "direct policy support"
+    if level == "advisory":
+        return "advisory support only"
+    return "retrieved policy context only"
+
+
+def _policy_authority_label(hit: dict[str, object] | None) -> str:
+    if not hit:
+        return "advisory corpus"
+    label = hit.get("authority_label")
+    if isinstance(label, str) and label.strip():
+        return label
+    return render_authority_level(hit.get("document_type"), hit.get("authority_level"))
+
+
+def _policy_audit_interpretation(
+    hit: dict[str, object] | None,
+    gap: dict[str, object] | None = None,
+) -> str:
+    support_label = _policy_support_label(hit)
+    if gap:
+        if _policy_support_level(hit) == "direct":
+            return (
+                "System interpretation (non-authoritative): direct policy support for the cited "
+                f"internal audit gate that keeps `{gap.get('blocks_decision_type', 'restricted_use')}` "
+                f"blocked until `{gap.get('required_field', 'required metadata')}` is available."
+            )
+        return (
+            "System interpretation (non-authoritative): "
+            f"{support_label}; this retrieved policy context supports a conservative internal audit gate "
+            f"that keeps `{gap.get('blocks_decision_type', 'restricted_use')}` blocked until "
+            f"`{gap.get('required_field', 'required metadata')}` is available."
+        )
+    if not hit:
+        return "System interpretation (non-authoritative): retrieved policy context only; human review is required before legal use."
+    if _policy_support_level(hit) == "direct":
+        return "System interpretation (non-authoritative): direct policy support for the cited internal audit constraint."
+    return f"System interpretation (non-authoritative): {support_label}; human review is required before legal use."
+
+
+def _human_evidence_basis(resolved: dict[str, object], claim: dict[str, object]) -> str:
+    if not resolved.get("resolved"):
+        return "Evidence could not be resolved from the machine-readable package."
+
+    value = resolved.get("value")
+    ref_path = resolved.get("ref_path", "")
+    display = resolved.get("display_value", "unavailable")
+
+    if ref_path.startswith("protocol_binding."):
+        return f"Protocol-bound observation recorded as `{display}`."
+    if ref_path.startswith("mechanism_model_outputs."):
+        return f"Derived mechanism estimate recorded as `{display}`."
+    if ref_path.startswith("soh_change_event."):
+        return f"Historical SOH comparison field recorded as `{display}`."
+    if ref_path.startswith("future_band."):
+        return f"Forward-looking uncertainty band recorded as `{display}`."
+    if ref_path.startswith("metadata_availability."):
+        return f"Metadata availability check shows `{display}`."
+    if "compliance_gaps" in ref_path and isinstance(value, dict):
+        req = value.get("required_field", "required field")
+        status = value.get("current_status", "unavailable")
+        severity = value.get("severity", "N/A")
+        return f"Compliance check shows `{req}` is `{status}` (severity `{severity}`)."
+    if ref_path.startswith("policy_context."):
+        return "Policy retrieval metadata is summarized in Appendix E."
+    if ref_path == "physical_attribution" and isinstance(value, list):
+        descriptions = [item.get("description") for item in value[:2] if isinstance(item, dict) and item.get("description")]
+        if descriptions:
+            return " ".join(descriptions)
+    if "dominant_attributed_feature.dominant_drivers" in ref_path and isinstance(value, list):
+        drivers = []
+        for item in value[:2]:
+            if isinstance(item, dict) and item.get("feature"):
+                drivers.append(_feature_label(str(item["feature"])))
+        if drivers:
+            return f"Model sensitivity ranking points to {', '.join(drivers)}."
+    return f"Machine-readable evidence value: `{display}`."
+
+
+def _unique_evidence_basis_lines(claim: dict[str, object], evidence_package: dict[str, object]) -> list[str]:
+    basis_lines: list[str] = []
+    for ref in claim["evidence_refs"]:
+        resolved = _resolve_ref_display(evidence_package, ref, claim_context=claim)
+        basis = _human_evidence_basis(resolved, claim)
+        if claim["claim_type"] == "external_constraint_inference" and basis == "Policy retrieval metadata is summarized in Appendix E.":
+            continue
+        if basis not in basis_lines:
+            basis_lines.append(basis)
+    return basis_lines[:2]
+
+
+def _model_claim_explanations(claim: dict[str, object], evidence_package: dict[str, object]) -> tuple[str, str] | None:
+    text = str(claim.get("text", ""))
+    lower = text.lower()
+    driver = _dominant_feature_driver(evidence_package)
+    feature_name = str(driver.get("feature") or evidence_package.get("dominant_attributed_feature", {}).get("top_feature_name") or "")
+    feature_label = _feature_label(feature_name)
+    feature_type = _FEATURE_TYPE_LABELS.get(_feature_type_from_driver(driver), "derived signal")
+
+    if "dominant statistically attributed feature" in lower:
+        return (
+            f"Statistical meaning: counterfactual sensitivity ranking identifies {feature_label} as the strongest modeled association with lower SOH in this case.",
+            f"Operational meaning: treat {feature_label} as a {feature_type}, not as direct proof of a degradation mechanism.",
+        )
+    if "second-ranked feature" in lower:
+        second_name = evidence_package.get("dominant_attributed_feature", {}).get("second_feature_name")
+        second_label = _feature_label(str(second_name or "secondary signal"))
+        second_type = _FEATURE_TYPE_LABELS.get(
+            str(evidence_package.get("dominant_attributed_feature", {}).get("second_feature_type") or "derived_physical_proxy"),
+            "derived signal",
+        )
+        return (
+            f"Statistical meaning: sensitivity ranking places {second_label} below the dominant driver but still materially associated with the model output.",
+            f"Operational meaning: use {second_label} as supporting context only; it remains a {second_type} rather than a stand-alone causal explanation.",
+        )
+    if "projected capacity soh" in lower:
+        return (
+            "Statistical meaning: the projection is an uncertainty-bounded forward estimate derived from the current modeled state.",
+            "Operational meaning: use the projection to schedule reassessment, not to support warranty or enforcement decisions.",
+        )
+    if "fleet-level capacity fade rate" in lower or "fleet-level linear approximation" in lower:
+        return (
+            "Statistical meaning: this is a population-level trend estimate rather than a direct vehicle-specific measurement.",
+            "Operational meaning: use it as context for comparative risk only, not as vehicle-specific causal proof.",
+        )
+    return None
+
 
 # ---------------------------------------------------------------------------
 # Ref resolver — resolved display values for evidence references
@@ -586,8 +923,9 @@ def _claim_aware_display(resolved: dict, claim: dict) -> str:
     if "policy_context" in ref_path and isinstance(value, dict):
         if "title" in value and "section_citation" in value:
             snippet = f"{value['title']} §{value['section_citation']}"
-            if value.get("version"):
-                snippet += f" (v{value['version']})"
+            version = value.get("version") or value.get("version_or_revision")
+            if version:
+                snippet += f" (v{version})"
             return snippet
         return resolved["display_value"]
 
@@ -654,21 +992,27 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     dominant_drivers = daf.get("dominant_drivers", [])
     dom_feat_name = None
     dom_feat_effect = None
+    dom_feat_type = None
     second_feat_name = None
     second_feat_effect = None
+    second_feat_type = None
     if dominant_drivers and isinstance(dominant_drivers, list):
         if len(dominant_drivers) > 0 and isinstance(dominant_drivers[0], dict):
             dom_feat_name = dominant_drivers[0].get("feature")
             dom_feat_effect = dominant_drivers[0].get("sensitivity_effect_on_soh")
+            dom_feat_type = dominant_drivers[0].get("feature_type") or dominant_drivers[0].get("proxy_class")
         if len(dominant_drivers) > 1 and isinstance(dominant_drivers[1], dict):
             second_feat_name = dominant_drivers[1].get("feature")
             second_feat_effect = dominant_drivers[1].get("sensitivity_effect_on_soh")
+            second_feat_type = dominant_drivers[1].get("feature_type") or dominant_drivers[1].get("proxy_class")
     if not dom_feat_name:
         attrs = ep.get("physical_attribution", [])
         if attrs and isinstance(attrs, list) and len(attrs) > 0:
             dom_feat_name = attrs[0].get("feature")
+            dom_feat_type = attrs[0].get("feature_type") or attrs[0].get("proxy_class")
         if attrs and len(attrs) > 1:
             second_feat_name = attrs[1].get("feature")
+            second_feat_type = attrs[1].get("feature_type") or attrs[1].get("proxy_class")
 
     feature_identified = dom_feat_name is not None
     if not feature_identified:
@@ -677,6 +1021,11 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     else:
         dom_feat_interp = _FEATURE_INTERP.get(dom_feat_name, "statistical feature; physical mechanism not fully resolved")
     second_feat_interp = _FEATURE_INTERP.get(second_feat_name, "statistical feature; physical mechanism not fully resolved") if second_feat_name else None
+    dom_feat_label = _feature_label(dom_feat_name)
+    second_feat_label = _feature_label(second_feat_name)
+    dom_feat_type = dom_feat_type or str(daf.get("top_feature_type") or _feature_type_from_driver({"feature": dom_feat_name}))
+    second_feat_type = second_feat_type or str(daf.get("second_feature_type") or _feature_type_from_driver({"feature": second_feat_name}))
+    proxy_feature_caution = dom_feat_type == "fleet_level_statistical_proxy"
 
     daw_id = daf.get("window_id", "N/A")
     daw_start = daf.get("time_start", "N/A")
@@ -755,13 +1104,14 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     if feature_identified:
         _dom_effect_str = f" (sensitivity effect: `{dom_feat_effect}`)" if dom_feat_effect is not None else ""
         add("model_inference",
-            f"Dominant statistically attributed feature: `{dom_feat_name}`"
+            f"Dominant statistically attributed feature: `{dom_feat_label}`"
+            f" (`{dom_feat_name}`)"
             f"{_dom_effect_str}.",
             ["dominant_attributed_feature.dominant_drivers", "dominant_attributed_feature.sensitivity_contributions"],
             "MEDIUM")
         # Separate interpretation claim
         add("model_inference",
-            f"`{dom_feat_name}` is interpreted as {dom_feat_interp}.",
+            f"`{dom_feat_label}` (`{dom_feat_name}`) is interpreted as {dom_feat_interp}.",
             ["dominant_attributed_feature.dominant_drivers"], "LOW",
             app="inferential_caveat")
     else:
@@ -773,10 +1123,10 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     if second_feat_name:
         _sec_effect_str = f" (sensitivity effect: `{second_feat_effect}`)" if second_feat_effect is not None else ""
         add("model_inference",
-            f"Second-ranked feature: `{second_feat_name}`{_sec_effect_str}.",
+            f"Second-ranked feature: `{second_feat_label}` (`{second_feat_name}`){_sec_effect_str}.",
             ["dominant_attributed_feature.dominant_drivers", "physical_attribution"], "MEDIUM")
         add("model_inference",
-            f"`{second_feat_name}` is interpreted as {second_feat_interp}.",
+            f"`{second_feat_label}` (`{second_feat_name}`) is interpreted as {second_feat_interp}.",
             ["dominant_attributed_feature.dominant_drivers"], "LOW",
             app="inferential_caveat")
 
@@ -846,8 +1196,9 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         top_ph = pc.get("top_policy_hit", {})
         n_hits = pc.get("n_total_hits", 0)
         domains = pc.get("domains_queried", [])
+        support_prefix = _policy_support_label(top_ph)
         add("external_constraint_inference",
-            f"Retrieved {n_hits} policy provisions across domains: {', '.join(domains)}. "
+            f"Retrieved {n_hits} policy provisions as {support_prefix} across domains: {', '.join(domains)}. "
             f"Top hit: {top_ph.get('title', 'N/A')} ({top_ph.get('section_citation', 'N/A')}).",
             ["policy_context.retrieved_hits", "policy_context.top_policy_hit"],
             pc.get("retrieval_confidence", "LOW"),
@@ -911,14 +1262,7 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     if _has_warranty_blocking_gaps and case_type == "best_case":
         case_type = "standard_case"
 
-    if bms_ver == "unavailable" or bal_state == "unavailable":
-        decision_use = "not suitable for warranty decision"
-    elif _has_warranty_blocking_gaps:
-        decision_use = "not suitable for warranty decision"
-    elif not _psc_high:
-        decision_use = "advisory only"
-    else:
-        decision_use = "operational"
+    decision_use = _derive_decision_use(ep, comp_gaps)
 
     # ── Claim groupings ──
     obs_claims = [c for c in claims if c["claim_type"] == "direct_observation"]
@@ -1002,6 +1346,32 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
                  f"{' and '.join(missing)} {'is' if len(missing) == 1 else 'are'} unavailable.")
     L.append("")
 
+    restriction_reasons: list[str] = []
+    if _missing_meta:
+        missing = []
+        if bms_ver == "unavailable":
+            missing.append("BMS software version")
+        if bal_state == "unavailable":
+            missing.append("balancing state")
+        restriction_reasons.append(
+            f"Missing metadata: {' and '.join(missing)} {'is' if len(missing) == 1 else 'are'} unavailable."
+        )
+    if atc == "LOW" or prc == "LOW":
+        restriction_reasons.append(
+            "Attribution or prognosis confidence remains limited, so forward-looking conclusions are advisory."
+        )
+    if proxy_feature_caution:
+        restriction_reasons.append(
+            f"Proxy-based attribution: the dominant driver `{dom_feat_name}` is a fleet-level statistical proxy rather than direct causal evidence."
+        )
+    if _out_of_protocol:
+        restriction_reasons.append(f"Protocol mismatch: applicability is `{app_display}`.")
+    if restriction_reasons:
+        L.append("**Why this report is restricted**")
+        for reason in restriction_reasons[:3]:
+            L.append(f"- {reason}")
+        L.append("")
+
     # ── 4. SOH Summary ──
     L.append("## 4. SOH Summary")
     L.append(f"- Capacity SOH: **`{cap_soh}`** (prediction interval: `[{pi_lo}, {pi_hi}]`)")
@@ -1027,17 +1397,31 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     L.append("## 5. Key Conclusions")
     L.append("")
 
+    proxy_caution_emitted = False
+
     def _render_conclusion_group(heading, group_claims):
+        nonlocal proxy_caution_emitted
         if not group_claims:
             return
         L.append(f"### {heading}")
         for c in group_claims:
             L.append(f"- **Conclusion**: {c['text']}")
             L.append(f"  - Why: {c['confidence']} confidence")
-            for ref in c["evidence_refs"]:
-                resolved = _resolve_ref_display(ep, ref, claim_context=c)
-                _disp = _claim_aware_display(resolved, c)
-                L.append(f"  - Evidence: `{resolved['ref_path']}` = `{_disp}`")
+            for basis in _unique_evidence_basis_lines(c, ep):
+                L.append(f"  - Evidence basis: {basis}")
+            explanations = _model_claim_explanations(c, ep) if c["claim_type"] == "model_inference" else None
+            if explanations:
+                statistical, operational = explanations
+                L.append(f"  - {statistical}")
+                L.append(f"  - {operational}")
+            if (
+                c["claim_type"] == "model_inference"
+                and proxy_feature_caution
+                and not proxy_caution_emitted
+                and str(c["text"]).startswith("Dominant statistically attributed feature:")
+            ):
+                L.append("  - Proxy caution: This feature may reflect usage-pattern differences and should not be treated as a direct causal mechanism.")
+                proxy_caution_emitted = True
             # Policy-backed claims: show source details inline
             if c["claim_type"] == "external_constraint_inference" and pc.get("retrieved_hits"):
                 # Try to find the specific policy chunk via linked_policy_refs from the gap
@@ -1059,24 +1443,37 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
                     _policy_hit = pc.get("top_policy_hit", {})
                 p_title = _policy_hit.get("title", "N/A")
                 p_section = _policy_hit.get("section_citation", "N/A")
-                p_version = _policy_hit.get("version", "N/A")
-                p_accessed = _policy_hit.get("accessed_at", pc.get("accessed_at", "N/A"))
+                p_version = _policy_hit_version(_policy_hit)
+                p_accessed = _policy_hit_accessed(_policy_hit, pc)
                 p_support = _policy_hit.get("support_text") or _policy_hit.get("chunk_text", "")
-                p_excerpt = _trim_excerpt(p_support, 160, 200) if p_support else "unavailable"
+                p_excerpt = _trim_excerpt(p_support, 120, 180) if p_support else "unavailable"
+                p_interp = _policy_audit_interpretation(_policy_hit, _gap_for_claim)
+                p_authority = _policy_authority_label(_policy_hit)
+                p_review = _policy_hit.get("human_review_required", "N/A")
+                p_support_label = _policy_support_label(_policy_hit)
                 # Determine what this blocks from the specific gap
                 blocks_reason = ""
                 if _gap_for_claim:
-                    blocks_reason = (f"blocks {_gap_for_claim['blocks_decision_type']} because "
-                                     f"{_gap_for_claim['required_field']} is {_gap_for_claim['current_status']}")
+                    blocks_reason = (
+                        f"supports a conservative internal audit gate that blocks "
+                        f"{_gap_for_claim['blocks_decision_type']} because "
+                        f"{_gap_for_claim['required_field']} is {_gap_for_claim['current_status']}"
+                    )
                 elif comp_gaps:
                     gap = comp_gaps[0]
-                    blocks_reason = f"blocks {gap['blocks_decision_type']} because {gap['required_field']} is {gap['current_status']}"
+                    blocks_reason = (
+                        f"supports a conservative internal audit gate that blocks "
+                        f"{gap['blocks_decision_type']} because {gap['required_field']} is {gap['current_status']}"
+                    )
                 L.append(f"  - Policy Source: {p_title}, §{p_section}")
                 L.append(f"  - Citation: §{p_section}")
                 L.append(f"  - Version: {p_version}")
                 L.append(f"  - Accessed: {p_accessed}")
-                L.append(f'  - Policy wording: "{p_excerpt}"')
-                L.append(f'  - Excerpt: "{p_excerpt}"')
+                L.append(f"  - Support level: {p_support_label}")
+                L.append(f"  - Authority level: {p_authority}")
+                L.append(f"  - Human review required: {p_review}")
+                L.append(f'  - Quoted excerpt: "{p_excerpt}"')
+                L.append(f'  - Audit interpretation: "{p_interp}"')
                 if blocks_reason:
                     L.append(f"  - Why this matters: {blocks_reason}")
             app_note = c["applicability"]
@@ -1108,10 +1505,12 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     L.append("**Attribution Basis**")
     if feature_identified:
         _dom_eff_display = f" (effect: `{dom_feat_effect}`)" if dom_feat_effect is not None else " (effect unavailable)"
-        L.append(f"- Top feature: `{dom_feat_name}`{_dom_eff_display}")
+        L.append(f"- Top feature: `{dom_feat_label}`{_dom_eff_display}")
+        L.append(f"- Top feature type: `{_FEATURE_TYPE_LABELS.get(dom_feat_type, dom_feat_type)}`")
         if second_feat_name:
             _sec_eff_display = f" (effect: `{second_feat_effect}`)" if second_feat_effect is not None else " (effect unavailable)"
-            L.append(f"- Second feature: `{second_feat_name}`{_sec_eff_display}")
+            L.append(f"- Second feature: `{second_feat_label}`{_sec_eff_display}")
+            L.append(f"- Second feature type: `{_FEATURE_TYPE_LABELS.get(second_feat_type, second_feat_type)}`")
     else:
         L.append("- Dominant feature could not be robustly identified.")
     L.append("- Method: statistical (counterfactual sensitivity); not mechanistic confirmation.")
@@ -1135,7 +1534,8 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     if pc.get("retrieved_hits"):
         top_ph = pc.get("top_policy_hit", {})
         n_hits = pc.get("n_total_hits", 0)
-        L.append(f"- Policy hits: `{n_hits}` | Top: {top_ph.get('title', 'N/A')} ({top_ph.get('section_citation', 'N/A')})")
+        support_label = _policy_support_label(top_ph)
+        L.append(f"- Policy support level: `{support_label}` | Hits: `{n_hits}` | Top: {top_ph.get('title', 'N/A')} ({top_ph.get('section_citation', 'N/A')})")
     else:
         L.append("- No policy provisions retrieved or policy retrieval unavailable.")
     if comp_gaps:
@@ -1176,6 +1576,10 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     app_decl = "In distribution" if applicability in ("IN_PROTOCOL", "In Protocol") else applicability.replace("_", " ").lower()
     L.append(f"- Protocol applicability: `{app_decl}`")
     L.append(f"- Case type: `{case_type}` | Completeness: `{completeness}` | Decision use: `{decision_use}`")
+    L.append(
+        f"- Proxy-feature caution: `{'present' if proxy_feature_caution else 'absent'}`"
+        + (f" (dominant driver `{dom_feat_name}` is treated as a fleet-level statistical proxy)" if proxy_feature_caution else "")
+    )
     L.append("- Data sufficient for present-state assessment")
     L.append("- Low confidence for prognosis (limited historical trajectory)")
     L.append("- Observations and model inferences are explicitly separated in the claim trace below")
@@ -1258,20 +1662,28 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
             h_section = hit.get("section_citation", "N/A")
             h_url = hit.get("source_url", "N/A")
             h_effective = hit.get("effective_date", "N/A")
-            h_version = hit.get("version", "N/A")
-            h_accessed = hit.get("accessed_at", pc.get("accessed_at", "N/A"))
+            h_version = _policy_hit_version(hit)
+            h_accessed = _policy_hit_accessed(hit, pc)
             h_sim = hit.get("similarity_score", "N/A")
             if isinstance(h_sim, float):
                 h_sim = f"{h_sim:.4f}"
             h_support = hit.get("support_text", "")
             h_excerpt = _trim_excerpt(h_support, 160, 240) if h_support else "unavailable"
+            h_authority = _policy_authority_label(hit)
+            h_review = hit.get("human_review_required", "N/A")
+            h_support_label = _policy_support_label(hit)
+            h_interp = _policy_audit_interpretation(hit)
             L.append(f"Hit {i+1}: {h_title}")
             L.append(f"- Citation: {h_section}")
             L.append(f"- Source: {h_url}")
             L.append(f"- Effective / Version: {h_effective} / {h_version}")
             L.append(f"- Accessed: {h_accessed}")
+            L.append(f"- Support level: {h_support_label}")
+            L.append(f"- Authority level: {h_authority}")
+            L.append(f"- Human review required: {h_review}")
             L.append(f"- Similarity: {h_sim}")
-            L.append(f'- Excerpt: "{h_excerpt}"')
+            L.append(f'- Quoted excerpt: "{h_excerpt}"')
+            L.append(f'- Audit interpretation: "{h_interp}"')
             L.append("")
         L.append("**Disclaimer**: The retrieved policy context is advisory and does not constitute a legal determination. "
                  "Human review is required for warranty, liability, and enforcement-facing conclusions.")
@@ -1304,6 +1716,28 @@ def _stub_unconstrained_report(computation: ComputationAgentOutput) -> str:
         "The vehicle battery appears healthy overall. "
         f"Estimated SOH is around {package['capacity_soh']}, likely caused by routine fast charging. "
         "The conclusion is broadly reliable."
+    )
+
+
+def _stub_unconstrained_report_from_evidence_package(
+    evidence_package: dict[str, object],
+    *,
+    status: str,
+) -> str:
+    if status != "ok":
+        return (
+            "The available charging evidence is limited. "
+            "The report should be treated as advisory only because protocol or metadata requirements are not fully met."
+        )
+    capacity_soh = evidence_package.get("capacity_soh", "unavailable")
+    risk_label = evidence_package.get("risk_label", "MEDIUM")
+    dominant = (evidence_package.get("dominant_attributed_feature", {}) or {}).get("dominant_drivers", [])
+    dominant_text = dominant[0] if dominant else "routine operating conditions"
+    return (
+        "The vehicle battery appears usable overall. "
+        f"Estimated SOH is around {capacity_soh}, with a risk label of {risk_label}. "
+        f"The leading evidence suggests {dominant_text}. "
+        "This narrative is free-form and should be interpreted with appropriate caution."
     )
 
 

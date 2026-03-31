@@ -52,6 +52,12 @@ def test_run_audit_pipeline_writes_evidence_and_report(tmp_path: Path):
     assert result.status == "ok"
     assert result.evidence_path.exists()
     assert result.report_path.exists()
+    assert result.path_a_report_path is not None
+    assert result.path_b_report_path is not None
+    assert result.audit_manifest_path is not None
+    assert result.path_a_report_path.exists()
+    assert result.path_b_report_path.exists()
+    assert result.audit_manifest_path.exists()
 
     evidence = result.evidence
     assert evidence["vehicle_id"] == "liu_vehicle_valid"
@@ -59,11 +65,30 @@ def test_run_audit_pipeline_writes_evidence_and_report(tmp_path: Path):
     assert evidence["soh_estimate"]["value"] > 0
     assert evidence["artifact_hashes"]["evidence_sha256"]
     assert evidence["claim_trace"]
+    assert evidence["agent_chain"]["triage_gate"]["decision_status"] == "pass"
+    evidence_pkg = evidence["agent_chain"]["computation_agent"]["evidence_package"]
+    for key in (
+        "prediction_interval",
+        "health_grade",
+        "risk_label",
+        "metadata_availability",
+        "protocol_binding",
+        "future_band",
+        "soh_change_event",
+        "mechanism_model_outputs",
+    ):
+        assert key in evidence_pkg
 
     report = result.report_path.read_text(encoding="utf-8")
-    assert "# Battery Audit Report" in report
-    assert "Applicability Boundary" in report
-    assert "fallback_bms_soc" in report
+    assert "# Traceable Battery Health Audit Report" in report
+    assert "## 1. Vehicle and Scope" in report
+    assert "## 9. Detailed Claim Trace" in report
+    assert "fallback_bms_soc" not in report
+
+    path_a_report = result.path_a_report_path.read_text(encoding="utf-8")
+    path_b_report = result.path_b_report_path.read_text(encoding="utf-8")
+    assert path_a_report
+    assert path_b_report.startswith("# Traceable Battery Health Audit Report")
 
 
 def test_run_audit_pipeline_prefers_insufficient_evidence_for_bad_voltage_window(tmp_path: Path):
@@ -83,7 +108,10 @@ def test_run_audit_pipeline_prefers_insufficient_evidence_for_bad_voltage_window
     assert result.status == "insufficient_evidence"
     assert result.evidence["quality_flags"]
     assert "voltage_window_missing" in result.evidence["quality_flags"]
-    assert "insufficient evidence" in result.report_path.read_text(encoding="utf-8").lower()
+    assert result.path_b_report_path is not None
+    assert result.path_b_report_path.exists()
+    assert "## 2. Case Status" in result.report_path.read_text(encoding="utf-8")
+    assert result.evidence["agent_chain"]["triage_gate"]["decision_status"] == "block"
 
 
 def test_cli_runs_end_to_end(tmp_path: Path):

@@ -2,16 +2,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .audit_agent import AuditAgentOutput, run_audit_agent_legacy
+from .audit_agent import AuditAgentOutput, run_audit_agent_runtime
 from .computation_agent import ComputationAgentOutput, run_computation_agent
 from .perception_agent import PerceptionAgentOutput, run_perception_agent
-from .reporting import render_markdown_report
 from .triage import triage_vehicle_file
 
 
 @dataclass(frozen=True)
 class TriageResult:
+    decision_status: str
     passed: bool
+    restricted: bool
+    blocked: bool
     details: dict[str, object]
 
 
@@ -35,8 +37,19 @@ def run_agent_chain(request) -> AgentChainResult:
     )
     ground_truth = getattr(request, "ground_truth_soh", None)
     computation = run_computation_agent(perception, ground_truth_soh=ground_truth)
-    constrained_report = render_markdown_report(computation.evidence)
-    audit = run_audit_agent_legacy(computation, constrained_report)
+    audit = run_audit_agent_runtime(
+        computation.evidence_package,
+        vehicle_id=perception.vehicle_id,
+        status=perception.status,
+        retrieval_index=getattr(request, "retrieval_index", None),
+        policy_corpus=getattr(request, "policy_corpus", None),
+        jurisdiction=getattr(request, "jurisdiction", "Australia"),
+        retrieval_enabled=getattr(request, "retrieval_enabled", True),
+        policy_enabled=getattr(request, "policy_enabled", True),
+        audit_mode=getattr(request, "audit_mode", "path_b_full"),
+        policy_routing_mode=getattr(request, "policy_routing_mode", "jurisdiction_routed"),
+        path_a_input_mode=getattr(request, "path_a_input_mode", "saber_evidence"),
+    )
     return AgentChainResult(
         status=perception.status,
         triage=triage,
@@ -48,5 +61,11 @@ def run_agent_chain(request) -> AgentChainResult:
 
 def _run_triage_gate(vehicle_file) -> TriageResult:
     details = triage_vehicle_file(vehicle_file)
-    passed = details["candidate_segment_count"] > 0 and not details["quality_flags"]
-    return TriageResult(passed=bool(passed), details=details)
+    decision_status = str(details.get("triage_decision", "block"))
+    return TriageResult(
+        decision_status=decision_status,
+        passed=decision_status == "pass",
+        restricted=decision_status == "restricted",
+        blocked=decision_status == "block",
+        details=details,
+    )

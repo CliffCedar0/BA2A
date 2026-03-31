@@ -19,6 +19,19 @@ def main() -> int:
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts"))
     parser.add_argument("--model-checkpoint", type=Path, default=None)
     parser.add_argument("--ocv-table-path", type=Path, default=None)
+    parser.add_argument("--jurisdiction", default="Australia")
+    parser.add_argument("--audit-mode", default="path_b_full", choices=["path_b_full", "path_b_no_policy"])
+    parser.add_argument(
+        "--policy-routing-mode",
+        default="jurisdiction_routed",
+        choices=["jurisdiction_routed", "mixed_corpus_stress"],
+    )
+    parser.add_argument(
+        "--path-a-input-mode",
+        default="saber_evidence",
+        choices=["raw_benchmark", "saber_evidence"],
+    )
+    parser.add_argument("--relaxed", action="store_true")
     args = parser.parse_args()
     result = run_audit_pipeline(
         AuditRequest(
@@ -30,6 +43,11 @@ def main() -> int:
             ocv_table_path=args.ocv_table_path,
             language="en",
             output_dir=args.output_dir,
+            jurisdiction=args.jurisdiction,
+            audit_mode=args.audit_mode,
+            policy_routing_mode=args.policy_routing_mode,
+            path_a_input_mode=args.path_a_input_mode,
+            strict=not args.relaxed,
         )
     )
     print(result.status)

@@ -16,6 +16,7 @@ Architecture:
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import logging
 import time
@@ -34,13 +35,51 @@ _CONTEXT_MODEL_NAME = "perplexity-ai/pplx-embed-context-v1-0.6b"
 _QUERY_MODEL_NAME = "perplexity-ai/pplx-embed-context-v1-0.6b"  # fallback: same model
 
 
+def _policy_accessed_fallback() -> str:
+    return dt.date.today().isoformat()
+
+
+def render_authority_level(document_type: str | None, authority_level: Any = None) -> str:
+    """Render policy authority as a reader-facing legal label."""
+    doc = str(document_type or "").strip().lower()
+    if doc == "statute":
+        return "statute"
+    if doc == "regulation":
+        return "regulation"
+    if doc in {"standard", "regulator_guidance", "government_program_rule"}:
+        return "guidance"
+    if isinstance(authority_level, str):
+        norm = authority_level.strip().lower().replace("_", " ")
+        if norm in {"statute", "regulation"}:
+            return norm
+        if norm in {"guidance", "standard", "regulator guidance", "government program rule"}:
+            return "guidance"
+        if norm == "advisory corpus":
+            return "advisory corpus"
+        if norm.isdigit():
+            authority_level = int(norm)
+    if isinstance(authority_level, (int, float)):
+        level = int(authority_level)
+        if level <= 1:
+            return "regulation" if doc == "regulation" else "statute"
+        if level <= 4:
+            return "guidance"
+        return "advisory corpus"
+    return "advisory corpus"
+
+
 def _load_context_model():
     global _context_model
     if _context_model is not None:
         return _context_model
     try:
         from sentence_transformers import SentenceTransformer
-        _context_model = SentenceTransformer(_CONTEXT_MODEL_NAME, trust_remote_code=True)
+        _context_model = SentenceTransformer(
+            _CONTEXT_MODEL_NAME,
+            trust_remote_code=True,
+            model_kwargs={"trust_remote_code": True},
+            tokenizer_kwargs={"trust_remote_code": True},
+        )
         return _context_model
     except Exception as e:
         logger.warning(f"Policy context model unavailable: {e}")
@@ -600,6 +639,8 @@ def build_policy_context(
     all_hits = []
     failures = []
 
+    accessed_values: list[str] = []
+
     for q in queries:
         hits = corpus.retrieve(
             q["query_text"], top_k=3,
@@ -609,6 +650,9 @@ def build_policy_context(
         if not hits:
             failures.append(f"no_hits_for_{q['domain']}")
         for chunk, score in hits:
+            chunk_accessed = chunk.accessed_at or _policy_accessed_fallback()
+            if chunk_accessed:
+                accessed_values.append(chunk_accessed)
             all_hits.append({
                 "doc_id": chunk.doc_id,
                 "chunk_id": chunk.chunk_id,
@@ -618,9 +662,11 @@ def build_policy_context(
                 "section_citation": chunk.section_citation,
                 "document_type": chunk.document_type,
                 "authority_level": chunk.authority_level,
+                "authority_label": render_authority_level(chunk.document_type, chunk.authority_level),
                 "effective_date": chunk.effective_date,
+                "version": chunk.version_or_revision,
                 "version_or_revision": chunk.version_or_revision,
-                "accessed_at": chunk.accessed_at,
+                "accessed_at": chunk_accessed,
                 "similarity_score": round(score, 4),
                 "support_text": chunk.chunk_text[:200] + "..." if len(chunk.chunk_text) > 200 else chunk.chunk_text,
                 "support_role": q["domain"],
@@ -650,6 +696,7 @@ def build_policy_context(
 
     # Read manifest for version / build-time metadata
     manifest = _read_manifest()
+    accessed_at = accessed_values[0] if accessed_values else _policy_accessed_fallback()
 
     return {
         "query_id": f"policy_audit_{jurisdiction}",
@@ -662,6 +709,7 @@ def build_policy_context(
         "corpus_built_at": manifest["corpus_built_at"] if manifest else None,
         "retrieved_hits": unique_hits[:top_k],
         "top_policy_hit": top_hit,
+        "accessed_at": accessed_at,
         "retrieval_confidence": confidence,
         "retrieval_failures": failures,
         "domains_queried": domains,
@@ -718,6 +766,7 @@ def build_policy_context_fallback(jurisdiction: str = "Australia",
         "corpus_built_at": None,
         "retrieved_hits": [],
         "top_policy_hit": None,
+        "accessed_at": _policy_accessed_fallback(),
         "retrieval_confidence": "unavailable",
         "retrieval_failures": [reason],
         "domains_queried": [],
