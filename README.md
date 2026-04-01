@@ -397,6 +397,30 @@ python -c "from batteryclaw.prediction_skill import ThreeHeadPredictionSkill; pr
 ```bash
 conda activate BatteryA2A
 
+# Run full dataset, all stages (formal + pilot + assemble)
+python run.py
+
+# Specify dataset size
+python run.py --n 100
+python run.py --n 1000
+
+# Run only a specific stage
+python run.py --n 1000 --groups formal
+python run.py --groups pilot
+
+# Specify Ollama server URL (for remote server deployment)
+python run.py --n 1000 --ollama-url http://gpu-server:11434/v1
+
+# Use a larger LLM model
+python run.py --n 1000 --llm-model qwen2.5:14b
+
+# Preview execution plan without running
+python run.py --n 100 --print-plan
+```
+
+### Individual Scripts (advanced)
+
+```bash
 # Full evaluation with LLM audit (1000 segments, ~20 min)
 python scripts/a2a_vs_standalone.py
 
