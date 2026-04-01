@@ -1,4 +1,17 @@
 #!/usr/bin/env python3
+"""
+SABER Unified Experiment Runner
+================================
+Single entry point for all Battery_A2A_Framework experiments.
+
+Usage:
+    python run.py                                # full dataset, all stages
+    python run.py --n 100                        # 100 samples
+    python run.py --n 1000 --groups formal       # formal only
+    python run.py --n 1000 --groups pilot        # pilot only
+    python run.py --print-plan                   # show plan without running
+    python run.py --ollama-url http://server:11434/v1  # remote Ollama
+"""
 
 import argparse
 import json
@@ -6,144 +19,200 @@ import os
 import shutil
 import subprocess
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-
 DEFAULT_LLM_MODEL = "qwen2.5:7b"
+DEFAULT_OLLAMA_URL = "http://localhost:11434/v1"
 DEFAULT_GROUPS = ("formal", "pilot", "assemble")
+ALLOWED_GROUPS = {"formal", "pilot", "assemble"}
 
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
-class RunConfigV2:
+class RunConfig:
+    """Unified run configuration (merged from test.py + testV2.py)."""
+
     project_root: Path
     run_root: Path
     logs_root: Path
+
+    # formal stage paths
     formal_root: Path
-    pilot_root: Path
-    current_output_root: Path
     formal_raw_root: Path
     formal_summary_root: Path
     formal_report_root: Path
     formal_logs_root: Path
+
+    # pilot stage paths
+    pilot_root: Path
     pilot_logs_root: Path
+
+    # assemble output
+    current_output_root: Path
+
+    # run parameters
     sample_limit: int | None
     pilot_n: int
     llm_model: str
+    ollama_url: str
     selected_groups: tuple[str, ...]
+    include_baseline_robustness: bool
     print_plan: bool
 
 
+# ---------------------------------------------------------------------------
+# Argument parsing
+# ---------------------------------------------------------------------------
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Organized experiment runner aligned with current_output_tables.md."
+        description="SABER unified experiment runner.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  python run.py --n 100                        # 100 samples, all stages
+  python run.py --n 1000 --groups formal       # formal only
+  python run.py --print-plan                   # dry-run
+  python run.py --ollama-url http://gpu:11434/v1  # remote server
+        """,
     )
     parser.add_argument(
         "--n",
-        "--formal-n",
-        dest="n",
         type=int,
-        help="Number of Lu source samples to use for the formal pipeline. Omit for the full dataset.",
+        default=None,
+        help="Number of Lu source samples. Omit for full dataset.",
     )
     parser.add_argument(
         "--pilot-n",
         type=int,
         default=10,
-        help="Sample count for the RF vs RF(SABER) pilot validation pipeline.",
+        help="Sample count for RF vs RF(SABER) pilot validation (default: 10).",
     )
     parser.add_argument(
         "--llm-model",
         default=DEFAULT_LLM_MODEL,
-        help=f"LLM model for audit/imputation (default: {DEFAULT_LLM_MODEL}).",
+        help=f"LLM model name (default: {DEFAULT_LLM_MODEL}).",
+    )
+    parser.add_argument(
+        "--ollama-url",
+        default=DEFAULT_OLLAMA_URL,
+        help=f"Ollama-compatible API base URL (default: {DEFAULT_OLLAMA_URL}).",
     )
     parser.add_argument(
         "--output-dir",
-        help="Run output directory. Defaults to results/runs_v2/<timestamp>.",
+        default=None,
+        help="Run output directory. Defaults to results/runs/<timestamp>.",
     )
     parser.add_argument(
         "--groups",
         default="formal,pilot,assemble",
-        help="Comma-separated groups to run: formal,pilot,assemble",
+        help="Comma-separated stages to run: formal,pilot,assemble (default: all).",
+    )
+    parser.add_argument(
+        "--include-baseline-robustness",
+        action="store_true",
+        help="Include standalone baselines in robustness evaluation (default: SABER-only).",
     )
     parser.add_argument(
         "--print-plan",
         action="store_true",
-        help="Print the execution plan and exit without running commands.",
+        help="Print the execution plan and exit without running.",
     )
     return parser.parse_args(argv)
 
 
+# ---------------------------------------------------------------------------
+# Config builder
+# ---------------------------------------------------------------------------
+
 def _normalize_groups(raw: str) -> tuple[str, ...]:
-    allowed = {"formal", "pilot", "assemble"}
     groups = tuple(g.strip() for g in raw.split(",") if g.strip())
     if not groups:
         raise ValueError("At least one group must be selected.")
-    invalid = [g for g in groups if g not in allowed]
+    invalid = [g for g in groups if g not in ALLOWED_GROUPS]
     if invalid:
-        raise ValueError(f"Unsupported groups: {', '.join(invalid)}")
+        raise ValueError(f"Unsupported groups: {', '.join(invalid)}. Choose from: {', '.join(sorted(ALLOWED_GROUPS))}")
     return groups
 
 
-def build_run_config(args: argparse.Namespace, project_root: Path, timestamp: str | None = None) -> RunConfigV2:
-    ts = timestamp or datetime.now().strftime("%Y%m%d_%H%M%S")
+def build_config(args: argparse.Namespace, project_root: Path) -> RunConfig:
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     if args.output_dir:
         run_root = Path(args.output_dir).resolve()
     else:
-        run_root = (project_root / "results" / "runs_v2" / ts).resolve()
+        n_tag = f"n{args.n}" if args.n else "full"
+        run_root = (project_root / "results" / "runs" / f"{ts}_{n_tag}").resolve()
+
     groups = _normalize_groups(args.groups)
     formal_root = run_root / "formal_results"
     pilot_root = run_root / "pilot_validation"
-    current_output_root = run_root / "current_output"
-    return RunConfigV2(
+
+    return RunConfig(
         project_root=project_root.resolve(),
         run_root=run_root,
         logs_root=run_root / "logs",
         formal_root=formal_root,
-        pilot_root=pilot_root,
-        current_output_root=current_output_root,
         formal_raw_root=formal_root / "raw",
         formal_summary_root=formal_root / "summary",
         formal_report_root=formal_root / "report",
         formal_logs_root=formal_root / "logs",
+        pilot_root=pilot_root,
         pilot_logs_root=pilot_root / "logs",
+        current_output_root=run_root / "current_output",
         sample_limit=args.n,
         pilot_n=int(args.pilot_n),
         llm_model=args.llm_model,
+        ollama_url=args.ollama_url,
         selected_groups=groups,
+        include_baseline_robustness=bool(args.include_baseline_robustness),
         print_plan=bool(args.print_plan),
     )
 
 
-def ensure_dirs(config: RunConfigV2) -> None:
+def ensure_dirs(config: RunConfig) -> None:
     for path in [
         config.run_root,
         config.logs_root,
         config.formal_root,
-        config.pilot_root,
-        config.current_output_root,
         config.formal_raw_root,
         config.formal_summary_root,
         config.formal_report_root,
         config.formal_logs_root,
+        config.pilot_root,
         config.pilot_logs_root,
+        config.current_output_root,
     ]:
         path.mkdir(parents=True, exist_ok=True)
 
 
-def _base_env(config: RunConfigV2) -> dict[str, str]:
+# ---------------------------------------------------------------------------
+# Environment
+# ---------------------------------------------------------------------------
+
+def _base_env(config: RunConfig) -> dict[str, str]:
     env = os.environ.copy()
+    # LLM backend
     env["BATTERYCLAW_LLM_BACKEND"] = "openai"
     env["BATTERYCLAW_LLM_MODEL"] = config.llm_model
     env["BATTERYCLAW_LLM_IMPUTE_MODEL"] = config.llm_model
     env.setdefault("OPENAI_API_KEY", "ollama")
-    env.setdefault("OPENAI_BASE_URL", "http://localhost:11434/v1")
-    env.setdefault("OMP_NUM_THREADS", "1")
-    env.setdefault("OPENBLAS_NUM_THREADS", "1")
-    env.setdefault("MKL_NUM_THREADS", "1")
-    env.setdefault("VECLIB_MAXIMUM_THREADS", "1")
-    env.setdefault("NUMEXPR_NUM_THREADS", "1")
+    env["OPENAI_BASE_URL"] = config.ollama_url
+    # Thread pinning (avoid oversubscription on servers)
+    for var in [
+        "OMP_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS",
+        "MKL_NUM_THREADS",
+        "VECLIB_MAXIMUM_THREADS",
+        "NUMEXPR_NUM_THREADS",
+    ]:
+        env.setdefault(var, "1")
     env.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+    # Sample limit
     if config.sample_limit is None:
         env.pop("BATTERYCLAW_N_SAMPLES", None)
     else:
@@ -151,58 +220,17 @@ def _base_env(config: RunConfigV2) -> dict[str, str]:
     return env
 
 
-def build_execution_plan(config: RunConfigV2) -> list[dict]:
-    plan: list[dict] = []
-    if "formal" in config.selected_groups:
-        plan.extend(
-            [
-                {
-                    "group": "formal",
-                    "label": "formal: source benchmark + source audit + source/cross timing report",
-                    "kind": "command",
-                },
-                {
-                    "group": "formal",
-                    "label": "formal: cross-dataset transfer timing inputs",
-                    "kind": "command",
-                },
-                {
-                    "group": "formal",
-                    "label": "formal: robustness audit",
-                    "kind": "command",
-                },
-            ]
-        )
-    if "pilot" in config.selected_groups:
-        plan.extend(
-            [
-                {
-                    "group": "pilot",
-                    "label": f"pilot: rf vs rf(saber) compare (n={config.pilot_n})",
-                    "kind": "command",
-                },
-                {
-                    "group": "pilot",
-                    "label": "pilot: validator-only recompute",
-                    "kind": "command",
-                },
-            ]
-        )
-    if "assemble" in config.selected_groups:
-        plan.append(
-            {
-                "group": "assemble",
-                "label": "assemble: current_output packaging",
-                "kind": "internal",
-            }
-        )
-    return plan
-
+# ---------------------------------------------------------------------------
+# Subprocess runner
+# ---------------------------------------------------------------------------
 
 def _run_logged(cmd: list[str], *, cwd: Path, env: dict[str, str], log_path: Path, label: str) -> None:
     log_path.parent.mkdir(parents=True, exist_ok=True)
+    print(f"\n{'='*60}")
     print(f"[run] {label}")
     print(f"[cmd] {' '.join(cmd)}")
+    print(f"[log] {log_path}")
+    print(f"{'='*60}")
     with log_path.open("w") as log_fh:
         log_fh.write(f"$ {' '.join(cmd)}\n\n")
         process = subprocess.Popen(
@@ -223,9 +251,15 @@ def _run_logged(cmd: list[str], *, cwd: Path, env: dict[str, str], log_path: Pat
         raise RuntimeError(f"{label} failed with exit code {rc}. See {log_path}")
 
 
-def _run_formal(config: RunConfigV2) -> None:
+# ---------------------------------------------------------------------------
+# Stage runners
+# ---------------------------------------------------------------------------
+
+def _run_formal(config: RunConfig) -> None:
+    """formal: source benchmark + cross-dataset + robustness + timing + report."""
     env = _base_env(config)
 
+    # 1. Source benchmark + audit
     env_source = dict(env)
     env_source["BATTERYCLAW_SOURCE_OUTPUT_DIR"] = str(config.formal_raw_root / "source")
     env_source["BATTERYCLAW_SOURCE_RESULTS_DIR"] = str(config.formal_raw_root / "source")
@@ -235,9 +269,10 @@ def _run_formal(config: RunConfigV2) -> None:
         cwd=config.project_root,
         env=env_source,
         log_path=config.formal_logs_root / "source_benchmark.log",
-        label="formal: source benchmark + source audit + source/cross timing report",
+        label="formal: source benchmark + source audit",
     )
 
+    # 2. Cross-dataset transfer
     env_cross = dict(env)
     env_cross["BATTERYCLAW_CROSS_OUTPUT_DIR"] = str(config.formal_raw_root / "cross_dataset")
     _run_logged(
@@ -245,12 +280,13 @@ def _run_formal(config: RunConfigV2) -> None:
         cwd=config.project_root,
         env=env_cross,
         log_path=config.formal_logs_root / "cross_dataset.log",
-        label="formal: cross-dataset transfer timing inputs",
+        label="formal: cross-dataset transfer",
     )
 
+    # 3. Robustness evaluation
     env_robust = dict(env)
     env_robust["BATTERYCLAW_ROBUSTNESS_OUTPUT_DIR"] = str(config.formal_raw_root / "robustness")
-    env_robust["BATTERYCLAW_ROBUSTNESS_ONLY_SABER"] = "1"
+    env_robust["BATTERYCLAW_ROBUSTNESS_ONLY_SABER"] = "0" if config.include_baseline_robustness else "1"
     env_robust["BATTERYCLAW_EXPORT_ROBUSTNESS_AUDITS"] = "1"
     _run_logged(
         [sys.executable, "scripts/robustness_eval.py"],
@@ -260,6 +296,7 @@ def _run_formal(config: RunConfigV2) -> None:
         label="formal: robustness audit",
     )
 
+    # 4. Per-model timing
     timing_cmd = [
         sys.executable,
         "scripts/collect_per_model_timing.py",
@@ -276,6 +313,7 @@ def _run_formal(config: RunConfigV2) -> None:
         label="formal: per-model timing collection",
     )
 
+    # 5. Report generation
     report_cmd = [
         sys.executable,
         "scripts/build_1000_result_report.py",
@@ -300,7 +338,7 @@ def _run_formal(config: RunConfigV2) -> None:
         "--appendix-path",
         str(config.formal_report_root / "experiment_appendix_tables.md"),
         "--title",
-        "Formal Results Report",
+        "SABER Experiment Report",
     ]
     _run_logged(
         report_cmd,
@@ -311,8 +349,10 @@ def _run_formal(config: RunConfigV2) -> None:
     )
 
 
-def _run_pilot(config: RunConfigV2) -> None:
+def _run_pilot(config: RunConfig) -> None:
+    """pilot: RF vs RF(SABER) comparison + validator recompute."""
     env = _base_env(config)
+
     compare_root = config.pilot_root / "compare_raw"
     compare_cmd = [
         sys.executable,
@@ -347,7 +387,8 @@ def _run_pilot(config: RunConfigV2) -> None:
     )
 
 
-def _assemble_current_output(config: RunConfigV2) -> None:
+def _assemble_current_output(config: RunConfig) -> None:
+    """assemble: copy key outputs into current_output/ for easy access."""
     formal_appendix = config.formal_report_root / "experiment_appendix_tables.md"
     pilot_report = config.pilot_root / "report" / "experiment_report.md"
     pilot_appendix = config.pilot_root / "report" / "experiment_appendix_tables.md"
@@ -358,59 +399,91 @@ def _assemble_current_output(config: RunConfigV2) -> None:
     ]:
         path.mkdir(parents=True, exist_ok=True)
 
-    if formal_appendix.exists():
-        shutil.copy2(
-            formal_appendix,
-            config.current_output_root / "formal_results" / "1000_result_appendix_tables.md",
-        )
-    if pilot_report.exists():
-        shutil.copy2(
-            pilot_report,
-            config.current_output_root / "pilot_validation" / "experiment_report.md",
-        )
-    if pilot_appendix.exists():
-        shutil.copy2(
-            pilot_appendix,
-            config.current_output_root / "pilot_validation" / "experiment_appendix_tables.md",
-        )
+    copies = [
+        (formal_appendix, config.current_output_root / "formal_results" / "1000_result_appendix_tables.md"),
+        (pilot_report, config.current_output_root / "pilot_validation" / "experiment_report.md"),
+        (pilot_appendix, config.current_output_root / "pilot_validation" / "experiment_appendix_tables.md"),
+    ]
+    for src, dst in copies:
+        if src.exists():
+            shutil.copy2(src, dst)
+            print(f"[assemble] {src.name} -> {dst}")
+        else:
+            print(f"[assemble] skip (not found): {src}")
 
 
-def write_manifest(config: RunConfigV2) -> None:
+# ---------------------------------------------------------------------------
+# Plan & manifest
+# ---------------------------------------------------------------------------
+
+def build_execution_plan(config: RunConfig) -> list[dict]:
+    plan: list[dict] = []
+    if "formal" in config.selected_groups:
+        plan.extend([
+            {"group": "formal", "label": "source benchmark + source audit"},
+            {"group": "formal", "label": "cross-dataset transfer"},
+            {"group": "formal", "label": "robustness audit"},
+            {"group": "formal", "label": "per-model timing collection"},
+            {"group": "formal", "label": "report build"},
+        ])
+    if "pilot" in config.selected_groups:
+        plan.extend([
+            {"group": "pilot", "label": f"rf vs rf(saber) compare (n={config.pilot_n})"},
+            {"group": "pilot", "label": "validator-only recompute"},
+        ])
+    if "assemble" in config.selected_groups:
+        plan.append({"group": "assemble", "label": "current_output packaging"})
+    return plan
+
+
+def print_plan(config: RunConfig) -> None:
+    n_str = str(config.sample_limit) if config.sample_limit else "full"
+    print(f"\n{'='*60}")
+    print(f"SABER Experiment Plan")
+    print(f"{'='*60}")
+    print(f"  Dataset size:  {n_str}")
+    print(f"  Pilot samples: {config.pilot_n}")
+    print(f"  LLM model:     {config.llm_model}")
+    print(f"  Ollama URL:    {config.ollama_url}")
+    print(f"  Output dir:    {config.run_root}")
+    print(f"  Groups:        {', '.join(config.selected_groups)}")
+    print(f"  Baseline robustness: {config.include_baseline_robustness}")
+    print(f"{'='*60}")
+    print(f"\nExecution steps:")
+    for i, step in enumerate(build_execution_plan(config), 1):
+        print(f"  {i}. [{step['group']}] {step['label']}")
+    print()
+
+
+def write_manifest(config: RunConfig) -> None:
     payload = {
-        **asdict(config),
-        "project_root": str(config.project_root),
-        "run_root": str(config.run_root),
-        "logs_root": str(config.logs_root),
-        "formal_root": str(config.formal_root),
-        "pilot_root": str(config.pilot_root),
-        "current_output_root": str(config.current_output_root),
-        "formal_raw_root": str(config.formal_raw_root),
-        "formal_summary_root": str(config.formal_summary_root),
-        "formal_report_root": str(config.formal_report_root),
-        "formal_logs_root": str(config.formal_logs_root),
-        "pilot_logs_root": str(config.pilot_logs_root),
-        "selected_groups": list(config.selected_groups),
-        "execution_plan": build_execution_plan(config),
+        k: str(v) if isinstance(v, Path) else v
+        for k, v in asdict(config).items()
     }
-    (config.run_root / "run_manifest.json").write_text(json.dumps(payload, indent=2))
+    payload["selected_groups"] = list(config.selected_groups)
+    payload["execution_plan"] = build_execution_plan(config)
+    payload["timestamp"] = datetime.now().isoformat()
+    manifest_path = config.run_root / "run_manifest.json"
+    manifest_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False))
+    print(f"[manifest] {manifest_path}")
 
 
-def print_plan(config: RunConfigV2) -> None:
-    print("Execution plan:")
-    for step in build_execution_plan(config):
-        print(f"- [{step['group']}] {step['label']}")
-
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
 
 def main() -> None:
     args = parse_args()
     project_root = Path(__file__).resolve().parent
-    config = build_run_config(args, project_root=project_root)
-    ensure_dirs(config)
-    write_manifest(config)
+    config = build_config(args, project_root=project_root)
 
     if config.print_plan:
         print_plan(config)
         return
+
+    ensure_dirs(config)
+    write_manifest(config)
+    print_plan(config)
 
     if "formal" in config.selected_groups:
         _run_formal(config)
@@ -419,7 +492,9 @@ def main() -> None:
     if "assemble" in config.selected_groups:
         _assemble_current_output(config)
 
-    print(f"\nDone. Run root: {config.run_root}")
+    print(f"\n{'='*60}")
+    print(f"Done. Run root: {config.run_root}")
+    print(f"{'='*60}")
 
 
 if __name__ == "__main__":
