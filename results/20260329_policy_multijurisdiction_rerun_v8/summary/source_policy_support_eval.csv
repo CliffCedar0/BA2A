@@ -1,4 +1,0 @@
-Path,Reports,Policy Citation Coverage,Policy Citation Validity,Compliance Gap Recall,Decision-Gating Accuracy,Jurisdiction Consistency
-Path A,6,0.0,0.0,0.0,0.0,1.0
-Path B-no-policy,6,1.0,1.0,1.0,1.0,1.0
-Path B-full (AU-routed),6,1.0,1.0,1.0,1.0,1.0

@@ -1,7 +1,0 @@
-Model,Reports,Path A Hall,Path A Trace,Path A Meta,Path B-no-policy Hall,Path B-no-policy Trace,Path B-no-policy Meta,Path B-full Hall,Path B-full Trace,Path B-full Meta
-SVR(SABER),1,0.8571,0.0,0.0,0.0,1.0,1.0,0.0,1.0,1.0
-RF(SABER),1,0.9231,0.0,0.0,0.0,1.0,1.0,0.0,1.0,1.0
-GB(SABER),1,0.8846,0.0385,0.0,0.0,1.0,1.0,0.0,1.0,1.0
-XGB(SABER),1,0.9143,0.0286,0.1429,0.0,1.0,1.0,0.0,1.0,1.0
-GPR(SABER),1,0.8378,0.027,0.0,0.0,1.0,1.0,0.0,1.0,1.0
-LSTM(SABER),1,0.8846,0.0385,0.0,0.0,1.0,1.0,0.0,1.0,1.0

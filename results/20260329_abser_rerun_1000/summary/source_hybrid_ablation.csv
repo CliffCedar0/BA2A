@@ -1,7 +1,0 @@
-Variant,MAPE(%),RMSE,Max AE
-Raw only,1.1238,0.01601,0.078345
-Compensated only,1.4252,0.027808,0.237538
-Mechanistic only,1.6935,0.023426,0.123309
-Raw + Mechanistic,1.0152,0.014578,0.080916
-Comp + Mechanistic,1.3211,0.024122,0.197229
-SABER selected,1.0187,0.01474,0.083789

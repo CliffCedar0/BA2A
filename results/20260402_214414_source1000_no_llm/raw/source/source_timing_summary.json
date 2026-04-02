@@ -1,8 +1,0 @@
-{
-  "train_time_s": 403.78,
-  "validation_time_s": 113.188,
-  "audit_time_s": 0.0,
-  "audit_sample_time_s": 0.0,
-  "audit_full_export_time_s": 0.0,
-  "total_time_s": 517.026
-}

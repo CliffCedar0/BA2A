@@ -1,3 +1,0 @@
-experiment,dataset,training_seconds,validation_seconds,audit_seconds,total_seconds
-Source benchmark + LLM audit,Lu -> Lu test,337.591,135.278,1360.263,1833.243
-Cross-dataset transfer + LLM audit,Lu train -> Liu vin93,177.037,54.483,198.876,383.022
