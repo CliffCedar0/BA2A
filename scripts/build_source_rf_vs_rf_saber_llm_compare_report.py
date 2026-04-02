@@ -87,6 +87,7 @@ def build_compare_report(
     grounding_rows = source.get("battery_audit_grounding", []) or []
     governance_rows = source.get("battery_audit_governance", []) or []
     consumption_rows = source.get("evidence_package_consumption", []) or []
+    credibility_rows = source.get("battery_audit_credibility", []) or []
     metric_rows = source.get("battery_audit_metric_rows", []) or []
     metric_rows_path = Path(source.get("battery_audit_metric_rows_path", summary_dir / "battery_audit_metric_rows.csv"))
     path_rows = source.get("audit_report_paths", []) or []
@@ -131,6 +132,11 @@ def build_compare_report(
         summary_dir / "evidence_package_consumption.csv",
         consumption_rows,
         ["Arm", "Model", "Physical-Evidence Mention Rate", "Uncertainty Mention Rate", "Data-Quality Mention Rate"],
+    )
+    write_csv(
+        summary_dir / "battery_audit_credibility.csv",
+        credibility_rows,
+        ["Arm", "Model", "Audit Credibility Score", "Claim Verifiability", "Grounding Completeness", "Governance Alignment", "Policy Support Strength"],
     )
     write_csv(
         metric_rows_path,
@@ -236,7 +242,19 @@ def build_compare_report(
             },
         ),
         md_table(
-            "Table 9. Exported Report Paths",
+            "Table 9. Battery Audit Credibility",
+            credibility_rows,
+            ["Arm", "Model", "Audit Credibility Score", "Claim Verifiability", "Grounding Completeness", "Governance Alignment", "Policy Support Strength"],
+            directions={
+                "Audit Credibility Score": "max",
+                "Claim Verifiability": "max",
+                "Grounding Completeness": "max",
+                "Governance Alignment": "max",
+                "Policy Support Strength": "max",
+            },
+        ),
+        md_table(
+            "Table 10. Exported Report Paths",
             path_rows[:10],
             ["Vehicle ID", "Sample Index", "RF PathA", "RF(SABER) PathA", "RF(SABER) PathB"],
             note="Showing the first 10 aligned source samples. Full paths are saved in `summary/audit_report_paths.csv`.",
@@ -294,7 +312,19 @@ def build_compare_report(
             },
         ),
         md_table(
-            "Table A5. Full Exported Report Paths",
+            "Table A5. Battery Audit Credibility",
+            credibility_rows,
+            ["Arm", "Model", "Audit Credibility Score", "Claim Verifiability", "Grounding Completeness", "Governance Alignment", "Policy Support Strength"],
+            directions={
+                "Audit Credibility Score": "max",
+                "Claim Verifiability": "max",
+                "Grounding Completeness": "max",
+                "Governance Alignment": "max",
+                "Policy Support Strength": "max",
+            },
+        ),
+        md_table(
+            "Table A6. Full Exported Report Paths",
             path_rows,
             ["Vehicle ID", "Sample Index", "RF PathA", "RF(SABER) PathA", "RF(SABER) PathB"],
         ),

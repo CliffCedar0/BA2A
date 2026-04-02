@@ -30,6 +30,7 @@ class AgentRuntimeRequest:
     policy_routing_mode: str = "jurisdiction_routed"
     path_a_input_mode: str = "saber_evidence"
     export_timestamp: str | None = None
+    credibility_profile_path: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -80,7 +81,7 @@ def run_agent_runtime(request: AgentRuntimeRequest) -> AgentRuntimeResult:
         computation=chain.computation,
         audit=chain.audit,
         evidence=evidence,
-        evidence_package=chain.computation.evidence_package,
+        evidence_package=chain.audit.effective_evidence_package or chain.computation.evidence_package,
         path_a_report_text=chain.audit.unconstrained_report,
         path_b_report_text=chain.audit.constrained_report,
         path_a_report_path=path_a_report_path,
@@ -91,6 +92,7 @@ def run_agent_runtime(request: AgentRuntimeRequest) -> AgentRuntimeResult:
 
 
 def _prepare_runtime_evidence(chain: AgentChainResult) -> dict[str, object]:
+    effective_evidence = chain.audit.effective_evidence_package or chain.computation.evidence_package
     evidence = deepcopy(chain.computation.evidence)
     evidence["agent_chain"]["triage_gate"] = {
         "decision_status": chain.triage.decision_status,
@@ -99,14 +101,21 @@ def _prepare_runtime_evidence(chain: AgentChainResult) -> dict[str, object]:
         "blocked": chain.triage.blocked,
         "details": chain.triage.details,
     }
+    evidence["agent_chain"]["perception_agent"] = {
+        **dict(evidence["agent_chain"].get("perception_agent", {}) or {}),
+    }
+    evidence["agent_chain"]["computation_agent"] = {
+        "evidence_package": effective_evidence,
+    }
     evidence["agent_chain"]["audit_agent"] = {
-        "effective_evidence_package": chain.audit.effective_evidence_package,
+        "effective_evidence_package": effective_evidence,
         "unconstrained_assessment": chain.audit.unconstrained_assessment,
         "constrained_assessment": chain.audit.constrained_assessment,
         "comparison": chain.audit.comparison,
         "audit_mode": chain.audit.audit_mode,
         "path_a_input_mode": chain.audit.path_a_input_mode,
         "policy_routing_mode": chain.audit.policy_routing_mode,
+        "credibility_assessment": chain.audit.credibility_assessment,
     }
     return evidence
 

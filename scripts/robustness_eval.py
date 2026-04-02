@@ -103,6 +103,12 @@ CORRUPTION_FRAC = 0.2
 MISSINGNESS_FRAC = 0.2
 LLM_AUDIT_N_VEHICLES = 5
 ROBUSTNESS_ONLY_SABER = os.environ.get("BATTERYCLAW_ROBUSTNESS_ONLY_SABER", "1") not in {"0", "false", "False"}
+SKIP_ROBUSTNESS_AUDIT = os.environ.get("BATTERYCLAW_SKIP_ROBUSTNESS_AUDIT", "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
 
 
 # ======================================================================
@@ -692,84 +698,86 @@ def main():
         model_robustness[model] = compute_robustness_summary(clean_met, scen_met)
 
     # ── 6. LLM audit for ALL SABER models on each scenario ──
-    print("\n[5b/6] LLM audit for all SABER models per scenario ...")
-    # llm_audit_results: {scenario: {model_name: [audit_results]}}
     llm_audit_results: dict[str, dict[str, list]] = defaultdict(dict)
+    if SKIP_ROBUSTNESS_AUDIT:
+        print("\n[5b/6] Skipping LLM audit because BATTERYCLAW_SKIP_ROBUSTNESS_AUDIT is enabled")
+    else:
+        print("\n[5b/6] LLM audit for all SABER models per scenario ...")
 
-    # Build retrieval index
-    try:
-        from batteryclaw.retrieval import build_evidence_index
-        retrieval_index = build_evidence_index(records, vehicle_id_field="car")
-    except Exception:
-        retrieval_index = None
+        # Build retrieval index
+        try:
+            from batteryclaw.retrieval import build_evidence_index
+            retrieval_index = build_evidence_index(records, vehicle_id_field="car")
+        except Exception:
+            retrieval_index = None
 
-    try:
-        from batteryclaw.policy_retrieval import load_local_corpus, build_australian_corpus
-        policy_corpus = load_local_corpus()
-        if policy_corpus is None:
-            policy_corpus = build_australian_corpus()
-    except Exception:
-        policy_corpus = None
+        try:
+            from batteryclaw.policy_retrieval import load_local_corpus, build_australian_corpus
+            policy_corpus = load_local_corpus()
+            if policy_corpus is None:
+                policy_corpus = build_australian_corpus()
+        except Exception:
+            policy_corpus = None
 
-    # Pre-generate masks for audit (seed=42 only)
-    _, _, audit_mask_raw = inject_missingness(
-        X_raw_test, fraction=MISSINGNESS_FRAC, seed=42,
-        ensure_llm_eligible=True, feature_names=FEATURE_NAMES_RAW)
-    _, _, audit_mask_saber = inject_missingness(
-        X_saber_test, fraction=MISSINGNESS_FRAC, seed=1042,
-        ensure_llm_eligible=True, feature_names=list(FEATURE_NAMES_SABER))
+        # Pre-generate masks for audit (seed=42 only)
+        _, _, audit_mask_raw = inject_missingness(
+            X_raw_test, fraction=MISSINGNESS_FRAC, seed=42,
+            ensure_llm_eligible=True, feature_names=FEATURE_NAMES_RAW)
+        _, _, audit_mask_saber = inject_missingness(
+            X_saber_test, fraction=MISSINGNESS_FRAC, seed=1042,
+            ensure_llm_eligible=True, feature_names=list(FEATURE_NAMES_SABER))
 
-    for scen in SCENARIO_NAMES:
-        print(f"\n  LLM audit — Scenario {scen}: {SCENARIO_LABELS[scen]}")
-        # Get modified test data for this scenario (seed=42)
-        _em_r = audit_mask_raw if scen in ("C", "D") else None
-        _em_a = audit_mask_saber if scen in ("C", "D") else None
-        _, X_raw_test_mod, _, _ = apply_scenario(
-            scen, X_raw_train, X_raw_test, seed=42,
-            feature_names=FEATURE_NAMES_RAW, existing_mask=_em_r,
-            X_train_stats=RAW_TRAIN_STATS)
-        _, X_saber_test_mod, _, _ = apply_scenario(
-            scen, X_saber_train, X_saber_test, seed=1042,
-            feature_names=list(FEATURE_NAMES_SABER), existing_mask=_em_a,
-            X_train_stats=SABER_TRAIN_STATS)
-        X_hybrid_test_mod = build_hybrid(X_raw_test_mod, X_saber_test_mod, mech_idx)
+        for scen in SCENARIO_NAMES:
+            print(f"\n  LLM audit — Scenario {scen}: {SCENARIO_LABELS[scen]}")
+            # Get modified test data for this scenario (seed=42)
+            _em_r = audit_mask_raw if scen in ("C", "D") else None
+            _em_a = audit_mask_saber if scen in ("C", "D") else None
+            _, X_raw_test_mod, _, _ = apply_scenario(
+                scen, X_raw_train, X_raw_test, seed=42,
+                feature_names=FEATURE_NAMES_RAW, existing_mask=_em_r,
+                X_train_stats=RAW_TRAIN_STATS)
+            _, X_saber_test_mod, _, _ = apply_scenario(
+                scen, X_saber_train, X_saber_test, seed=1042,
+                feature_names=list(FEATURE_NAMES_SABER), existing_mask=_em_a,
+                X_train_stats=SABER_TRAIN_STATS)
+            X_hybrid_test_mod = build_hybrid(X_raw_test_mod, X_saber_test_mod, mech_idx)
 
-        for saber_model_name in SABER_NAMES:
-            try:
-                # Train model fresh, get predictions + extras for evidence building
-                met, preds, extras = train_and_eval_saber(
-                    saber_model_name, X_hybrid_train, X_hybrid_test_mod,
-                    y_train, y_test, selected_mask,
-                    X_raw_train, X_raw_test_mod,
-                    X_saber_train, X_saber_test_mod, mech_idx,
-                    val, X_raw_val, X_saber_val, y_val)
+            for saber_model_name in SABER_NAMES:
+                try:
+                    # Train model fresh, get predictions + extras for evidence building
+                    met, preds, extras = train_and_eval_saber(
+                        saber_model_name, X_hybrid_train, X_hybrid_test_mod,
+                        y_train, y_test, selected_mask,
+                        X_raw_train, X_raw_test_mod,
+                        X_saber_train, X_saber_test_mod, mech_idx,
+                        val, X_raw_val, X_saber_val, y_val)
 
-                y_pred_audit = extras["y_pred"]
-                y_std_audit = extras["y_std"]
-                rf_imp = extras.get("rf_importance")
-                m_tab = extras["m_tab"]
-                s_tab = extras["s_tab"]
+                    y_pred_audit = extras["y_pred"]
+                    y_std_audit = extras["y_std"]
+                    rf_imp = extras.get("rf_importance")
+                    m_tab = extras["m_tab"]
+                    s_tab = extras["s_tab"]
 
-                # Build evidence packages for LLM_AUDIT_N_VEHICLES vehicles
-                evidence_pkgs = []
-                for i in range(min(LLM_AUDIT_N_VEHICLES, len(test))):
-                    ep = build_evidence_package(
-                        test[i], y_pred_audit[i], y_std_audit[i],
-                        saber_model_name.replace("(SABER)", "").lower().strip(),
-                        rf_imp, rf_model=m_tab, rf_scaler=s_tab,
-                        selected_mask=selected_mask, fleet_records=records)
-                    evidence_pkgs.append(ep)
+                    # Build evidence packages for LLM_AUDIT_N_VEHICLES vehicles
+                    evidence_pkgs = []
+                    for i in range(min(LLM_AUDIT_N_VEHICLES, len(test))):
+                        ep = build_evidence_package(
+                            test[i], y_pred_audit[i], y_std_audit[i],
+                            saber_model_name.replace("(SABER)", "").lower().strip(),
+                            rf_imp, rf_model=m_tab, rf_scaler=s_tab,
+                            selected_mask=selected_mask, fleet_records=records)
+                        evidence_pkgs.append(ep)
 
-                # Run LLM audit
-                audit_res = run_llm_audit(
-                    evidence_pkgs, n_audit=LLM_AUDIT_N_VEHICLES,
-                    retrieval_index=retrieval_index, policy_corpus=policy_corpus)
-                llm_audit_results[scen][saber_model_name] = audit_res
-                n_ok = sum(1 for r in audit_res if "error" not in r)
-                print(f"    {saber_model_name:<15} Completed: {n_ok}/{len(audit_res)} reports")
-            except Exception as e:
-                print(f"    {saber_model_name:<15} LLM audit failed: {e}")
-                llm_audit_results[scen][saber_model_name] = [{"error": str(e)}]
+                    # Run LLM audit
+                    audit_res = run_llm_audit(
+                        evidence_pkgs, n_audit=LLM_AUDIT_N_VEHICLES,
+                        retrieval_index=retrieval_index, policy_corpus=policy_corpus)
+                    llm_audit_results[scen][saber_model_name] = audit_res
+                    n_ok = sum(1 for r in audit_res if "error" not in r)
+                    print(f"    {saber_model_name:<15} Completed: {n_ok}/{len(audit_res)} reports")
+                except Exception as e:
+                    print(f"    {saber_model_name:<15} LLM audit failed: {e}")
+                    llm_audit_results[scen][saber_model_name] = [{"error": str(e)}]
 
     # ══════════════════════════════════════════════════════════════════════
     # PRINT & SAVE

@@ -227,6 +227,7 @@ def recompute_validation(input_dir: Path, output_dir: Path) -> Path:
             "battery_audit_grounding": validation_tables["battery_audit_grounding"],
             "battery_audit_governance": validation_tables["battery_audit_governance"],
             "evidence_package_consumption": validation_tables["evidence_package_consumption"],
+            "battery_audit_credibility": validation_tables["battery_audit_credibility"],
             "battery_audit_metric_rows": metric_rows,
             "battery_audit_metric_rows_path": str(summary_dir / "battery_audit_metric_rows.csv"),
             "audit_manifest_path": str(manifest_copy_path),

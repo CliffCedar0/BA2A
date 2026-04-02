@@ -69,7 +69,28 @@ Sample Scope: `1000` total segments, evaluated on the `135`-segment source test 
 | LSTM (SABER) | SABER | 1.9751 | 0.0235 | 0.0759 |
 | XGB (SABER) | SABER | 0.9977 | 0.0139 | 0.0781 |
 
-## Table 4. Source LLM Audit Quality
+## Table 4. Cross-Dataset Benchmark
+
+Dataset: `Lu train -> Liu vin93 transfer analysis`  
+Sample Scope: `1000` sampled Lu source segments (`744` train / `125` val, vehicle-disjoint), evaluated on `324` Liu vin93 charging segments
+
+No target-side ground truth exists for Liu vin93, so `SOH Mean` is **not** an accuracy metric. This table should be read as a cross-dataset transfer benchmark, where `Spread`, `Unique Ratio`, and `Collapse` indicate whether a model remains operational or collapses under distribution shift.
+
+| Model | Framework | Segments | SOH Mean | SOH Std | Spread | Unique Ratio | Collapse |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| SVR | standalone | 324 | 0.8005 | 0.0000 | 0.0000 | 0.0031 | YES |
+| Random Forest | standalone | 324 | 0.7689 | 0.0772 | 0.2772 | 0.6975 | No |
+| GPR | standalone | 324 | 0.5000 | 0.0000 | 0.0000 | 0.0031 | YES |
+| CNN | standalone_dl | 324 | 0.5000 | 0.0000 | 0.0000 | 0.0031 | YES |
+| RNN | standalone_dl | 324 | 0.5875 | 0.1265 | 0.3886 | 0.4537 | No |
+| LSTM | standalone_dl | 324 | 0.8057 | 0.0301 | 0.1209 | 0.8241 | No |
+| 3-Modal ResNet (local) | standalone_dl | 324 | 1.0000 | 0.0000 | 0.0000 | 0.0031 | YES |
+| RF (SABER) | saber_skill | 324 | 0.8084 | 0.0591 | 0.3078 | 0.8395 | No |
+| GB (SABER) | saber_skill | 324 | 0.8181 | 0.0883 | 0.4536 | **0.9043** | No |
+| SVR (SABER) | saber_skill | 324 | 0.9340 | 0.1655 | **0.5000** | 0.1759 | No |
+| GPR (SABER) | saber_skill | 324 | 0.9350 | 0.1658 | **0.5000** | 0.1235 | No |
+
+## Table 5. Source LLM Audit Quality
 
 Dataset: `Lu source test`  
 Sample Scope: `15` audit reports total, with `RF (SABER)=10` and `SVR (SABER)=5`
@@ -80,7 +101,63 @@ Sample Scope: `15` audit reports total, with `RF (SABER)=10` and `SVR (SABER)=5`
 | SVR (SABER) | 5 | 95 | **0.7831** | **0.0630** | 0.0000 | **0.0000** | **1.0000** | **1.0000** |
 | Overall | 15 | 285 | 0.7948 | 0.0600 | 0.0104 | **0.0000** | **1.0000** | **1.0000** |
 
-## Table 5. Robustness LLM Audit — Clean (baseline)
+## Table 6. Robustness Benchmark — Clean (MAPE / RMSE / Max AE)
+
+Dataset: `Lu source robustness benchmark, clean baseline`  
+Sample Scope: `1000` sampled source segments (`744` train / `121` val / `135` test), `6` SABER models, aggregated over `3` seeds; prediction robustness only, no LLM audit
+
+| Model | MAPE(%) | RMSE | Max AE |
+| --- | --- | --- | --- |
+| SVR(SABER) | 1.2906 | 0.0188 | 0.1265 |
+| RF(SABER) | **0.8089** | 0.0127 | 0.0889 |
+| GB(SABER) | 1.0592 | 0.0158 | 0.0975 |
+| XGB(SABER) | 0.9977 | 0.0139 | 0.0781 |
+| GPR(SABER) | 0.9078 | **0.0124** | **0.0738** |
+| LSTM(SABER) | 1.0522 | 0.0145 | 0.0999 |
+
+## Table 7. Robustness Benchmark — 20% corruption (MAPE / RMSE / Max AE)
+
+Dataset: `Lu source robustness benchmark, 20% corruption`  
+Sample Scope: `1000` sampled source segments (`744` train / `121` val / `135` test), `6` SABER models, aggregated over `3` seeds; prediction robustness only, no LLM audit
+
+| Model | MAPE(%) | RMSE | Max AE |
+| --- | --- | --- | --- |
+| SVR(SABER) | 4.6096 | 0.0708 | 0.3232 |
+| RF(SABER) | **1.9488** | **0.0281** | **0.1179** |
+| GB(SABER) | 2.6373 | 0.0357 | 0.1384 |
+| XGB(SABER) | 2.5003 | 0.0340 | 0.1375 |
+| GPR(SABER) | 9.1515 | 0.1460 | 0.4836 |
+| LSTM(SABER) | 2.7463 | 0.0369 | 0.1733 |
+
+## Table 8. Robustness Benchmark — 20% missingness (MAPE / RMSE / Max AE)
+
+Dataset: `Lu source robustness benchmark, 20% missingness`  
+Sample Scope: `1000` sampled source segments (`744` train / `121` val / `135` test), `6` SABER models, aggregated over `3` seeds; prediction robustness only, no LLM audit
+
+| Model | MAPE(%) | RMSE | Max AE |
+| --- | --- | --- | --- |
+| SVR(SABER) | 1.9005 | 0.0251 | 0.1199 |
+| RF(SABER) | **1.2820** | **0.0175** | 0.0811 |
+| GB(SABER) | 1.5224 | 0.0197 | 0.0846 |
+| XGB(SABER) | 1.4711 | 0.0185 | **0.0686** |
+| GPR(SABER) | 1.6898 | 0.0246 | 0.1203 |
+| LSTM(SABER) | 1.5170 | 0.0193 | 0.0855 |
+
+## Table 9. Robustness Benchmark — 20% miss + LLM (MAPE / RMSE / Max AE)
+
+Dataset: `Lu source robustness benchmark, 20% missingness plus LLM completion`  
+Sample Scope: `1000` sampled source segments (`744` train / `121` val / `135` test), `6` SABER models, aggregated over `3` seeds; prediction robustness only, no LLM audit
+
+| Model | MAPE(%) | RMSE | Max AE |
+| --- | --- | --- | --- |
+| SVR(SABER) | 2.3942 | 0.0431 | 0.3056 |
+| RF(SABER) | **1.3637** | **0.0190** | **0.0819** |
+| GB(SABER) | 1.7050 | 0.0245 | 0.1240 |
+| XGB(SABER) | 1.7112 | 0.0258 | 0.1590 |
+| GPR(SABER) | 2.5126 | 0.0595 | 0.4423 |
+| LSTM(SABER) | 1.6975 | 0.0239 | 0.1261 |
+
+## Table 10. Robustness LLM Audit — Clean (baseline)
 
 Dataset: `Lu source test, clean baseline robustness setting`  
 Sample Scope: `30` reports total in this scenario, `6` SABER models × `5` reports each
@@ -94,7 +171,7 @@ Sample Scope: `30` reports total in this scenario, `6` SABER models × `5` repor
 | GPR(SABER) | 5 | 0.8263 | 0.0133 | **0.0000** | **1.0000** |
 | LSTM(SABER) | 5 | **0.7385** | **0.0828** | **0.0000** | **1.0000** |
 
-## Table 6. Robustness LLM Audit — 20% corruption
+## Table 11. Robustness LLM Audit — 20% corruption
 
 Dataset: `Lu source test, robustness setting with 20% corruption`  
 Sample Scope: `30` reports total in this scenario, `6` SABER models × `5` reports each
@@ -108,7 +185,7 @@ Sample Scope: `30` reports total in this scenario, `6` SABER models × `5` repor
 | GPR(SABER) | 5 | 0.8029 | 0.0548 | **0.0000** | **1.0000** |
 | LSTM(SABER) | 5 | **0.7671** | **0.1408** | **0.0000** | **1.0000** |
 
-## Table 7. Robustness LLM Audit — 20% missingness
+## Table 12. Robustness LLM Audit — 20% missingness
 
 Dataset: `Lu source test, robustness setting with 20% missingness`  
 Sample Scope: `30` reports total in this scenario, `6` SABER models × `5` reports each
@@ -122,7 +199,7 @@ Sample Scope: `30` reports total in this scenario, `6` SABER models × `5` repor
 | GPR(SABER) | 5 | 0.8336 | 0.0661 | **0.0000** | **1.0000** |
 | LSTM(SABER) | 5 | **0.7638** | **0.0771** | **0.0000** | **1.0000** |
 
-## Table 8. Robustness LLM Audit — 20% miss + LLM
+## Table 13. Robustness LLM Audit — 20% miss + LLM
 
 Dataset: `Lu source test, robustness setting with 20% missingness plus LLM degradation`  
 Sample Scope: `30` reports total in this scenario, `6` SABER models × `5` reports each
@@ -136,7 +213,7 @@ Sample Scope: `30` reports total in this scenario, `6` SABER models × `5` repor
 | GPR(SABER) | 5 | 0.7661 | 0.0817 | **0.0000** | **1.0000** |
 | LSTM(SABER) | 5 | 0.7855 | **0.1115** | **0.0000** | **1.0000** |
 
-## Table 9. Battery Audit Factuality
+## Table 14. Battery Audit Factuality
 
 Dataset: `Lu source pilot validation`  
 Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `RF(SABER) PathA=10`, `RF(SABER) PathB=10`)
@@ -147,7 +224,7 @@ Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `R
 | rf_saber_path_a | Random Forest (SABER) | 0.5762 | 0.2000 | **0.0000** |
 | rf_saber_path_b | Random Forest (SABER) | **0.8428** | **1.0000** | **0.0000** |
 
-## Table 10. Battery Audit Grounding
+## Table 15. Battery Audit Grounding
 
 Dataset: `Lu source pilot validation`  
 Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `RF(SABER) PathA=10`, `RF(SABER) PathB=10`)
@@ -158,7 +235,7 @@ Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `R
 | rf_saber_path_a | Random Forest (SABER) | 0.0000 | 0.0000 | 0.1818 | 0.1259 |
 | rf_saber_path_b | Random Forest (SABER) | **0.9630** | **1.0000** | **0.8182** | **1.0000** |
 
-## Table 11. Battery Audit Governance
+## Table 16. Battery Audit Governance
 
 Dataset: `Lu source pilot validation`  
 Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `RF(SABER) PathA=10`, `RF(SABER) PathB=10`)
@@ -169,8 +246,7 @@ Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `R
 | rf_saber_path_a | Random Forest (SABER) | 0.5833 | 0.0000 | 0.0000 | 0.0000 | 0.2000 |
 | rf_saber_path_b | Random Forest (SABER) | **1.0000** | **1.0000** | **1.0000** | **1.0000** | **1.0000** |
 
-## Table 12. Evidence Package Consumption
-
+## Table 17. Evidence Package Consumption
 Dataset: `Lu source pilot validation`  
 Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `RF(SABER) PathA=10`, `RF(SABER) PathB=10`)
 
@@ -179,3 +255,57 @@ Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `R
 | rf_path_a | Random Forest | 0.0000 | 0.0000 | 0.2000 |
 | rf_saber_path_a | Random Forest (SABER) | 0.0250 | 0.9000 | 0.5333 |
 | rf_saber_path_b | Random Forest (SABER) | **0.5000** | **1.0000** | **1.0000** |
+
+## Table 18. Source Trust Summary
+
+Dataset: `Lu source benchmark, 1000 real source segments, no LLM audit`  
+Sample Scope: `1000` converted source benchmark windows evaluated with `trust_profile.json`
+
+| Metric | Value |
+| --- | --- |
+| Samples | 1000 |
+| Triage Pass | 2 |
+| Triage Restricted | 0 |
+| Triage Block | 998 |
+| Mean Triage Trust | 0.0020 |
+| Mean Perception Trust | 0.9860 |
+| Mean Computation Trust | 0.6104 |
+| Mean Audit Trust | 0.8250 |
+| Mean End-to-End Trust | 0.0013 |
+| Mean Hybrid Credibility | 0.0013 |
+| Mean Applicability-Domain Support | 0.9438 |
+| Mean Model Consistency | 0.6000 |
+| Mean DOO Support | 0.9599 |
+| Mean O-MMD Support | 0.8716 |
+| Coverage @ Hybrid >= 0.70 | 0.0000 |
+| Coverage @ Hybrid >= 0.80 | 0.0000 |
+| Coverage @ Hybrid >= 0.90 | 0.0000 |
+| Dominant Bottleneck Stage | `triage_trust` |
+| Dominant Bottleneck Dimension | `End-to-End Trust` |
+
+## Table 19. Cross-Dataset Trust Summary
+
+Dataset: `Liu vin93 cross-dataset transfer, 324 charging segments, no LLM audit`  
+Sample Scope: `324` target charging segments evaluated with the same `trust_profile.json`
+
+| Metric | Value |
+| --- | --- |
+| Samples | 324 |
+| Triage Pass | 0 |
+| Triage Restricted | 0 |
+| Triage Block | 324 |
+| Mean Triage Trust | 0.0000 |
+| Mean Perception Trust | 0.1000 |
+| Mean Computation Trust | 0.5667 |
+| Mean Audit Trust | 0.8122 |
+| Mean End-to-End Trust | 0.0000 |
+| Mean Hybrid Credibility | 0.0000 |
+| Mean Applicability-Domain Support | 0.2000 |
+| Mean Model Consistency | 0.4667 |
+| Mean DOO Support | 0.2000 |
+| Mean O-MMD Support | 0.2000 |
+| Coverage @ Hybrid >= 0.70 | 0.0000 |
+| Coverage @ Hybrid >= 0.80 | 0.0000 |
+| Coverage @ Hybrid >= 0.90 | 0.0000 |
+| Dominant Bottleneck Stage | `triage_trust` |
+| Dominant Bottleneck Dimension | `End-to-End Trust` |

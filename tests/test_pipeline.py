@@ -58,6 +58,8 @@ def test_run_audit_pipeline_writes_evidence_and_report(tmp_path: Path):
     assert result.path_a_report_path.exists()
     assert result.path_b_report_path.exists()
     assert result.audit_manifest_path.exists()
+    assert (tmp_path / "summary" / "source_audit_credibility_summary.csv").exists()
+    assert (tmp_path / "summary" / "credibility_thresholds.csv").exists()
 
     evidence = result.evidence
     assert evidence["vehicle_id"] == "liu_vehicle_valid"
@@ -83,6 +85,15 @@ def test_run_audit_pipeline_writes_evidence_and_report(tmp_path: Path):
     assert "# Traceable Battery Health Audit Report" in report
     assert "## 1. Vehicle and Scope" in report
     assert "## 9. Detailed Claim Trace" in report
+    assert "### Audit Credibility Assessment" in report
+    assert "Credibility Score" in report
+    assert "Credibility Level" in report
+    assert "Gating Status" in report
+    assert "Why this audit is rated this way" in report
+    assert "CR1 Audit Consistency" in report
+    assert "CR2 Degree of Outlier Support" in report
+    assert "CR3 Distribution Match Support" in report
+    assert "CR4 Governance Validity" in report
     assert "fallback_bms_soc" not in report
 
     path_a_report = result.path_a_report_path.read_text(encoding="utf-8")

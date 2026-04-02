@@ -36,6 +36,7 @@ def test_runtime_effective_evidence_package_keeps_formal_schema_fields(tmp_path:
         "retrieval_context",
         "policy_context",
         "compliance_gaps",
+        "credibility_assessment",
     ):
         assert key in effective
 
@@ -44,6 +45,8 @@ def test_runtime_effective_evidence_package_keeps_formal_schema_fields(tmp_path:
     assert isinstance(effective["compliance_gaps"], list)
     assert "top_feature_type" in effective["dominant_attributed_feature"]
     assert "second_feature_type" in effective["dominant_attributed_feature"]
+    assert "score" in effective["credibility_assessment"]
+    assert "criteria_scores" in effective["credibility_assessment"]
 
 
 def test_runtime_manifest_row_keeps_core_export_fields(tmp_path: Path):

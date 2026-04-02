@@ -22,6 +22,7 @@ from dataclasses import dataclass
 import logging
 
 from .computation_agent import ComputationAgentOutput
+from .credibility import evaluate_audit_credibility
 from .policy_retrieval import render_authority_level
 
 _logger = logging.getLogger(__name__)
@@ -211,6 +212,7 @@ class AuditAgentOutput:
     path_a_report_path: str | None = None
     path_b_report_path: str | None = None
     audit_manifest_row: dict[str, object] | None = None
+    credibility_assessment: dict[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -283,6 +285,8 @@ def run_audit_agent_runtime(
     audit_mode: str = "path_b_full",
     policy_routing_mode: str = "jurisdiction_routed",
     path_a_input_mode: str = "saber_evidence",
+    triage_decision: str = "pass",
+    credibility_profile: dict[str, object] | None = None,
 ) -> AuditAgentOutput:
     """Runtime wrapper around the modern audit path with no-LLM fallback for Path A."""
     use_llm = os.environ.get("BATTERYCLAW_LLM_BACKEND") is not None
@@ -346,6 +350,37 @@ def run_audit_agent_runtime(
             constrained=True,
         )
 
+    expected_decision_use = _derive_decision_use(
+        effective_evidence_package,
+        list(effective_evidence_package.get("compliance_gaps", []) or []),
+    )
+    credibility_assessment = evaluate_audit_credibility(
+        report=constrained_report,
+        evidence_package=effective_evidence_package,
+        assessment=constrained_assessment,
+        triage_decision=triage_decision,
+        expected_decision_use=expected_decision_use,
+        credibility_profile=credibility_profile,
+    )
+    effective_evidence_package["credibility_assessment"] = credibility_assessment
+
+    if constrained_report:
+        constrained_report = _llm_constrained_report(effective_evidence_package, status)
+        constrained_assessment = _assess_report(
+            constrained_report,
+            effective_evidence_package,
+            constrained=True,
+        )
+        credibility_assessment = evaluate_audit_credibility(
+            report=constrained_report,
+            evidence_package=effective_evidence_package,
+            assessment=constrained_assessment,
+            triage_decision=triage_decision,
+            expected_decision_use=expected_decision_use,
+            credibility_profile=credibility_profile,
+        )
+        effective_evidence_package["credibility_assessment"] = credibility_assessment
+
     comparison = {
         "path_a_name": "unconstrained_llm",
         "path_b_name": "constrained_llm",
@@ -374,6 +409,7 @@ def run_audit_agent_runtime(
         audit_mode=audit_mode,
         path_a_input_mode=path_a_input_mode,
         policy_routing_mode=policy_routing_mode,
+        credibility_assessment=credibility_assessment,
     )
 
 
@@ -960,6 +996,7 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     pi = ep.get("prediction_interval", [])
     sce = ep.get("soh_change_event", {})
     mmo = ep.get("mechanism_model_outputs", {})
+    credibility_assessment = dict(ep.get("credibility_assessment", {}) or {})
 
     # Scalars
     cap_soh = ep.get("capacity_soh", "N/A")
@@ -1587,6 +1624,19 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         L.append(f"- Active quality flags: {', '.join(f'`{f}`' for f in quality_flags)}")
     L.append("")
 
+    # ── 8a. Audit Credibility Assessment ──
+    L.append("### Audit Credibility Assessment")
+    L.append(f"- Credibility Score: `{credibility_assessment.get('score', 'N/A')}`")
+    L.append(f"- Credibility Level: `{credibility_assessment.get('level', 'N/A')}`")
+    L.append(f"- Gating Status: `{credibility_assessment.get('gating_status', 'N/A')}`")
+    L.append(f"- Why this audit is rated this way: {credibility_assessment.get('summary', 'Credibility has not been evaluated.')}")
+    top_reasons = list(credibility_assessment.get("top_reasons", []) or [])
+    L.append(
+        "- Top Reasons: "
+        + ("; ".join(str(reason) for reason in top_reasons[:3]) if top_reasons else "No credibility reasons recorded.")
+    )
+    L.append("")
+
     # ── 9. Detailed Claim Trace (auditable core) ──
     L.append("## 9. Detailed Claim Trace")
     L.append("")
@@ -1696,6 +1746,38 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
             L.append(f"- **{gap['gap_id']}**: `{gap['required_field']}` is `{gap['current_status']}` "
                      f"(severity: {gap['severity']}, blocks: {gap['blocks_decision_type']})")
             L.append(f"  - Next step: {gap['recommended_next_step']}")
+        L.append("")
+
+    if credibility_assessment:
+        distribution_diag = dict(credibility_assessment.get("distribution_diagnostics", {}) or {})
+        governance_diag = dict(credibility_assessment.get("governance_diagnostics", {}) or {})
+        consistency_diag = dict(credibility_assessment.get("audit_consistency_diagnostics", {}) or {})
+        L.append("## Appendix G: Audit Credibility Diagnostics")
+        L.append(f"- CR1 Audit Consistency: `{dict(credibility_assessment.get('criteria_scores', {}) or {}).get('CR1 Audit Consistency', 'N/A')}`")
+        L.append(f"- CR2 Degree of Outlier Support: `{dict(credibility_assessment.get('criteria_scores', {}) or {}).get('CR2 Degree of Outlier Support', 'N/A')}`")
+        L.append(f"- CR3 Distribution Match Support: `{dict(credibility_assessment.get('criteria_scores', {}) or {}).get('CR3 Distribution Match Support', 'N/A')}`")
+        L.append(f"- CR4 Governance Validity: `{dict(credibility_assessment.get('criteria_scores', {}) or {}).get('CR4 Governance Validity', 'N/A')}`")
+        L.append(f"- credibility_profile version: `{credibility_assessment.get('profile_version', 'N/A')}`")
+        L.append(f"- evidence_refs: {', '.join(f'`{ref}`' for ref in list(credibility_assessment.get('evidence_refs', []) or []))}")
+        if distribution_diag:
+            L.append("- distribution_shift diagnostics:")
+            L.append(f"  - DOO value: `{distribution_diag.get('doo_value', 'N/A')}`")
+            L.append(f"  - DOO support: `{distribution_diag.get('degree_of_outlier_support', 'N/A')}`")
+            L.append(f"  - O-MMD value: `{distribution_diag.get('ommd_value', 'N/A')}`")
+            L.append(f"  - O-MMD support: `{distribution_diag.get('distribution_match_support', 'N/A')}`")
+            if distribution_diag.get("feature_outliers"):
+                L.append(
+                    "  - Feature outliers: "
+                    + ", ".join(f"`{item}`" for item in distribution_diag["feature_outliers"])
+                )
+        if consistency_diag:
+            L.append("- audit_consistency diagnostics:")
+            for key, value in consistency_diag.items():
+                L.append(f"  - {key}: `{value}`")
+        if governance_diag:
+            L.append("- governance diagnostics:")
+            for key, value in governance_diag.items():
+                L.append(f"  - {key}: `{value}`")
         L.append("")
 
     return "\n".join(L)

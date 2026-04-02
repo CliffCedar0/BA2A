@@ -24,6 +24,8 @@ def triage_vehicle_file(path: str | Path) -> dict[str, object]:
         "row_count": int(len(frame)),
         "charging_row_count": int((frame["totalcurrent"] > 1.0).sum()),
         "candidate_segment_count": len(candidate_segments),
+        "consistency_flags": consistency_flags,
+        "failure_flags": failure_flags,
         "quality_flags": quality_flags,
         "triage_decision": decision_status,
         "recommended_next_step": _recommended_next_step(decision_status),

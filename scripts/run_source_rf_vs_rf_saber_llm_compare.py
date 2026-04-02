@@ -461,6 +461,7 @@ def main() -> None:
         "battery_audit_grounding": audit_validation_tables["battery_audit_grounding"],
         "battery_audit_governance": audit_validation_tables["battery_audit_governance"],
         "evidence_package_consumption": audit_validation_tables["evidence_package_consumption"],
+        "battery_audit_credibility": audit_validation_tables["battery_audit_credibility"],
         "battery_audit_metric_rows": battery_audit_metric_rows,
         "battery_audit_metric_rows_path": str(battery_audit_metric_rows_path),
         "audit_report_paths": audit_report_paths,

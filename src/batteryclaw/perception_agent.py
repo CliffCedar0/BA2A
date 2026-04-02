@@ -47,7 +47,7 @@ def run_perception_agent(
     if not cleaned.segments:
         failure_flags = _dedupe(cleaned.quality_flags + cleaned.failure_flags)
         context = run_environment_compensation_skill(cleaned.frame, None, failure_flags)
-        return PerceptionAgentOutput(
+        output = PerceptionAgentOutput(
             status="insufficient_evidence",
             vehicle_id=cleaned.vehicle_id,
             source_file=vehicle_file,
@@ -75,6 +75,7 @@ def run_perception_agent(
                 },
             },
         )
+        return output
 
     segment = cleaned.segments[0]
 
@@ -105,7 +106,7 @@ def run_perception_agent(
         "protocol_id": context.protocol_id,
     }
 
-    return PerceptionAgentOutput(
+    output = PerceptionAgentOutput(
         status="ok",
         vehicle_id=cleaned.vehicle_id,
         source_file=vehicle_file,
@@ -129,6 +130,7 @@ def run_perception_agent(
             },
         },
     )
+    return output
 
 
 def _context_to_dict(context) -> dict[str, object]:

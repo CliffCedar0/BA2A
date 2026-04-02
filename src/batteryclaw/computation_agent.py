@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import datetime as dt
 
+from .credibility_profile import CREDIBILITY_PROFILE_FEATURE_KEYS
 from .evidence import build_evidence
 from .model import FEATURE_KEYS
 from .perception_agent import PerceptionAgentOutput
@@ -123,6 +124,7 @@ def _build_evidence_package(perception: PerceptionAgentOutput) -> dict[str, obje
                 "projection_horizon": "next 10 charging events",
                 "projection_confidence": "LOW",
             },
+            "credibility_features": {},
             "quality_flags": quality_flags,
         }
 
@@ -184,6 +186,10 @@ def _build_evidence_package(perception: PerceptionAgentOutput) -> dict[str, obje
         total_uncertainty=total_uncertainty,
         prognosis_confidence=prognosis_confidence,
     )
+    credibility_features = {
+        key: round(float(points.get(key, 0.0) or 0.0), 6)
+        for key in CREDIBILITY_PROFILE_FEATURE_KEYS
+    }
 
     return {
         "schema_version": "batteryclaw-evidence-v1",
@@ -211,6 +217,7 @@ def _build_evidence_package(perception: PerceptionAgentOutput) -> dict[str, obje
         "metadata_availability": metadata_availability,
         "protocol_binding": protocol_binding,
         "future_band": future_band,
+        "credibility_features": credibility_features,
         "quality_flags": perception.quality_flags,
     }
 

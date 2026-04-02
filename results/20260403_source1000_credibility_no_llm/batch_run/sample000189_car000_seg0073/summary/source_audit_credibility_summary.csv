@@ -1,0 +1,2 @@
+vehicle_id,credibility_score,credibility_level,gating_status,cr1_audit_consistency,cr2_degree_of_outlier_support,cr3_distribution_match_support,cr4_governance_validity
+sample000189_car000_seg0073,0.992,HIGH,pass,1.0,0.96,1.0,1.0

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from .audit_agent import AuditAgentOutput, run_audit_agent_runtime
 from .computation_agent import ComputationAgentOutput, run_computation_agent
+from .credibility_profile import load_credibility_profile
 from .perception_agent import PerceptionAgentOutput, run_perception_agent
 from .triage import triage_vehicle_file
 
@@ -27,6 +28,7 @@ class AgentChainResult:
 
 
 def run_agent_chain(request) -> AgentChainResult:
+    credibility_profile = load_credibility_profile(getattr(request, "credibility_profile_path", None))
     triage = _run_triage_gate(request.vehicle_file)
     strict = getattr(request, "strict", True)
     perception = run_perception_agent(
@@ -37,6 +39,14 @@ def run_agent_chain(request) -> AgentChainResult:
     )
     ground_truth = getattr(request, "ground_truth_soh", None)
     computation = run_computation_agent(perception, ground_truth_soh=ground_truth)
+    computation.evidence["agent_chain"]["triage_gate"] = {
+        "decision_status": triage.decision_status,
+        "passed": triage.passed,
+        "restricted": triage.restricted,
+        "blocked": triage.blocked,
+        "details": triage.details,
+    }
+    computation.evidence["agent_chain"]["computation_agent"]["evidence_package"] = computation.evidence_package
     audit = run_audit_agent_runtime(
         computation.evidence_package,
         vehicle_id=perception.vehicle_id,
@@ -49,6 +59,8 @@ def run_agent_chain(request) -> AgentChainResult:
         audit_mode=getattr(request, "audit_mode", "path_b_full"),
         policy_routing_mode=getattr(request, "policy_routing_mode", "jurisdiction_routed"),
         path_a_input_mode=getattr(request, "path_a_input_mode", "saber_evidence"),
+        triage_decision=triage.decision_status,
+        credibility_profile=credibility_profile,
     )
     return AgentChainResult(
         status=perception.status,

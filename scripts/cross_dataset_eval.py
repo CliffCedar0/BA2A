@@ -59,6 +59,12 @@ OUTPUT_DIR = Path(
     )
 ).resolve()
 LU_SAMPLE_LIMIT = _parse_optional_sample_limit(os.environ.get("BATTERYCLAW_N_SAMPLES"))
+SKIP_CROSS_AUDIT = os.environ.get("BATTERYCLAW_SKIP_CROSS_AUDIT", "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
 
 os.environ["BATTERYCLAW_LLM_BACKEND"] = "openai"
 os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "qwen2.5:7b")
@@ -721,16 +727,19 @@ def main():
     print("\n[6/6] Running LLM audit on Liu segments (5 reports)...")
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-    try:
-        from batteryclaw.audit_agent import _llm_constrained_report, _llm_unconstrained_report
-        llm_available = True
-    except ImportError:
-        llm_available = False
-        print("  WARNING: audit_agent not importable, skipping LLM audit")
-
     llm_reports = []
     t_audit_phase = time.time()
-    if llm_available:
+    if SKIP_CROSS_AUDIT:
+        print("  Skipping LLM audit because BATTERYCLAW_SKIP_CROSS_AUDIT is enabled")
+    else:
+        try:
+            from batteryclaw.audit_agent import _llm_constrained_report, _llm_unconstrained_report
+            llm_available = True
+        except ImportError:
+            llm_available = False
+            print("  WARNING: audit_agent not importable, skipping LLM audit")
+
+    if not SKIP_CROSS_AUDIT and llm_available:
         rf_saber_preds = np.array(predictions["RF (SABER)"])
         # Pick 5 diverse segments: Case A (high SOH), B (mid), C (low), D (lowest), E (mid-alt)
         sorted_idx = np.argsort(rf_saber_preds)

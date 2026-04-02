@@ -1,0 +1,77 @@
+Model                  Type         Clean (baseline)       20% corruption         20% missingness        20% miss + LLM        
+----------------------------------------------------------------------------------------------------------------------------------
+----------------------------------------------------------------------------------------------------------------------------------
+SVR(SABER)             SABER          1.2906 +/- 0.0000       4.6096 +/- 0.5082       1.9005 +/- 0.0399       2.3942 +/- 0.2336    
+RF(SABER)              SABER          0.8089 +/- 0.0000       1.9488 +/- 0.3021       1.2820 +/- 0.0597       1.3637 +/- 0.0247    
+GB(SABER)              SABER          1.0592 +/- 0.0000       2.6373 +/- 0.3853       1.5224 +/- 0.0142       1.7050 +/- 0.0645    
+XGB(SABER)             SABER          0.9977 +/- 0.0000       2.5003 +/- 0.4026       1.4711 +/- 0.0362       1.7112 +/- 0.0839    
+GPR(SABER)             SABER          0.9078 +/- 0.0000       9.1515 +/- 1.0422       1.6898 +/- 0.0356       2.5126 +/- 0.3478    
+LSTM(SABER)            SABER          1.0522 +/- 0.0000       2.7463 +/- 0.4105       1.5170 +/- 0.0268       1.6975 +/- 0.0518    
+
+TABLE R2: RMSE
+Model                  Type         Clean (baseline)       20% corruption         20% missingness        20% miss + LLM        
+----------------------------------------------------------------------------------------------------------------------------------
+SVR(SABER)             SABER        0.018800 +/- 0.000000   0.070800 +/- 0.008900   0.025100 +/- 0.000800   0.043100 +/- 0.004600  
+RF(SABER)              SABER        0.012700 +/- 0.000000   0.028100 +/- 0.004600   0.017500 +/- 0.000900   0.019000 +/- 0.000500  
+GB(SABER)              SABER        0.015800 +/- 0.000000   0.035700 +/- 0.004500   0.019700 +/- 0.000500   0.024500 +/- 0.001200  
+XGB(SABER)             SABER        0.013900 +/- 0.000000   0.034000 +/- 0.004600   0.018500 +/- 0.000500   0.025800 +/- 0.001500  
+GPR(SABER)             SABER        0.012400 +/- 0.000000   0.146000 +/- 0.014500   0.024600 +/- 0.000500   0.059500 +/- 0.008900  
+LSTM(SABER)            SABER        0.014500 +/- 0.000000   0.036900 +/- 0.005400   0.019300 +/- 0.000800   0.023900 +/- 0.000900  
+
+TABLE R3: Max AE
+Model                  Type         Clean (baseline)       20% corruption         20% missingness        20% miss + LLM        
+----------------------------------------------------------------------------------------------------------------------------------
+SVR(SABER)             SABER        0.126500 +/- 0.000000   0.323200 +/- 0.013800   0.119900 +/- 0.015800   0.305600 +/- 0.014300  
+RF(SABER)              SABER        0.088900 +/- 0.000000   0.117900 +/- 0.017500   0.081100 +/- 0.011600   0.081900 +/- 0.009900  
+GB(SABER)              SABER        0.097500 +/- 0.000000   0.138400 +/- 0.014300   0.084600 +/- 0.010300   0.124000 +/- 0.001800  
+XGB(SABER)             SABER        0.078100 +/- 0.000000   0.137500 +/- 0.012800   0.068600 +/- 0.002200   0.159000 +/- 0.007300  
+GPR(SABER)             SABER        0.073800 +/- 0.000000   0.483600 +/- 0.011600   0.120300 +/- 0.003100   0.442300 +/- 0.026800  
+LSTM(SABER)            SABER        0.099900 +/- 0.000000   0.173300 +/- 0.025400   0.085500 +/- 0.015800   0.126100 +/- 0.005000  
+
+TABLE R4: Degradation Ratios
+SVR(SABER)             MAPE_%      3.5717          1.4726          1.8551        
+SVR(SABER)             RMSE        3.7660          1.3351          2.2926        
+RF(SABER)              MAPE_%      2.4092          1.5849          1.6859        
+RF(SABER)              RMSE        2.2126          1.3780          1.4961        
+GB(SABER)              MAPE_%      2.4899          1.4373          1.6097        
+GB(SABER)              RMSE        2.2595          1.2468          1.5506        
+XGB(SABER)             MAPE_%      2.5061          1.4745          1.7151        
+XGB(SABER)             RMSE        2.4460          1.3309          1.8561        
+GPR(SABER)             MAPE_%      10.0810         1.8614          2.7678        
+GPR(SABER)             RMSE        11.7742         1.9839          4.7984        
+LSTM(SABER)            MAPE_%      2.6101          1.4417          1.6133        
+LSTM(SABER)            RMSE        2.5448          1.3310          1.6483        
+
+TABLE R5: Recovery Ratios
+SVR(SABER)             -0.8095      -2.8571      28.1364     
+RF(SABER)              -0.1727      -0.3125      0.1026      
+GB(SABER)              -0.3942      -1.2308      3.0543      
+XGB(SABER)             -0.5072      -1.587       9.5158      
+GPR(SABER)             -1.0522      -2.8607      -6.9247     
+LSTM(SABER)            -0.3883      -0.9583      2.8194      
+
+TABLE R6: LLM Audit per scenario per model
+Clean (baseline)       SVR(SABER)      0     N/A          N/A          N/A          N/A         
+Clean (baseline)       RF(SABER)       0     N/A          N/A          N/A          N/A         
+Clean (baseline)       GB(SABER)       0     N/A          N/A          N/A          N/A         
+Clean (baseline)       XGB(SABER)      0     N/A          N/A          N/A          N/A         
+Clean (baseline)       GPR(SABER)      0     N/A          N/A          N/A          N/A         
+Clean (baseline)       LSTM(SABER)     0     N/A          N/A          N/A          N/A         
+20% corruption         SVR(SABER)      0     N/A          N/A          N/A          N/A         
+20% corruption         RF(SABER)       0     N/A          N/A          N/A          N/A         
+20% corruption         GB(SABER)       0     N/A          N/A          N/A          N/A         
+20% corruption         XGB(SABER)      0     N/A          N/A          N/A          N/A         
+20% corruption         GPR(SABER)      0     N/A          N/A          N/A          N/A         
+20% corruption         LSTM(SABER)     0     N/A          N/A          N/A          N/A         
+20% missingness        SVR(SABER)      0     N/A          N/A          N/A          N/A         
+20% missingness        RF(SABER)       0     N/A          N/A          N/A          N/A         
+20% missingness        GB(SABER)       0     N/A          N/A          N/A          N/A         
+20% missingness        XGB(SABER)      0     N/A          N/A          N/A          N/A         
+20% missingness        GPR(SABER)      0     N/A          N/A          N/A          N/A         
+20% missingness        LSTM(SABER)     0     N/A          N/A          N/A          N/A         
+20% miss + LLM         SVR(SABER)      0     N/A          N/A          N/A          N/A         
+20% miss + LLM         RF(SABER)       0     N/A          N/A          N/A          N/A         
+20% miss + LLM         GB(SABER)       0     N/A          N/A          N/A          N/A         
+20% miss + LLM         XGB(SABER)      0     N/A          N/A          N/A          N/A         
+20% miss + LLM         GPR(SABER)      0     N/A          N/A          N/A          N/A         
+20% miss + LLM         LSTM(SABER)     0     N/A          N/A          N/A          N/A         

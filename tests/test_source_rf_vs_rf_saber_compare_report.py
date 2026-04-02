@@ -62,6 +62,11 @@ def test_build_compare_report_writes_expected_tables(tmp_path: Path):
             {"Arm": "rf_saber_path_a", "Model": "Random Forest (SABER)", "Physical-Evidence Mention Rate": 0.5, "Uncertainty Mention Rate": 0.7, "Data-Quality Mention Rate": 0.8},
             {"Arm": "rf_saber_path_b", "Model": "Random Forest (SABER)", "Physical-Evidence Mention Rate": 1.0, "Uncertainty Mention Rate": 1.0, "Data-Quality Mention Rate": 1.0},
         ],
+        "battery_audit_credibility": [
+            {"Arm": "rf_path_a", "Model": "Random Forest", "Audit Credibility Score": 0.2, "Claim Verifiability": 0.1, "Grounding Completeness": 0.2, "Governance Alignment": 0.1, "Policy Support Strength": 0.0},
+            {"Arm": "rf_saber_path_a", "Model": "Random Forest (SABER)", "Audit Credibility Score": 0.5, "Claim Verifiability": 0.3, "Grounding Completeness": 0.5, "Governance Alignment": 0.5, "Policy Support Strength": 0.6},
+            {"Arm": "rf_saber_path_b", "Model": "Random Forest (SABER)", "Audit Credibility Score": 1.0, "Claim Verifiability": 1.0, "Grounding Completeness": 1.0, "Governance Alignment": 1.0, "Policy Support Strength": 1.0},
+        ],
         "battery_audit_metric_rows_path": str(tmp_path / "summary" / "battery_audit_metric_rows.csv"),
         "audit_report_paths": [
             {
@@ -93,7 +98,8 @@ def test_build_compare_report_writes_expected_tables(tmp_path: Path):
     assert "## Table 6. Battery Audit Grounding" in report
     assert "## Table 7. Battery Audit Governance" in report
     assert "## Table 8. Evidence Package Consumption" in report
-    assert "## Table 9. Exported Report Paths" in report
+    assert "## Table 9. Battery Audit Credibility" in report
+    assert "## Table 10. Exported Report Paths" in report
     assert "rf_saber_path_b_20260329T200000.md" in report
 
     appendix = appendix_path.read_text(encoding="utf-8")
@@ -102,6 +108,7 @@ def test_build_compare_report_writes_expected_tables(tmp_path: Path):
     assert "Table A2. Battery Audit Grounding" in appendix
     assert "Table A3. Battery Audit Governance" in appendix
     assert "Table A4. Evidence Package Consumption" in appendix
+    assert "Table A5. Battery Audit Credibility" in appendix
     assert "battery_audit_metric_rows.csv" in appendix
 
     assert (tmp_path / "summary" / "model_timing.csv").exists()
@@ -111,4 +118,5 @@ def test_build_compare_report_writes_expected_tables(tmp_path: Path):
     assert (tmp_path / "summary" / "battery_audit_grounding.csv").exists()
     assert (tmp_path / "summary" / "battery_audit_governance.csv").exists()
     assert (tmp_path / "summary" / "evidence_package_consumption.csv").exists()
+    assert (tmp_path / "summary" / "battery_audit_credibility.csv").exists()
     assert (tmp_path / "summary" / "audit_report_paths.csv").exists()

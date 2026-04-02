@@ -1,0 +1,2737 @@
+{
+  "rq1_standalone": {
+    "SVR": {
+      "MAPE_%": 0.9682,
+      "RMSE": 0.014469,
+      "Max_AE": 0.069084
+    },
+    "Random Forest": {
+      "MAPE_%": 1.1232,
+      "RMSE": 0.016008,
+      "Max_AE": 0.078345
+    },
+    "GPR": {
+      "MAPE_%": 1.0594,
+      "RMSE": 0.015349,
+      "Max_AE": 0.078157
+    },
+    "CNN": {
+      "MAPE_%": 4.6328,
+      "RMSE": 0.059823,
+      "Max_AE": 0.336599
+    },
+    "RNN": {
+      "MAPE_%": 2.3797,
+      "RMSE": 0.028217,
+      "Max_AE": 0.063808
+    },
+    "LSTM": {
+      "MAPE_%": 3.0473,
+      "RMSE": 0.036329,
+      "Max_AE": 0.121465
+    },
+    "3-Modal ResNet (Lu SOTA)": {
+      "MAPE_%": 1.9737,
+      "RMSE": 0.027313,
+      "Max_AE": 0.154971
+    },
+    "Multi-modal (Liu SOTA)": {
+      "MAPE_%": 1.788,
+      "RMSE": 0.022049,
+      "Max_AE": 0.109643
+    },
+    "XGBoost": {
+      "MAPE_%": 1.1537,
+      "RMSE": 0.017253,
+      "Max_AE": 0.07505
+    }
+  },
+  "rq1_saber": {
+    "SVR (SABER)": {
+      "MAPE_%": 1.2906,
+      "RMSE": 0.018777,
+      "Max_AE": 0.126496
+    },
+    "Random Forest (SABER)": {
+      "MAPE_%": 0.8089,
+      "RMSE": 0.012722,
+      "Max_AE": 0.088922
+    },
+    "GB (SABER)": {
+      "MAPE_%": 1.0592,
+      "RMSE": 0.015775,
+      "Max_AE": 0.097503
+    },
+    "GPR (SABER)": {
+      "MAPE_%": 0.9078,
+      "RMSE": 0.012352,
+      "Max_AE": 0.073847
+    },
+    "LSTM (SABER)": {
+      "MAPE_%": 1.9751,
+      "RMSE": 0.023468,
+      "Max_AE": 0.075934
+    },
+    "XGB (SABER)": {
+      "MAPE_%": 0.9977,
+      "RMSE": 0.013855,
+      "Max_AE": 0.078144
+    }
+  },
+  "rq1a_protocol_binding": {
+    "Cold (<15C)": {
+      "n_vehicles": 29,
+      "soh_std_before": 0.030344,
+      "soh_std_after": 0.028971,
+      "reduction_pct": 4.52
+    },
+    "Normal (15-35C)": {
+      "n_vehicles": 88,
+      "soh_std_before": 0.027443,
+      "soh_std_after": 0.028368,
+      "reduction_pct": -3.37
+    },
+    "Hot (>35C)": {
+      "n_vehicles": 18,
+      "soh_std_before": 0.018029,
+      "soh_std_after": 0.01911,
+      "reduction_pct": -6.0
+    },
+    "Overall": {
+      "n_vehicles": 135,
+      "soh_std_before": 0.02949,
+      "soh_std_after": 0.030047,
+      "reduction_pct": -1.89
+    }
+  },
+  "rq2": {
+    "svr_saber": {
+      "fill": 1.0,
+      "consistency": 1.0
+    },
+    "rf_saber": {
+      "fill": 1.0,
+      "consistency": 1.0
+    },
+    "gpr_saber": {
+      "fill": 1.0,
+      "consistency": 1.0
+    },
+    "lstm_saber": {
+      "fill": 1.0,
+      "consistency": 1.0
+    },
+    "xgb_saber": {
+      "fill": 1.0,
+      "consistency": 1.0
+    }
+  },
+  "rq3_rf": null,
+  "rq3_svr": null,
+  "llm_reports_rf": [],
+  "llm_reports_svr": [],
+  "full_source_audit_rf": [],
+  "full_source_audit_summary": {},
+  "full_source_audit_paths": [],
+  "full_source_audit_manifest_path": null,
+  "feature_engineering": {
+    "total_saber_features": 21,
+    "selected_features": "13",
+    "selection_method": "RF feature_importances_ >= 0.01",
+    "new_features": [
+      "capacity_decay_rate",
+      "resistance_proxy",
+      "charge_curve_slope",
+      "voltage_trend_slope",
+      "voltage_rolling_std",
+      "ic_peak_height"
+    ]
+  },
+  "hybrid_ablation": {
+    "Raw only": {
+      "MAPE_%": 1.1232,
+      "RMSE": 0.016008,
+      "Max_AE": 0.078345
+    },
+    "Compensated only": {
+      "MAPE_%": 1.4257,
+      "RMSE": 0.027811,
+      "Max_AE": 0.237538
+    },
+    "Mechanistic only": {
+      "MAPE_%": 1.6931,
+      "RMSE": 0.023395,
+      "Max_AE": 0.123309
+    },
+    "Raw + Mechanistic": {
+      "MAPE_%": 1.0143,
+      "RMSE": 0.01457,
+      "Max_AE": 0.080916
+    },
+    "Comp + Mechanistic": {
+      "MAPE_%": 1.3209,
+      "RMSE": 0.024124,
+      "Max_AE": 0.197229
+    },
+    "SABER selected": {
+      "MAPE_%": 1.0171,
+      "RMSE": 0.014726,
+      "Max_AE": 0.083789
+    }
+  },
+  "criterion_cards": [
+    {
+      "vehicle_id": 1,
+      "cards": [
+        {
+          "criterion_id": "C-PROTO",
+          "criterion_name": "Protocol Applicability",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "protocol_binding.applicability_status",
+            "protocol_binding.observed_peak_temperature"
+          ],
+          "evidence_text": "Peak temperature 42.0\u00b0C; protocol range [15, 35]\u00b0C",
+          "mechanistic_prior": {
+            "source": "protocol_standard",
+            "value": "[15, 35] C"
+          },
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "HIGH",
+          "applicability": "partially_out_of_protocol",
+          "out_of_scope": "Temperature outside protocol range; comparability reduced",
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-DQ",
+          "criterion_name": "Data Quality Sufficiency",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "data_quality_score",
+            "quality_flags"
+          ],
+          "evidence_text": "Data quality score: 0.85; flags: ['high_temperature']",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Quality flags: high_temperature",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-CAP-SOH",
+          "criterion_name": "Capacity SOH Evidence",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "capacity_soh",
+            "prediction_interval"
+          ],
+          "evidence_text": "Capacity SOH: 0.9435",
+          "mechanistic_prior": {
+            "source": "fleet_fade_rate_prior",
+            "value": "-0.6814 %/10k km"
+          },
+          "residual_signal": {
+            "source": "random_forest_residual",
+            "value": "ML estimate deviates from prior"
+          },
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "partially_out_of_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-ENR-SOH",
+          "criterion_name": "Energy SOH Evidence",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "energy_soh",
+            "mechanism_model_outputs.energy_computed_wh"
+          ],
+          "evidence_text": "Energy SOH: 1.0000",
+          "mechanistic_prior": {
+            "source": "trapezoidal_VI_integration",
+            "value": "802.9 Wh"
+          },
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "partially_out_of_protocol",
+          "out_of_scope": "Energy SOH capped at 1.0; low interpretability",
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-UNC",
+          "criterion_name": "Uncertainty Adequacy",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "aleatoric_uncertainty",
+            "epistemic_uncertainty"
+          ],
+          "evidence_text": "Aleatoric: 0.0175, Epistemic: 0.0182, Total: 0.0357",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-THERM",
+          "criterion_name": "Thermal Condition",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "protocol_binding.observed_peak_temperature"
+          ],
+          "evidence_text": "Peak temperature: 42.0\u00b0C",
+          "mechanistic_prior": {
+            "source": "thermal_threshold",
+            "value": "optimal [15, 35]\u00b0C"
+          },
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "HIGH",
+          "applicability": "partially_out_of_protocol",
+          "out_of_scope": "Temperature 42.0\u00b0C outside optimal range",
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-IMBAL",
+          "criterion_name": "Imbalance / Resistance Condition",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "mechanism_model_outputs.internal_resistance_mohm"
+          ],
+          "evidence_text": "Internal resistance: 0.88 m\u03a9",
+          "mechanistic_prior": {
+            "source": "delta_V_delta_I",
+            "value": "0.88 m\u03a9"
+          },
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-HIST",
+          "criterion_name": "Historical Change Evidence",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "soh_change_event.delta_capacity_soh"
+          ],
+          "evidence_text": "SOH change: +0.0139",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "apparent SOH variation of +0.0139 observed; temperature-related anomaly may affect near-term risk rather than explain an actual improvement",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-ATTR",
+          "criterion_name": "Mechanism Attribution Adequacy",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "physical_attribution",
+            "dominant_attributed_feature"
+          ],
+          "evidence_text": "No attribution available",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "OUT_OF_SCOPE",
+          "confidence": "LOW",
+          "applicability": "in_protocol",
+          "out_of_scope": "Attribution not computable from available evidence",
+          "notes": "Statistical attribution only; not a resolved physical mechanism",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-PROG",
+          "criterion_name": "Prognosis Adequacy",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "future_band.projected_soh_range"
+          ],
+          "evidence_text": "Projected: [0.8559, 0.9143]",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "LOW",
+          "applicability": "inferential_caveat",
+          "out_of_scope": "Prognosis is advisory only; insufficient historical data for reliable projection",
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-META",
+          "criterion_name": "Metadata Completeness",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "metadata_availability"
+          ],
+          "evidence_text": "BMS version: unavailable; Balancing: unavailable",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Missing metadata limits warranty-level conclusions",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-PRED-AGREE",
+          "criterion_name": "Predictor Head Agreement",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "predictor_head_agreement"
+          ],
+          "evidence_text": "Max gap between heads: 0.0160, level: HIGH",
+          "mechanistic_prior": {
+            "prior_soh": 0.932046
+          },
+          "residual_signal": {
+            "tabular_soh": 0.939177,
+            "sequence_soh": 0.923218
+          },
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Three-head agreement: prior=0.9320, tabular=0.9392, seq=0.9232",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-SHIFT",
+          "criterion_name": "Domain Shift Severity",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "shift_severity"
+          ],
+          "evidence_text": "Shift severity: 0.0000",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Source benchmark shift_severity=0.0000 (threshold: PASS<0.2, DEGRADED<0.5, FAIL>=0.5)",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-COLLAPSE",
+          "criterion_name": "Prediction Collapse Risk",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "predictor_collapse_flag"
+          ],
+          "evidence_text": "Collapse flag: False",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Individual prediction checked against lower clip boundary [0.50, 0.52]",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-CAL",
+          "criterion_name": "Calibration Quality",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "aleatoric_uncertainty"
+          ],
+          "evidence_text": "No ground truth available for calibration assessment in this setup",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "LOW",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Calibration quality cannot be fully assessed without held-out ground truth; aleatoric uncertainty is estimated from model residuals only",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-ADAPT",
+          "criterion_name": "Adapter Status",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "adapter_flags"
+          ],
+          "evidence_text": "Adapter flags: {}",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Source dataset: no domain adapter required",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        }
+      ],
+      "summary": {
+        "total": 16,
+        "passed": 9,
+        "degraded": 6,
+        "failed": 0,
+        "out_of_scope": 1
+      }
+    },
+    {
+      "vehicle_id": 1,
+      "cards": [
+        {
+          "criterion_id": "C-PROTO",
+          "criterion_name": "Protocol Applicability",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "protocol_binding.applicability_status",
+            "protocol_binding.observed_peak_temperature"
+          ],
+          "evidence_text": "Peak temperature 21.5\u00b0C; protocol range [15, 35]\u00b0C",
+          "mechanistic_prior": {
+            "source": "protocol_standard",
+            "value": "[15, 35] C"
+          },
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-DQ",
+          "criterion_name": "Data Quality Sufficiency",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "data_quality_score",
+            "quality_flags"
+          ],
+          "evidence_text": "Data quality score: 1.00; flags: none",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-CAP-SOH",
+          "criterion_name": "Capacity SOH Evidence",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "capacity_soh",
+            "prediction_interval"
+          ],
+          "evidence_text": "Capacity SOH: 0.9089",
+          "mechanistic_prior": {
+            "source": "fleet_fade_rate_prior",
+            "value": "-0.6814 %/10k km"
+          },
+          "residual_signal": {
+            "source": "random_forest_residual",
+            "value": "ML estimate deviates from prior"
+          },
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-ENR-SOH",
+          "criterion_name": "Energy SOH Evidence",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "energy_soh",
+            "mechanism_model_outputs.energy_computed_wh"
+          ],
+          "evidence_text": "Energy SOH: 0.9368",
+          "mechanistic_prior": {
+            "source": "trapezoidal_VI_integration",
+            "value": "3279.6 Wh"
+          },
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-UNC",
+          "criterion_name": "Uncertainty Adequacy",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "aleatoric_uncertainty",
+            "epistemic_uncertainty"
+          ],
+          "evidence_text": "Aleatoric: 0.0135, Epistemic: 0.0141, Total: 0.0276",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-THERM",
+          "criterion_name": "Thermal Condition",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "protocol_binding.observed_peak_temperature"
+          ],
+          "evidence_text": "Peak temperature: 21.5\u00b0C",
+          "mechanistic_prior": {
+            "source": "thermal_threshold",
+            "value": "optimal [15, 35]\u00b0C"
+          },
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-IMBAL",
+          "criterion_name": "Imbalance / Resistance Condition",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "mechanism_model_outputs.internal_resistance_mohm"
+          ],
+          "evidence_text": "Internal resistance: 0.26 m\u03a9",
+          "mechanistic_prior": {
+            "source": "delta_V_delta_I",
+            "value": "0.26 m\u03a9"
+          },
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-HIST",
+          "criterion_name": "Historical Change Evidence",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "soh_change_event.delta_capacity_soh"
+          ],
+          "evidence_text": "SOH change: +0.0139",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "apparent SOH variation of +0.0139 observed; temperature-related anomaly may affect near-term risk rather than explain an actual improvement",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-ATTR",
+          "criterion_name": "Mechanism Attribution Adequacy",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "physical_attribution",
+            "dominant_attributed_feature"
+          ],
+          "evidence_text": "No attribution available",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "OUT_OF_SCOPE",
+          "confidence": "LOW",
+          "applicability": "in_protocol",
+          "out_of_scope": "Attribution not computable from available evidence",
+          "notes": "Statistical attribution only; not a resolved physical mechanism",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-PROG",
+          "criterion_name": "Prognosis Adequacy",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "future_band.projected_soh_range"
+          ],
+          "evidence_text": "Projected: [0.8414, 0.8864]",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "LOW",
+          "applicability": "inferential_caveat",
+          "out_of_scope": "Prognosis is advisory only; insufficient historical data for reliable projection",
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-META",
+          "criterion_name": "Metadata Completeness",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "metadata_availability"
+          ],
+          "evidence_text": "BMS version: unavailable; Balancing: unavailable",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Missing metadata limits warranty-level conclusions",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-PRED-AGREE",
+          "criterion_name": "Predictor Head Agreement",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "predictor_head_agreement"
+          ],
+          "evidence_text": "Max gap between heads: 0.0117, level: HIGH",
+          "mechanistic_prior": {
+            "prior_soh": 0.910538
+          },
+          "residual_signal": {
+            "tabular_soh": 0.901187,
+            "sequence_soh": 0.912857
+          },
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Three-head agreement: prior=0.9105, tabular=0.9012, seq=0.9129",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-SHIFT",
+          "criterion_name": "Domain Shift Severity",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "shift_severity"
+          ],
+          "evidence_text": "Shift severity: 0.0000",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Source benchmark shift_severity=0.0000 (threshold: PASS<0.2, DEGRADED<0.5, FAIL>=0.5)",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-COLLAPSE",
+          "criterion_name": "Prediction Collapse Risk",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "predictor_collapse_flag"
+          ],
+          "evidence_text": "Collapse flag: False",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Individual prediction checked against lower clip boundary [0.50, 0.52]",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-CAL",
+          "criterion_name": "Calibration Quality",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "aleatoric_uncertainty"
+          ],
+          "evidence_text": "No ground truth available for calibration assessment in this setup",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "LOW",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Calibration quality cannot be fully assessed without held-out ground truth; aleatoric uncertainty is estimated from model residuals only",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-ADAPT",
+          "criterion_name": "Adapter Status",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "adapter_flags"
+          ],
+          "evidence_text": "Adapter flags: {}",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Source dataset: no domain adapter required",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        }
+      ],
+      "summary": {
+        "total": 16,
+        "passed": 12,
+        "degraded": 3,
+        "failed": 0,
+        "out_of_scope": 1
+      }
+    },
+    {
+      "vehicle_id": 1,
+      "cards": [
+        {
+          "criterion_id": "C-PROTO",
+          "criterion_name": "Protocol Applicability",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "protocol_binding.applicability_status",
+            "protocol_binding.observed_peak_temperature"
+          ],
+          "evidence_text": "Peak temperature 11.5\u00b0C; protocol range [15, 35]\u00b0C",
+          "mechanistic_prior": {
+            "source": "protocol_standard",
+            "value": "[15, 35] C"
+          },
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "HIGH",
+          "applicability": "partially_out_of_protocol",
+          "out_of_scope": "Temperature outside protocol range; comparability reduced",
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-DQ",
+          "criterion_name": "Data Quality Sufficiency",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "data_quality_score",
+            "quality_flags"
+          ],
+          "evidence_text": "Data quality score: 0.85; flags: ['short_charge_segment']",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Quality flags: short_charge_segment",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-CAP-SOH",
+          "criterion_name": "Capacity SOH Evidence",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "capacity_soh",
+            "prediction_interval"
+          ],
+          "evidence_text": "Capacity SOH: 0.8920",
+          "mechanistic_prior": {
+            "source": "fleet_fade_rate_prior",
+            "value": "-0.6814 %/10k km"
+          },
+          "residual_signal": {
+            "source": "random_forest_residual",
+            "value": "ML estimate deviates from prior"
+          },
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "partially_out_of_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-ENR-SOH",
+          "criterion_name": "Energy SOH Evidence",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "energy_soh",
+            "mechanism_model_outputs.energy_computed_wh"
+          ],
+          "evidence_text": "Energy SOH: 0.8960",
+          "mechanistic_prior": {
+            "source": "trapezoidal_VI_integration",
+            "value": "131.7 Wh"
+          },
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "partially_out_of_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-UNC",
+          "criterion_name": "Uncertainty Adequacy",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "aleatoric_uncertainty",
+            "epistemic_uncertainty"
+          ],
+          "evidence_text": "Aleatoric: 0.0140, Epistemic: 0.0134, Total: 0.0274",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-THERM",
+          "criterion_name": "Thermal Condition",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "protocol_binding.observed_peak_temperature"
+          ],
+          "evidence_text": "Peak temperature: 11.5\u00b0C",
+          "mechanistic_prior": {
+            "source": "thermal_threshold",
+            "value": "optimal [15, 35]\u00b0C"
+          },
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "HIGH",
+          "applicability": "partially_out_of_protocol",
+          "out_of_scope": "Temperature 11.5\u00b0C outside optimal range",
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-IMBAL",
+          "criterion_name": "Imbalance / Resistance Condition",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "mechanism_model_outputs.internal_resistance_mohm"
+          ],
+          "evidence_text": "Internal resistance: 5.10 m\u03a9",
+          "mechanistic_prior": {
+            "source": "delta_V_delta_I",
+            "value": "5.10 m\u03a9"
+          },
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-HIST",
+          "criterion_name": "Historical Change Evidence",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "soh_change_event.delta_capacity_soh"
+          ],
+          "evidence_text": "SOH change: +0.0139",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "apparent SOH variation of +0.0139 observed; temperature-related anomaly may affect near-term risk rather than explain an actual improvement",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-ATTR",
+          "criterion_name": "Mechanism Attribution Adequacy",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "physical_attribution",
+            "dominant_attributed_feature"
+          ],
+          "evidence_text": "No attribution available",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "OUT_OF_SCOPE",
+          "confidence": "LOW",
+          "applicability": "in_protocol",
+          "out_of_scope": "Attribution not computable from available evidence",
+          "notes": "Statistical attribution only; not a resolved physical mechanism",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-PROG",
+          "criterion_name": "Prognosis Adequacy",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "future_band.projected_soh_range"
+          ],
+          "evidence_text": "Projected: [0.8222, 0.8687]",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "LOW",
+          "applicability": "inferential_caveat",
+          "out_of_scope": "Prognosis is advisory only; insufficient historical data for reliable projection",
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-META",
+          "criterion_name": "Metadata Completeness",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "metadata_availability"
+          ],
+          "evidence_text": "BMS version: unavailable; Balancing: unavailable",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Missing metadata limits warranty-level conclusions",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-PRED-AGREE",
+          "criterion_name": "Predictor Head Agreement",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "predictor_head_agreement"
+          ],
+          "evidence_text": "Max gap between heads: 0.0090, level: HIGH",
+          "mechanistic_prior": {
+            "prior_soh": 0.894097
+          },
+          "residual_signal": {
+            "tabular_soh": 0.885111,
+            "sequence_soh": 0.885608
+          },
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Three-head agreement: prior=0.8941, tabular=0.8851, seq=0.8856",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-SHIFT",
+          "criterion_name": "Domain Shift Severity",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "shift_severity"
+          ],
+          "evidence_text": "Shift severity: 0.0000",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Source benchmark shift_severity=0.0000 (threshold: PASS<0.2, DEGRADED<0.5, FAIL>=0.5)",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-COLLAPSE",
+          "criterion_name": "Prediction Collapse Risk",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "predictor_collapse_flag"
+          ],
+          "evidence_text": "Collapse flag: False",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Individual prediction checked against lower clip boundary [0.50, 0.52]",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-CAL",
+          "criterion_name": "Calibration Quality",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "aleatoric_uncertainty"
+          ],
+          "evidence_text": "No ground truth available for calibration assessment in this setup",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "LOW",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Calibration quality cannot be fully assessed without held-out ground truth; aleatoric uncertainty is estimated from model residuals only",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-ADAPT",
+          "criterion_name": "Adapter Status",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "adapter_flags"
+          ],
+          "evidence_text": "Adapter flags: {}",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Source dataset: no domain adapter required",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        }
+      ],
+      "summary": {
+        "total": 16,
+        "passed": 8,
+        "degraded": 7,
+        "failed": 0,
+        "out_of_scope": 1
+      }
+    },
+    {
+      "vehicle_id": 15,
+      "cards": [
+        {
+          "criterion_id": "C-PROTO",
+          "criterion_name": "Protocol Applicability",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "protocol_binding.applicability_status",
+            "protocol_binding.observed_peak_temperature"
+          ],
+          "evidence_text": "Peak temperature 28.4\u00b0C; protocol range [15, 35]\u00b0C",
+          "mechanistic_prior": {
+            "source": "protocol_standard",
+            "value": "[15, 35] C"
+          },
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-DQ",
+          "criterion_name": "Data Quality Sufficiency",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "data_quality_score",
+            "quality_flags"
+          ],
+          "evidence_text": "Data quality score: 1.00; flags: none",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-CAP-SOH",
+          "criterion_name": "Capacity SOH Evidence",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "capacity_soh",
+            "prediction_interval"
+          ],
+          "evidence_text": "Capacity SOH: 0.9317",
+          "mechanistic_prior": {
+            "source": "fleet_fade_rate_prior",
+            "value": "-0.6814 %/10k km"
+          },
+          "residual_signal": {
+            "source": "random_forest_residual",
+            "value": "ML estimate deviates from prior"
+          },
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-ENR-SOH",
+          "criterion_name": "Energy SOH Evidence",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "energy_soh",
+            "mechanism_model_outputs.energy_computed_wh"
+          ],
+          "evidence_text": "Energy SOH: 1.0000",
+          "mechanistic_prior": {
+            "source": "trapezoidal_VI_integration",
+            "value": "1778.4 Wh"
+          },
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": "Energy SOH capped at 1.0; low interpretability",
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-UNC",
+          "criterion_name": "Uncertainty Adequacy",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "aleatoric_uncertainty",
+            "epistemic_uncertainty"
+          ],
+          "evidence_text": "Aleatoric: 0.0184, Epistemic: 0.0186, Total: 0.0370",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-THERM",
+          "criterion_name": "Thermal Condition",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "protocol_binding.observed_peak_temperature"
+          ],
+          "evidence_text": "Peak temperature: 28.4\u00b0C",
+          "mechanistic_prior": {
+            "source": "thermal_threshold",
+            "value": "optimal [15, 35]\u00b0C"
+          },
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-IMBAL",
+          "criterion_name": "Imbalance / Resistance Condition",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "mechanism_model_outputs.internal_resistance_mohm"
+          ],
+          "evidence_text": "Internal resistance: 0.23 m\u03a9",
+          "mechanistic_prior": {
+            "source": "delta_V_delta_I",
+            "value": "0.23 m\u03a9"
+          },
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-HIST",
+          "criterion_name": "Historical Change Evidence",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "soh_change_event.delta_capacity_soh"
+          ],
+          "evidence_text": "SOH change: +0.0095",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "apparent SOH variation of +0.0095 observed; temperature-related anomaly may affect near-term risk rather than explain an actual improvement",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-ATTR",
+          "criterion_name": "Mechanism Attribution Adequacy",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "physical_attribution",
+            "dominant_attributed_feature"
+          ],
+          "evidence_text": "No attribution available",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "OUT_OF_SCOPE",
+          "confidence": "LOW",
+          "applicability": "in_protocol",
+          "out_of_scope": "Attribution not computable from available evidence",
+          "notes": "Statistical attribution only; not a resolved physical mechanism",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-PROG",
+          "criterion_name": "Prognosis Adequacy",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "future_band.projected_soh_range"
+          ],
+          "evidence_text": "Projected: [0.8398, 0.9011]",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "LOW",
+          "applicability": "inferential_caveat",
+          "out_of_scope": "Prognosis is advisory only; insufficient historical data for reliable projection",
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-META",
+          "criterion_name": "Metadata Completeness",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "metadata_availability"
+          ],
+          "evidence_text": "BMS version: unavailable; Balancing: unavailable",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Missing metadata limits warranty-level conclusions",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-PRED-AGREE",
+          "criterion_name": "Predictor Head Agreement",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "predictor_head_agreement"
+          ],
+          "evidence_text": "Max gap between heads: 0.0150, level: HIGH",
+          "mechanistic_prior": {
+            "prior_soh": 0.940189
+          },
+          "residual_signal": {
+            "tabular_soh": 0.925205,
+            "sequence_soh": 0.936286
+          },
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Three-head agreement: prior=0.9402, tabular=0.9252, seq=0.9363",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-SHIFT",
+          "criterion_name": "Domain Shift Severity",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "shift_severity"
+          ],
+          "evidence_text": "Shift severity: 0.0000",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Source benchmark shift_severity=0.0000 (threshold: PASS<0.2, DEGRADED<0.5, FAIL>=0.5)",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-COLLAPSE",
+          "criterion_name": "Prediction Collapse Risk",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "predictor_collapse_flag"
+          ],
+          "evidence_text": "Collapse flag: False",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Individual prediction checked against lower clip boundary [0.50, 0.52]",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-CAL",
+          "criterion_name": "Calibration Quality",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "aleatoric_uncertainty"
+          ],
+          "evidence_text": "No ground truth available for calibration assessment in this setup",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "LOW",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Calibration quality cannot be fully assessed without held-out ground truth; aleatoric uncertainty is estimated from model residuals only",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-ADAPT",
+          "criterion_name": "Adapter Status",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "adapter_flags"
+          ],
+          "evidence_text": "Adapter flags: {}",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Source dataset: no domain adapter required",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        }
+      ],
+      "summary": {
+        "total": 16,
+        "passed": 12,
+        "degraded": 3,
+        "failed": 0,
+        "out_of_scope": 1
+      }
+    },
+    {
+      "vehicle_id": 15,
+      "cards": [
+        {
+          "criterion_id": "C-PROTO",
+          "criterion_name": "Protocol Applicability",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "protocol_binding.applicability_status",
+            "protocol_binding.observed_peak_temperature"
+          ],
+          "evidence_text": "Peak temperature 9.6\u00b0C; protocol range [15, 35]\u00b0C",
+          "mechanistic_prior": {
+            "source": "protocol_standard",
+            "value": "[15, 35] C"
+          },
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "HIGH",
+          "applicability": "partially_out_of_protocol",
+          "out_of_scope": "Temperature outside protocol range; comparability reduced",
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-DQ",
+          "criterion_name": "Data Quality Sufficiency",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "data_quality_score",
+            "quality_flags"
+          ],
+          "evidence_text": "Data quality score: 1.00; flags: none",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-CAP-SOH",
+          "criterion_name": "Capacity SOH Evidence",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "capacity_soh",
+            "prediction_interval"
+          ],
+          "evidence_text": "Capacity SOH: 0.9254",
+          "mechanistic_prior": {
+            "source": "fleet_fade_rate_prior",
+            "value": "-0.6814 %/10k km"
+          },
+          "residual_signal": {
+            "source": "random_forest_residual",
+            "value": "ML estimate deviates from prior"
+          },
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "partially_out_of_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-ENR-SOH",
+          "criterion_name": "Energy SOH Evidence",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "energy_soh",
+            "mechanism_model_outputs.energy_computed_wh"
+          ],
+          "evidence_text": "Energy SOH: 0.9231",
+          "mechanistic_prior": {
+            "source": "trapezoidal_VI_integration",
+            "value": "1153.4 Wh"
+          },
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "partially_out_of_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-UNC",
+          "criterion_name": "Uncertainty Adequacy",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "aleatoric_uncertainty",
+            "epistemic_uncertainty"
+          ],
+          "evidence_text": "Aleatoric: 0.0179, Epistemic: 0.0191, Total: 0.0370",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-THERM",
+          "criterion_name": "Thermal Condition",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "protocol_binding.observed_peak_temperature"
+          ],
+          "evidence_text": "Peak temperature: 9.6\u00b0C",
+          "mechanistic_prior": {
+            "source": "thermal_threshold",
+            "value": "optimal [15, 35]\u00b0C"
+          },
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "HIGH",
+          "applicability": "partially_out_of_protocol",
+          "out_of_scope": "Temperature 9.6\u00b0C outside optimal range",
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-IMBAL",
+          "criterion_name": "Imbalance / Resistance Condition",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "mechanism_model_outputs.internal_resistance_mohm"
+          ],
+          "evidence_text": "Internal resistance: 0.41 m\u03a9",
+          "mechanistic_prior": {
+            "source": "delta_V_delta_I",
+            "value": "0.41 m\u03a9"
+          },
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-HIST",
+          "criterion_name": "Historical Change Evidence",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "soh_change_event.delta_capacity_soh"
+          ],
+          "evidence_text": "SOH change: +0.0095",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "apparent SOH variation of +0.0095 observed; temperature-related anomaly may affect near-term risk rather than explain an actual improvement",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-ATTR",
+          "criterion_name": "Mechanism Attribution Adequacy",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "physical_attribution",
+            "dominant_attributed_feature"
+          ],
+          "evidence_text": "No attribution available",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "OUT_OF_SCOPE",
+          "confidence": "LOW",
+          "applicability": "in_protocol",
+          "out_of_scope": "Attribution not computable from available evidence",
+          "notes": "Statistical attribution only; not a resolved physical mechanism",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-PROG",
+          "criterion_name": "Prognosis Adequacy",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "future_band.projected_soh_range"
+          ],
+          "evidence_text": "Projected: [0.836, 0.8956]",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "LOW",
+          "applicability": "inferential_caveat",
+          "out_of_scope": "Prognosis is advisory only; insufficient historical data for reliable projection",
+          "notes": null,
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-META",
+          "criterion_name": "Metadata Completeness",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "metadata_availability"
+          ],
+          "evidence_text": "BMS version: unavailable; Balancing: unavailable",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Missing metadata limits warranty-level conclusions",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-PRED-AGREE",
+          "criterion_name": "Predictor Head Agreement",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "predictor_head_agreement"
+          ],
+          "evidence_text": "Max gap between heads: 0.0175, level: HIGH",
+          "mechanistic_prior": {
+            "prior_soh": 0.936879
+          },
+          "residual_signal": {
+            "tabular_soh": 0.919357,
+            "sequence_soh": 0.926216
+          },
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Three-head agreement: prior=0.9369, tabular=0.9194, seq=0.9262",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-SHIFT",
+          "criterion_name": "Domain Shift Severity",
+          "criterion_type": "quantitative",
+          "evidence_refs": [
+            "shift_severity"
+          ],
+          "evidence_text": "Shift severity: 0.0000",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "MEDIUM",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Source benchmark shift_severity=0.0000 (threshold: PASS<0.2, DEGRADED<0.5, FAIL>=0.5)",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-COLLAPSE",
+          "criterion_name": "Prediction Collapse Risk",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "predictor_collapse_flag"
+          ],
+          "evidence_text": "Collapse flag: False",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Individual prediction checked against lower clip boundary [0.50, 0.52]",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-CAL",
+          "criterion_name": "Calibration Quality",
+          "criterion_type": "qualitative",
+          "evidence_refs": [
+            "aleatoric_uncertainty"
+          ],
+          "evidence_text": "No ground truth available for calibration assessment in this setup",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "DEGRADED",
+          "confidence": "LOW",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Calibration quality cannot be fully assessed without held-out ground truth; aleatoric uncertainty is estimated from model residuals only",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        },
+        {
+          "criterion_id": "C-ADAPT",
+          "criterion_name": "Adapter Status",
+          "criterion_type": "gate",
+          "evidence_refs": [
+            "adapter_flags"
+          ],
+          "evidence_text": "Adapter flags: {}",
+          "mechanistic_prior": null,
+          "residual_signal": null,
+          "judgment": "PASS",
+          "confidence": "HIGH",
+          "applicability": "in_protocol",
+          "out_of_scope": null,
+          "notes": "Source dataset: no domain adapter required",
+          "policy_refs": null,
+          "policy_support_text": null,
+          "policy_authority_level": null,
+          "policy_confidence": null,
+          "compliance_gap_refs": null,
+          "human_review_required": false
+        }
+      ],
+      "summary": {
+        "total": 16,
+        "passed": 10,
+        "degraded": 5,
+        "failed": 0,
+        "out_of_scope": 1
+      }
+    }
+  ],
+  "source_train_stats": {
+    "duration_seconds_mean": 1270.0,
+    "duration_seconds_std": 0.0,
+    "soc_start_mean": 62.739471326164875,
+    "soc_start_std": 22.067817591449238,
+    "soc_end_mean": 68.80940860215054,
+    "soc_end_std": 22.12984372627769,
+    "soc_delta_mean": 6.069937275985664,
+    "soc_delta_std": 6.459544150269394,
+    "odometer_end_km_mean": 110431.71096774195,
+    "odometer_end_km_std": 49939.405907345725,
+    "mean_totalcurrent_a_mean": 23.123698616711472,
+    "mean_totalcurrent_a_std": 24.673612304974817,
+    "max_totalcurrent_a_mean": 26.41030465949821,
+    "max_totalcurrent_a_std": 31.90870552370779,
+    "mean_totalvoltage_v_mean": 85.248780609459,
+    "mean_totalvoltage_v_std": 3.641416508790094,
+    "max_totalvoltage_v_mean": 85.77302867383513,
+    "max_totalvoltage_v_std": 3.771190582031954,
+    "mean_cell_voltage_v_mean": 3.874944573157227,
+    "mean_cell_voltage_v_std": 0.16551893221773156,
+    "voltage_span_v_mean": 0.07694052419354838,
+    "voltage_span_v_std": 0.06992281157315196,
+    "mean_probe_temp_c_mean": 24.30801446292563,
+    "mean_probe_temp_c_std": 8.441939825663814,
+    "temp_span_c_mean": 3.3042114695340503,
+    "temp_span_c_std": 2.1731815905010294,
+    "max_cell_imbalance_v_mean": 0.029598566308243802,
+    "max_cell_imbalance_v_std": 0.0389166598478741,
+    "charge_capacity_ah_proxy_mean": 8.16261110488849,
+    "charge_capacity_ah_proxy_std": 8.716779925955066
+  },
+  "predictor_ablation_table7": {
+    "Prior only": {
+      "MAPE_%": 2.4164,
+      "RMSE": 0.02897,
+      "Max_AE": 0.069589
+    },
+    "Tabular only": {
+      "MAPE_%": 0.8089,
+      "RMSE": 0.012722,
+      "Max_AE": 0.088922
+    },
+    "Sequence only": {
+      "MAPE_%": 1.963,
+      "RMSE": 0.023705,
+      "Max_AE": 0.073377
+    },
+    "Prior + Tabular": {
+      "MAPE_%": 1.4581,
+      "RMSE": 0.018943,
+      "Max_AE": 0.059893
+    },
+    "Prior + Sequence": {
+      "MAPE_%": 2.1181,
+      "RMSE": 0.025372,
+      "Max_AE": 0.062401
+    },
+    "Tabular + Sequence": {
+      "MAPE_%": 1.2612,
+      "RMSE": 0.016663,
+      "Max_AE": 0.077806
+    },
+    "All three (blended)": {
+      "MAPE_%": 0.8089,
+      "RMSE": 0.012722,
+      "Max_AE": 0.088922
+    }
+  },
+  "feature_compatibility_contract": {
+    "mean_cell_voltage_v": {
+      "status": "safe_invariant",
+      "rationale": "per-cell voltage; stable across datasets"
+    },
+    "voltage_span_v": {
+      "status": "safe_invariant",
+      "rationale": "normalized imbalance; cell-count independent"
+    },
+    "max_cell_imbalance_v": {
+      "status": "safe_invariant",
+      "rationale": "per-cell imbalance; physical"
+    },
+    "mean_probe_temp_c": {
+      "status": "safe_invariant",
+      "rationale": "absolute temperature; invariant"
+    },
+    "resistance_proxy": {
+      "status": "safe_invariant",
+      "rationale": "normalized resistance: \u0394V/I; unit-stable"
+    },
+    "ic_peak_height": {
+      "status": "safe_invariant",
+      "rationale": "SOC-relative shape descriptor; protocol-normalized"
+    },
+    "charge_curve_slope": {
+      "status": "safe_invariant",
+      "rationale": "dV/dSOC; physically meaningful ratio"
+    },
+    "voltage_trend_slope": {
+      "status": "safe_invariant",
+      "rationale": "within-segment linear trend; relative"
+    },
+    "voltage_rolling_std": {
+      "status": "safe_invariant",
+      "rationale": "within-segment variability; relative"
+    },
+    "mean_totalcurrent_a": {
+      "status": "conditionally_safe",
+      "rationale": "current magnitude; varies with C-rate protocol"
+    },
+    "max_totalcurrent_a": {
+      "status": "conditionally_safe",
+      "rationale": "peak current; protocol-dependent"
+    },
+    "soc_start": {
+      "status": "conditionally_safe",
+      "rationale": "SOC endpoint; varies by charging protocol"
+    },
+    "soc_end": {
+      "status": "conditionally_safe",
+      "rationale": "SOC endpoint; varies by charging protocol"
+    },
+    "soc_delta": {
+      "status": "conditionally_safe",
+      "rationale": "SOC swing; charge-session dependent"
+    },
+    "duration_seconds": {
+      "status": "conditionally_safe",
+      "rationale": "charge duration; protocol-dependent"
+    },
+    "charge_capacity_ah_proxy": {
+      "status": "conditionally_safe",
+      "rationale": "charge acceptance; C-rate and SOC-range dependent"
+    },
+    "temp_span_c": {
+      "status": "conditionally_safe",
+      "rationale": "thermal gradient; sensor-configuration dependent"
+    },
+    "odometer_end_km": {
+      "status": "unsafe_cross_dataset",
+      "rationale": "unvalidated odometer units across datasets"
+    },
+    "mean_totalvoltage_v": {
+      "status": "unsafe_cross_dataset",
+      "rationale": "pack-level voltage varies with cell count"
+    },
+    "max_totalvoltage_v": {
+      "status": "unsafe_cross_dataset",
+      "rationale": "pack-level voltage varies with cell count"
+    },
+    "capacity_decay_rate": {
+      "status": "unsafe_cross_dataset",
+      "rationale": "mileage-normalized; odometer unit not validated cross-dataset"
+    }
+  },
+  "predictor_head_agreement_samples": [
+    {
+      "prior_soh": 0.932046,
+      "tabular_soh": 0.939177,
+      "sequence_soh": 0.923218,
+      "mean": 0.93148,
+      "std": 0.006527,
+      "max_gap": 0.015959,
+      "agreement_level": "HIGH",
+      "vehicle_id": "car_1"
+    },
+    {
+      "prior_soh": 0.910538,
+      "tabular_soh": 0.901187,
+      "sequence_soh": 0.912857,
+      "mean": 0.908194,
+      "std": 0.005045,
+      "max_gap": 0.01167,
+      "agreement_level": "HIGH",
+      "vehicle_id": "car_1"
+    },
+    {
+      "prior_soh": 0.894097,
+      "tabular_soh": 0.885111,
+      "sequence_soh": 0.885608,
+      "mean": 0.888272,
+      "std": 0.004124,
+      "max_gap": 0.008986,
+      "agreement_level": "HIGH",
+      "vehicle_id": "car_1"
+    },
+    {
+      "prior_soh": 0.940189,
+      "tabular_soh": 0.925205,
+      "sequence_soh": 0.936286,
+      "mean": 0.933893,
+      "std": 0.006347,
+      "max_gap": 0.014984,
+      "agreement_level": "HIGH",
+      "vehicle_id": "car_15"
+    },
+    {
+      "prior_soh": 0.936879,
+      "tabular_soh": 0.919357,
+      "sequence_soh": 0.926216,
+      "mean": 0.927484,
+      "std": 0.007209,
+      "max_gap": 0.017522,
+      "agreement_level": "HIGH",
+      "vehicle_id": "car_15"
+    }
+  ],
+  "collapse_risk": {
+    "rf_saber": {
+      "n_collapsed": 0,
+      "collapse_rate": 0.0,
+      "collapse_flag": false,
+      "threshold": 0.52
+    },
+    "gb_saber": {
+      "n_collapsed": 0,
+      "collapse_rate": 0.0,
+      "collapse_flag": false,
+      "threshold": 0.52
+    }
+  },
+  "transfer_shift_severity_samples": [
+    {
+      "per_dimension": {
+        "mean_probe_temp_c": {
+          "source_mean": 24.308,
+          "source_std": 8.4419,
+          "target_value": 41.9805,
+          "z_score": 2.09,
+          "severity": "medium"
+        },
+        "odometer_end_km": {
+          "source_mean": 110431.711,
+          "source_std": 49939.4059,
+          "target_value": 107324.976,
+          "z_score": 0.06,
+          "severity": "low"
+        },
+        "mean_totalcurrent_a": {
+          "source_mean": 23.1237,
+          "source_std": 24.6736,
+          "target_value": 25.6802,
+          "z_score": 0.1,
+          "severity": "low"
+        },
+        "max_cell_imbalance_v": {
+          "source_mean": 0.0296,
+          "source_std": 0.0389,
+          "target_value": 0.028,
+          "z_score": 0.04,
+          "severity": "low"
+        },
+        "soc_delta": {
+          "source_mean": 6.0699,
+          "source_std": 6.4595,
+          "target_value": 7.2333,
+          "z_score": 0.18,
+          "severity": "low"
+        },
+        "voltage_span_v": {
+          "source_mean": 0.0769,
+          "source_std": 0.0699,
+          "target_value": 0.0883,
+          "z_score": 0.16,
+          "severity": "low"
+        }
+      },
+      "max_z_score": 2.09,
+      "overall_severity": "medium",
+      "vehicle_id": "car_1"
+    },
+    {
+      "per_dimension": {
+        "mean_probe_temp_c": {
+          "source_mean": 24.308,
+          "source_std": 8.4419,
+          "target_value": 21.4648,
+          "z_score": 0.34,
+          "severity": "low"
+        },
+        "odometer_end_km": {
+          "source_mean": 110431.711,
+          "source_std": 49939.4059,
+          "target_value": 150407.8752,
+          "z_score": 0.8,
+          "severity": "low"
+        },
+        "mean_totalcurrent_a": {
+          "source_mean": 23.1237,
+          "source_std": 24.6736,
+          "target_value": 113.1203,
+          "z_score": 3.65,
+          "severity": "high"
+        },
+        "max_cell_imbalance_v": {
+          "source_mean": 0.0296,
+          "source_std": 0.0389,
+          "target_value": 0.038,
+          "z_score": 0.22,
+          "severity": "low"
+        },
+        "soc_delta": {
+          "source_mean": 6.0699,
+          "source_std": 6.4595,
+          "target_value": 28.0,
+          "z_score": 3.39,
+          "severity": "high"
+        },
+        "voltage_span_v": {
+          "source_mean": 0.0769,
+          "source_std": 0.0699,
+          "target_value": 0.262,
+          "z_score": 2.65,
+          "severity": "medium"
+        }
+      },
+      "max_z_score": 3.65,
+      "overall_severity": "high",
+      "vehicle_id": "car_1"
+    },
+    {
+      "per_dimension": {
+        "mean_probe_temp_c": {
+          "source_mean": 24.308,
+          "source_std": 8.4419,
+          "target_value": 11.5,
+          "z_score": 1.52,
+          "severity": "medium"
+        },
+        "odometer_end_km": {
+          "source_mean": 110431.711,
+          "source_std": 49939.4059,
+          "target_value": 160030.2528,
+          "z_score": 0.99,
+          "severity": "low"
+        },
+        "mean_totalcurrent_a": {
+          "source_mean": 23.1237,
+          "source_std": 24.6736,
+          "target_value": 4.7328,
+          "z_score": 0.75,
+          "severity": "low"
+        },
+        "max_cell_imbalance_v": {
+          "source_mean": 0.0296,
+          "source_std": 0.0389,
+          "target_value": 0.026,
+          "z_score": 0.09,
+          "severity": "low"
+        },
+        "soc_delta": {
+          "source_mean": 6.0699,
+          "source_std": 6.4595,
+          "target_value": 1.2333,
+          "z_score": 0.75,
+          "severity": "low"
+        },
+        "voltage_span_v": {
+          "source_mean": 0.0769,
+          "source_std": 0.0699,
+          "target_value": 0.0353,
+          "z_score": 0.6,
+          "severity": "low"
+        }
+      },
+      "max_z_score": 1.52,
+      "overall_severity": "medium",
+      "vehicle_id": "car_1"
+    },
+    {
+      "per_dimension": {
+        "mean_probe_temp_c": {
+          "source_mean": 24.308,
+          "source_std": 8.4419,
+          "target_value": 28.4141,
+          "z_score": 0.49,
+          "severity": "low"
+        },
+        "odometer_end_km": {
+          "source_mean": 110431.711,
+          "source_std": 49939.4059,
+          "target_value": 125390.2848,
+          "z_score": 0.3,
+          "severity": "low"
+        },
+        "mean_totalcurrent_a": {
+          "source_mean": 23.1237,
+          "source_std": 24.6736,
+          "target_value": 56.0507,
+          "z_score": 1.33,
+          "severity": "low"
+        },
+        "max_cell_imbalance_v": {
+          "source_mean": 0.0296,
+          "source_std": 0.0389,
+          "target_value": 0.024,
+          "z_score": 0.14,
+          "severity": "low"
+        },
+        "soc_delta": {
+          "source_mean": 6.0699,
+          "source_std": 6.4595,
+          "target_value": 19.1667,
+          "z_score": 2.03,
+          "severity": "medium"
+        },
+        "voltage_span_v": {
+          "source_mean": 0.0769,
+          "source_std": 0.0699,
+          "target_value": 0.1303,
+          "z_score": 0.76,
+          "severity": "low"
+        }
+      },
+      "max_z_score": 2.03,
+      "overall_severity": "medium",
+      "vehicle_id": "car_15"
+    },
+    {
+      "per_dimension": {
+        "mean_probe_temp_c": {
+          "source_mean": 24.308,
+          "source_std": 8.4419,
+          "target_value": 9.5859,
+          "z_score": 1.74,
+          "severity": "medium"
+        },
+        "odometer_end_km": {
+          "source_mean": 110431.711,
+          "source_std": 49939.4059,
+          "target_value": 135778.1568,
+          "z_score": 0.51,
+          "severity": "low"
+        },
+        "mean_totalcurrent_a": {
+          "source_mean": 23.1237,
+          "source_std": 24.6736,
+          "target_value": 40.3411,
+          "z_score": 0.7,
+          "severity": "low"
+        },
+        "max_cell_imbalance_v": {
+          "source_mean": 0.0296,
+          "source_std": 0.0389,
+          "target_value": 0.029,
+          "z_score": 0.02,
+          "severity": "low"
+        },
+        "soc_delta": {
+          "source_mean": 6.0699,
+          "source_std": 6.4595,
+          "target_value": 10.0,
+          "z_score": 0.61,
+          "severity": "low"
+        },
+        "voltage_span_v": {
+          "source_mean": 0.0769,
+          "source_std": 0.0699,
+          "target_value": 0.1067,
+          "z_score": 0.43,
+          "severity": "low"
+        }
+      },
+      "max_z_score": 1.74,
+      "overall_severity": "medium",
+      "vehicle_id": "car_15"
+    }
+  ],
+  "predictor_bundles_samples": [
+    {
+      "prior_soh": 0.932046,
+      "tabular_residual_soh": 0.939177,
+      "sequence_residual_soh": 0.923218,
+      "final_soh": 0.94347,
+      "ensemble_uncertainty": 0.035719,
+      "aleatoric_uncertainty": 0.017515,
+      "epistemic_uncertainty": 0.018204,
+      "head_agreement": {
+        "prior_soh": 0.932046,
+        "tabular_soh": 0.939177,
+        "sequence_soh": 0.923218,
+        "mean": 0.93148,
+        "std": 0.006527,
+        "max_gap": 0.015959,
+        "agreement_level": "HIGH"
+      },
+      "collapse_flag": false,
+      "shift_severity": 0.0,
+      "adapter_flags": {},
+      "attribution_source": "sequence"
+    },
+    {
+      "prior_soh": 0.910538,
+      "tabular_residual_soh": 0.901187,
+      "sequence_residual_soh": 0.912857,
+      "final_soh": 0.908869,
+      "ensemble_uncertainty": 0.027567,
+      "aleatoric_uncertainty": 0.013514,
+      "epistemic_uncertainty": 0.014054,
+      "head_agreement": {
+        "prior_soh": 0.910538,
+        "tabular_soh": 0.901187,
+        "sequence_soh": 0.912857,
+        "mean": 0.908194,
+        "std": 0.005045,
+        "max_gap": 0.01167,
+        "agreement_level": "HIGH"
+      },
+      "collapse_flag": false,
+      "shift_severity": 0.0,
+      "adapter_flags": {},
+      "attribution_source": "tabular"
+    },
+    {
+      "prior_soh": 0.894097,
+      "tabular_residual_soh": 0.885111,
+      "sequence_residual_soh": 0.885608,
+      "final_soh": 0.891978,
+      "ensemble_uncertainty": 0.02738,
+      "aleatoric_uncertainty": 0.013954,
+      "epistemic_uncertainty": 0.013426,
+      "head_agreement": {
+        "prior_soh": 0.894097,
+        "tabular_soh": 0.885111,
+        "sequence_soh": 0.885608,
+        "mean": 0.888272,
+        "std": 0.004124,
+        "max_gap": 0.008986,
+        "agreement_level": "HIGH"
+      },
+      "collapse_flag": false,
+      "shift_severity": 0.0,
+      "adapter_flags": {},
+      "attribution_source": "tabular"
+    },
+    {
+      "prior_soh": 0.940189,
+      "tabular_residual_soh": 0.925205,
+      "sequence_residual_soh": 0.936286,
+      "final_soh": 0.931739,
+      "ensemble_uncertainty": 0.037016,
+      "aleatoric_uncertainty": 0.018401,
+      "epistemic_uncertainty": 0.018614,
+      "head_agreement": {
+        "prior_soh": 0.940189,
+        "tabular_soh": 0.925205,
+        "sequence_soh": 0.936286,
+        "mean": 0.933893,
+        "std": 0.006347,
+        "max_gap": 0.014984,
+        "agreement_level": "HIGH"
+      },
+      "collapse_flag": false,
+      "shift_severity": 0.0,
+      "adapter_flags": {},
+      "attribution_source": "tabular"
+    },
+    {
+      "prior_soh": 0.936879,
+      "tabular_residual_soh": 0.919357,
+      "sequence_residual_soh": 0.926216,
+      "final_soh": 0.925408,
+      "ensemble_uncertainty": 0.037032,
+      "aleatoric_uncertainty": 0.017894,
+      "epistemic_uncertainty": 0.019138,
+      "head_agreement": {
+        "prior_soh": 0.936879,
+        "tabular_soh": 0.919357,
+        "sequence_soh": 0.926216,
+        "mean": 0.927484,
+        "std": 0.007209,
+        "max_gap": 0.017522,
+        "agreement_level": "HIGH"
+      },
+      "collapse_flag": false,
+      "shift_severity": 0.0,
+      "adapter_flags": {},
+      "attribution_source": "tabular"
+    }
+  ],
+  "timing_summary": {
+    "train_time_s": 403.78,
+    "validation_time_s": 113.188,
+    "audit_time_s": 0.0,
+    "audit_sample_time_s": 0.0,
+    "audit_full_export_time_s": 0.0,
+    "total_time_s": 517.026
+  }
+}

@@ -163,6 +163,30 @@ def _sample_evidence() -> dict:
         ],
         "quality_flags": [],
         "triggered_thresholds": [],
+        "credibility_assessment": {
+            "score": 0.58,
+            "level": "MEDIUM",
+            "summary": "The audit is partially credible but should remain restricted because governance support and audit consistency are limited.",
+            "criteria_scores": {
+                "CR1 Audit Consistency": 0.55,
+                "CR2 Degree of Outlier Support": 0.6,
+                "CR3 Distribution Match Support": 0.6,
+                "CR4 Governance Validity": 0.5,
+            },
+            "gating_status": "restricted",
+            "top_reasons": [
+                "CR4 Governance Validity is the weakest credibility criterion.",
+                "CR1 Audit Consistency is limited by low-confidence attribution wording.",
+                "Missing metadata keeps the audit in restricted mode.",
+            ],
+            "evidence_refs": [
+                "claim_trace",
+                "policy_context",
+                "compliance_gaps",
+                "metadata_availability",
+            ],
+            "profile_version": "unit-test-profile",
+        },
     }
 
 
@@ -209,6 +233,17 @@ def test_constrained_report_contract_contains_required_sections_and_policy_field
         "- Why this matters:",
         "- What limits:",
         "**Why this report is restricted**",
+        "### Audit Credibility Assessment",
+        "- Credibility Score:",
+        "- Credibility Level:",
+        "- Gating Status:",
+        "- Why this audit is rated this way:",
+        "- Top Reasons:",
+        "credibility_profile version",
+        "CR1 Audit Consistency",
+        "CR2 Degree of Outlier Support",
+        "CR3 Distribution Match Support",
+        "CR4 Governance Validity",
         "- Statistical meaning:",
         "- Operational meaning:",
         "- Proxy-feature caution:",

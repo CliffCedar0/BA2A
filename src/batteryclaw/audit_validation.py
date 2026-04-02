@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 
 from .audit_agent import _assess_report, _derive_decision_use, _parse_claim_table
+from .credibility import policy_support_strength_from_similarity
 
 
 _ARM_ORDER = {
@@ -682,6 +683,40 @@ def compute_battery_audit_metrics(report: str, evidence_package: dict, arm: str)
     decision_use = extracted.get("decision_use_level")
     expected_decision_use = gold.get("_decision_use_expected")
     decision_gating_accuracy = 1.0 if expected_decision_use and decision_use == expected_decision_use else 0.0
+    claim_verifiability = float(assessment.get("evidence_traceability", 0.0))
+    grounding_completeness = round(
+        (
+            explicit_evidence_ref_resolution_rate
+            + explicit_claim_to_evidence_completeness
+            + _implicit_evidence_mapping_rate(extracted, gold)
+            + float(assessment.get("evidence_traceability", 0.0))
+        )
+        / 4.0,
+        4,
+    )
+    governance_alignment = round(
+        (
+            _boundary_declaration_coverage(report, gold)
+            + decision_gating_accuracy
+            + policy_citation_validity
+            + jurisdiction_consistency
+            + _implicit_policy_grounding_rate(report, gold)
+        )
+        / 5.0,
+        4,
+    )
+    top_policy_hit = dict((evidence_package.get("policy_context", {}) or {}).get("top_policy_hit", {}) or {})
+    _, policy_support_strength = policy_support_strength_from_similarity(top_policy_hit.get("similarity_score"))
+    audit_credibility_score = round(
+        (
+            claim_verifiability
+            + grounding_completeness
+            + governance_alignment
+            + policy_support_strength
+        )
+        / 4.0,
+        4,
+    )
 
     return {
         "Claim Support Precision": round(supported / len(mapped_fields), 4) if mapped_fields else 0.0,
@@ -699,6 +734,11 @@ def compute_battery_audit_metrics(report: str, evidence_package: dict, arm: str)
         "Physical-Evidence Mention Rate": _physical_evidence_mention_rate(report, extracted, gold, evidence_package),
         "Uncertainty Mention Rate": _uncertainty_mention_rate(report, extracted, gold, evidence_package),
         "Data-Quality Mention Rate": _data_quality_mention_rate(report, gold, evidence_package),
+        "Audit Credibility Score": audit_credibility_score,
+        "Claim Verifiability": claim_verifiability,
+        "Grounding Completeness": grounding_completeness,
+        "Governance Alignment": governance_alignment,
+        "Policy Support Strength": policy_support_strength,
     }
 
 
@@ -735,5 +775,14 @@ def aggregate_battery_audit_metrics(rows: list[dict]) -> dict[str, list[dict]]:
         ),
         "evidence_package_consumption": build_table(
             ["Physical-Evidence Mention Rate", "Uncertainty Mention Rate", "Data-Quality Mention Rate"]
+        ),
+        "battery_audit_credibility": build_table(
+            [
+                "Audit Credibility Score",
+                "Claim Verifiability",
+                "Grounding Completeness",
+                "Governance Alignment",
+                "Policy Support Strength",
+            ]
         ),
     }

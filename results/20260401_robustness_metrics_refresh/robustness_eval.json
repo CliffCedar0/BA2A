@@ -1,0 +1,783 @@
+{
+  "config": {
+    "n_seeds": 3,
+    "seeds": [
+      42,
+      123,
+      7
+    ],
+    "corruption_fraction": 0.2,
+    "missingness_fraction": 0.2,
+    "n_test": 135,
+    "n_train": 744,
+    "n_val": 121,
+    "n_selected_features": 13,
+    "selected_features": [
+      "soc_start",
+      "soc_end",
+      "soc_delta",
+      "odometer_end_km",
+      "max_totalcurrent_a",
+      "voltage_span_v",
+      "mean_probe_temp_c",
+      "max_cell_imbalance_v",
+      "capacity_decay_rate",
+      "resistance_proxy",
+      "charge_curve_slope",
+      "voltage_trend_slope",
+      "voltage_rolling_std"
+    ]
+  },
+  "aggregated_results": {
+    "SVR(SABER)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 1.2906,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0188,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.1265,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 4.6096,
+          "std": 0.5082
+        },
+        "RMSE": {
+          "mean": 0.0708,
+          "std": 0.0089
+        },
+        "Max_AE": {
+          "mean": 0.3232,
+          "std": 0.0138
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.9005,
+          "std": 0.0399
+        },
+        "RMSE": {
+          "mean": 0.0251,
+          "std": 0.0008
+        },
+        "Max_AE": {
+          "mean": 0.1199,
+          "std": 0.0158
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 2.3942,
+          "std": 0.2336
+        },
+        "RMSE": {
+          "mean": 0.0431,
+          "std": 0.0046
+        },
+        "Max_AE": {
+          "mean": 0.3056,
+          "std": 0.0143
+        }
+      }
+    },
+    "RF(SABER)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 0.8089,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0127,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0889,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 1.9488,
+          "std": 0.3021
+        },
+        "RMSE": {
+          "mean": 0.0281,
+          "std": 0.0046
+        },
+        "Max_AE": {
+          "mean": 0.1179,
+          "std": 0.0175
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.282,
+          "std": 0.0597
+        },
+        "RMSE": {
+          "mean": 0.0175,
+          "std": 0.0009
+        },
+        "Max_AE": {
+          "mean": 0.0811,
+          "std": 0.0116
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 1.3637,
+          "std": 0.0247
+        },
+        "RMSE": {
+          "mean": 0.019,
+          "std": 0.0005
+        },
+        "Max_AE": {
+          "mean": 0.0819,
+          "std": 0.0099
+        }
+      }
+    },
+    "GB(SABER)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 1.0592,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0158,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0975,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 2.6373,
+          "std": 0.3853
+        },
+        "RMSE": {
+          "mean": 0.0357,
+          "std": 0.0045
+        },
+        "Max_AE": {
+          "mean": 0.1384,
+          "std": 0.0143
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.5224,
+          "std": 0.0142
+        },
+        "RMSE": {
+          "mean": 0.0197,
+          "std": 0.0005
+        },
+        "Max_AE": {
+          "mean": 0.0846,
+          "std": 0.0103
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 1.705,
+          "std": 0.0645
+        },
+        "RMSE": {
+          "mean": 0.0245,
+          "std": 0.0012
+        },
+        "Max_AE": {
+          "mean": 0.124,
+          "std": 0.0018
+        }
+      }
+    },
+    "XGB(SABER)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 0.9977,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0139,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0781,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 2.5003,
+          "std": 0.4026
+        },
+        "RMSE": {
+          "mean": 0.034,
+          "std": 0.0046
+        },
+        "Max_AE": {
+          "mean": 0.1375,
+          "std": 0.0128
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.4711,
+          "std": 0.0362
+        },
+        "RMSE": {
+          "mean": 0.0185,
+          "std": 0.0005
+        },
+        "Max_AE": {
+          "mean": 0.0686,
+          "std": 0.0022
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 1.7112,
+          "std": 0.0839
+        },
+        "RMSE": {
+          "mean": 0.0258,
+          "std": 0.0015
+        },
+        "Max_AE": {
+          "mean": 0.159,
+          "std": 0.0073
+        }
+      }
+    },
+    "GPR(SABER)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 0.9078,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0124,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0738,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 9.1515,
+          "std": 1.0422
+        },
+        "RMSE": {
+          "mean": 0.146,
+          "std": 0.0145
+        },
+        "Max_AE": {
+          "mean": 0.4836,
+          "std": 0.0116
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.6898,
+          "std": 0.0356
+        },
+        "RMSE": {
+          "mean": 0.0246,
+          "std": 0.0005
+        },
+        "Max_AE": {
+          "mean": 0.1203,
+          "std": 0.0031
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 2.5126,
+          "std": 0.3478
+        },
+        "RMSE": {
+          "mean": 0.0595,
+          "std": 0.0089
+        },
+        "Max_AE": {
+          "mean": 0.4423,
+          "std": 0.0268
+        }
+      }
+    },
+    "LSTM(SABER)": {
+      "A": {
+        "MAPE_%": {
+          "mean": 1.0522,
+          "std": 0.0
+        },
+        "RMSE": {
+          "mean": 0.0145,
+          "std": 0.0
+        },
+        "Max_AE": {
+          "mean": 0.0999,
+          "std": 0.0
+        }
+      },
+      "B": {
+        "MAPE_%": {
+          "mean": 2.7463,
+          "std": 0.4105
+        },
+        "RMSE": {
+          "mean": 0.0369,
+          "std": 0.0054
+        },
+        "Max_AE": {
+          "mean": 0.1733,
+          "std": 0.0254
+        }
+      },
+      "C": {
+        "MAPE_%": {
+          "mean": 1.517,
+          "std": 0.0268
+        },
+        "RMSE": {
+          "mean": 0.0193,
+          "std": 0.0008
+        },
+        "Max_AE": {
+          "mean": 0.0855,
+          "std": 0.0158
+        }
+      },
+      "D": {
+        "MAPE_%": {
+          "mean": 1.6975,
+          "std": 0.0518
+        },
+        "RMSE": {
+          "mean": 0.0239,
+          "std": 0.0009
+        },
+        "Max_AE": {
+          "mean": 0.1261,
+          "std": 0.005
+        }
+      }
+    }
+  },
+  "robustness_summaries": {
+    "SVR(SABER)": {
+      "clean_baseline": {
+        "MAPE_%": 1.2906,
+        "RMSE": 0.0188,
+        "Max_AE": 0.1265
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 4.6096,
+            "RMSE": 0.0708,
+            "Max_AE": 0.3232
+          },
+          "degradation": {
+            "MAPE_%": 3.5717,
+            "RMSE": 3.766,
+            "Max_AE": 2.5549
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.9005,
+            "RMSE": 0.0251,
+            "Max_AE": 0.1199
+          },
+          "degradation": {
+            "MAPE_%": 1.4726,
+            "RMSE": 1.3351,
+            "Max_AE": 0.9478
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 2.3942,
+            "RMSE": 0.0431,
+            "Max_AE": 0.3056
+          },
+          "degradation": {
+            "MAPE_%": 1.8551,
+            "RMSE": 2.2926,
+            "Max_AE": 2.4158
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -0.8095,
+        "RMSE": -2.8571,
+        "Max_AE": 28.1364
+      }
+    },
+    "RF(SABER)": {
+      "clean_baseline": {
+        "MAPE_%": 0.8089,
+        "RMSE": 0.0127,
+        "Max_AE": 0.0889
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 1.9488,
+            "RMSE": 0.0281,
+            "Max_AE": 0.1179
+          },
+          "degradation": {
+            "MAPE_%": 2.4092,
+            "RMSE": 2.2126,
+            "Max_AE": 1.3262
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.282,
+            "RMSE": 0.0175,
+            "Max_AE": 0.0811
+          },
+          "degradation": {
+            "MAPE_%": 1.5849,
+            "RMSE": 1.378,
+            "Max_AE": 0.9123
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 1.3637,
+            "RMSE": 0.019,
+            "Max_AE": 0.0819
+          },
+          "degradation": {
+            "MAPE_%": 1.6859,
+            "RMSE": 1.4961,
+            "Max_AE": 0.9213
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -0.1727,
+        "RMSE": -0.3125,
+        "Max_AE": 0.1026
+      }
+    },
+    "GB(SABER)": {
+      "clean_baseline": {
+        "MAPE_%": 1.0592,
+        "RMSE": 0.0158,
+        "Max_AE": 0.0975
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 2.6373,
+            "RMSE": 0.0357,
+            "Max_AE": 0.1384
+          },
+          "degradation": {
+            "MAPE_%": 2.4899,
+            "RMSE": 2.2595,
+            "Max_AE": 1.4195
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.5224,
+            "RMSE": 0.0197,
+            "Max_AE": 0.0846
+          },
+          "degradation": {
+            "MAPE_%": 1.4373,
+            "RMSE": 1.2468,
+            "Max_AE": 0.8677
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 1.705,
+            "RMSE": 0.0245,
+            "Max_AE": 0.124
+          },
+          "degradation": {
+            "MAPE_%": 1.6097,
+            "RMSE": 1.5506,
+            "Max_AE": 1.2718
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -0.3942,
+        "RMSE": -1.2308,
+        "Max_AE": 3.0543
+      }
+    },
+    "XGB(SABER)": {
+      "clean_baseline": {
+        "MAPE_%": 0.9977,
+        "RMSE": 0.0139,
+        "Max_AE": 0.0781
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 2.5003,
+            "RMSE": 0.034,
+            "Max_AE": 0.1375
+          },
+          "degradation": {
+            "MAPE_%": 2.5061,
+            "RMSE": 2.446,
+            "Max_AE": 1.7606
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.4711,
+            "RMSE": 0.0185,
+            "Max_AE": 0.0686
+          },
+          "degradation": {
+            "MAPE_%": 1.4745,
+            "RMSE": 1.3309,
+            "Max_AE": 0.8784
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 1.7112,
+            "RMSE": 0.0258,
+            "Max_AE": 0.159
+          },
+          "degradation": {
+            "MAPE_%": 1.7151,
+            "RMSE": 1.8561,
+            "Max_AE": 2.0359
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -0.5072,
+        "RMSE": -1.587,
+        "Max_AE": 9.5158
+      }
+    },
+    "GPR(SABER)": {
+      "clean_baseline": {
+        "MAPE_%": 0.9078,
+        "RMSE": 0.0124,
+        "Max_AE": 0.0738
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 9.1515,
+            "RMSE": 0.146,
+            "Max_AE": 0.4836
+          },
+          "degradation": {
+            "MAPE_%": 10.081,
+            "RMSE": 11.7742,
+            "Max_AE": 6.5528
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.6898,
+            "RMSE": 0.0246,
+            "Max_AE": 0.1203
+          },
+          "degradation": {
+            "MAPE_%": 1.8614,
+            "RMSE": 1.9839,
+            "Max_AE": 1.6301
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 2.5126,
+            "RMSE": 0.0595,
+            "Max_AE": 0.4423
+          },
+          "degradation": {
+            "MAPE_%": 2.7678,
+            "RMSE": 4.7984,
+            "Max_AE": 5.9932
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -1.0522,
+        "RMSE": -2.8607,
+        "Max_AE": -6.9247
+      }
+    },
+    "LSTM(SABER)": {
+      "clean_baseline": {
+        "MAPE_%": 1.0522,
+        "RMSE": 0.0145,
+        "Max_AE": 0.0999
+      },
+      "scenarios": {
+        "20% corruption": {
+          "metrics": {
+            "MAPE_%": 2.7463,
+            "RMSE": 0.0369,
+            "Max_AE": 0.1733
+          },
+          "degradation": {
+            "MAPE_%": 2.6101,
+            "RMSE": 2.5448,
+            "Max_AE": 1.7347
+          },
+          "recovery": {}
+        },
+        "20% missingness": {
+          "metrics": {
+            "MAPE_%": 1.517,
+            "RMSE": 0.0193,
+            "Max_AE": 0.0855
+          },
+          "degradation": {
+            "MAPE_%": 1.4417,
+            "RMSE": 1.331,
+            "Max_AE": 0.8559
+          },
+          "recovery": {}
+        },
+        "20% miss + LLM": {
+          "metrics": {
+            "MAPE_%": 1.6975,
+            "RMSE": 0.0239,
+            "Max_AE": 0.1261
+          },
+          "degradation": {
+            "MAPE_%": 1.6133,
+            "RMSE": 1.6483,
+            "Max_AE": 1.2623
+          },
+          "recovery": {}
+        }
+      },
+      "recovery_ratio_missingness_to_llm": {
+        "MAPE_%": -0.3883,
+        "RMSE": -0.9583,
+        "Max_AE": 2.8194
+      }
+    }
+  },
+  "llm_audit_per_scenario": {
+    "Clean (baseline)": {
+      "SVR(SABER)": {
+        "error": "no valid reports"
+      },
+      "RF(SABER)": {
+        "error": "no valid reports"
+      },
+      "GB(SABER)": {
+        "error": "no valid reports"
+      },
+      "XGB(SABER)": {
+        "error": "no valid reports"
+      },
+      "GPR(SABER)": {
+        "error": "no valid reports"
+      },
+      "LSTM(SABER)": {
+        "error": "no valid reports"
+      }
+    },
+    "20% corruption": {
+      "SVR(SABER)": {
+        "error": "no valid reports"
+      },
+      "RF(SABER)": {
+        "error": "no valid reports"
+      },
+      "GB(SABER)": {
+        "error": "no valid reports"
+      },
+      "XGB(SABER)": {
+        "error": "no valid reports"
+      },
+      "GPR(SABER)": {
+        "error": "no valid reports"
+      },
+      "LSTM(SABER)": {
+        "error": "no valid reports"
+      }
+    },
+    "20% missingness": {
+      "SVR(SABER)": {
+        "error": "no valid reports"
+      },
+      "RF(SABER)": {
+        "error": "no valid reports"
+      },
+      "GB(SABER)": {
+        "error": "no valid reports"
+      },
+      "XGB(SABER)": {
+        "error": "no valid reports"
+      },
+      "GPR(SABER)": {
+        "error": "no valid reports"
+      },
+      "LSTM(SABER)": {
+        "error": "no valid reports"
+      }
+    },
+    "20% miss + LLM": {
+      "SVR(SABER)": {
+        "error": "no valid reports"
+      },
+      "RF(SABER)": {
+        "error": "no valid reports"
+      },
+      "GB(SABER)": {
+        "error": "no valid reports"
+      },
+      "XGB(SABER)": {
+        "error": "no valid reports"
+      },
+      "GPR(SABER)": {
+        "error": "no valid reports"
+      },
+      "LSTM(SABER)": {
+        "error": "no valid reports"
+      }
+    }
+  }
+}

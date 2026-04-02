@@ -1,0 +1,23 @@
+{
+  "dataset": "cross_dataset",
+  "samples": 324,
+  "triage_pass": 0,
+  "triage_restricted": 0,
+  "triage_block": 324,
+  "mean_triage_trust": 0.0,
+  "mean_perception_trust": 0.1,
+  "mean_computation_trust": 0.5667,
+  "mean_audit_trust": 0.8122,
+  "mean_end_to_end_trust": 0.0,
+  "mean_hybrid_credibility": 0.0,
+  "mean_applicability_domain_support": 0.2,
+  "mean_model_consistency": 0.4667,
+  "mean_doo_support": 0.2,
+  "mean_ommd_support": 0.2,
+  "coverage_hybrid_ge_070": 0.0,
+  "coverage_hybrid_ge_080": 0.0,
+  "coverage_hybrid_ge_090": 0.0,
+  "dominant_bottleneck_stage": "triage_trust",
+  "dominant_bottleneck_dimension": "End-to-End Trust",
+  "trust_profile_path": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260402_source_cross_trust_tables_v2/trust_profile.json"
+}
