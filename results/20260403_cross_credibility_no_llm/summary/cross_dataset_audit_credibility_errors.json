@@ -1,0 +1,14 @@
+[
+  {
+    "vehicle_file": "vin93_seg0094.csv",
+    "error": "could not convert string to float: '\\\\20\\\\\"'"
+  },
+  {
+    "vehicle_file": "vin93_seg0095.csv",
+    "error": "could not convert string to float: '\\\\26\\\\\"'"
+  },
+  {
+    "vehicle_file": "vin93_seg0098.csv",
+    "error": "could not convert string to float: '\\\\27\\\\\"'"
+  }
+]

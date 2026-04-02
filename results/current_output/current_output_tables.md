@@ -256,56 +256,54 @@ Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `R
 | rf_saber_path_a | Random Forest (SABER) | 0.0250 | 0.9000 | 0.5333 |
 | rf_saber_path_b | Random Forest (SABER) | **0.5000** | **1.0000** | **1.0000** |
 
-## Table 18. Source Trust Summary
+## Table 18. Source Audit Credibility
 
-Dataset: `Lu source benchmark, 1000 real source segments, no LLM audit`  
-Sample Scope: `1000` converted source benchmark windows evaluated with `trust_profile.json`
+Dataset: `Lu source benchmark, 1000 real source segments, no external LLM backend enabled`  
+Sample Scope: `1000` unique converted source segments evaluated with `credibility_profile.json`
 
 | Metric | Value |
 | --- | --- |
 | Samples | 1000 |
-| Triage Pass | 2 |
-| Triage Restricted | 0 |
-| Triage Block | 998 |
-| Mean Triage Trust | 0.0020 |
-| Mean Perception Trust | 0.9860 |
-| Mean Computation Trust | 0.6104 |
-| Mean Audit Trust | 0.8250 |
-| Mean End-to-End Trust | 0.0013 |
-| Mean Hybrid Credibility | 0.0013 |
-| Mean Applicability-Domain Support | 0.9438 |
-| Mean Model Consistency | 0.6000 |
-| Mean DOO Support | 0.9599 |
-| Mean O-MMD Support | 0.8716 |
-| Coverage @ Hybrid >= 0.70 | 0.0000 |
-| Coverage @ Hybrid >= 0.80 | 0.0000 |
-| Coverage @ Hybrid >= 0.90 | 0.0000 |
-| Dominant Bottleneck Stage | `triage_trust` |
-| Dominant Bottleneck Dimension | `End-to-End Trust` |
+| Completed | 1000 |
+| Errors | 0 |
+| Mean Credibility Score | 0.2502 |
+| HIGH | 65 |
+| MEDIUM | 0 |
+| LOW | 0 |
+| BLOCKED | 935 |
+| Gating Pass | 65 |
+| Gating Restricted | 0 |
+| Gating Block | 935 |
+| Mean CR1 Audit Consistency | 1.0000 |
+| Mean CR2 Degree of Outlier Support | 0.9725 |
+| Mean CR3 Distribution Match Support | 0.8912 |
+| Mean CR4 Governance Validity | 1.0000 |
+| Top Reason 1 | `CR2 Degree of Outlier Support is the weakest credibility criterion.` (`962`) |
+| Top Reason 2 | `triage_block` (`935`) |
+| Top Reason 3 | `CR1 Audit Consistency is the weakest credibility criterion.` (`834`) |
 
-## Table 19. Cross-Dataset Trust Summary
+## Table 19. Cross-Dataset Audit Credibility
 
-Dataset: `Liu vin93 cross-dataset transfer, 324 charging segments, no LLM audit`  
-Sample Scope: `324` target charging segments evaluated with the same `trust_profile.json`
+Dataset: `Liu vin93 cross-dataset transfer, no external LLM backend enabled`  
+Sample Scope: `324` extracted target charging segments, `321` completed and `3` parsing failures, evaluated with the same source `credibility_profile.json`
 
 | Metric | Value |
 | --- | --- |
 | Samples | 324 |
-| Triage Pass | 0 |
-| Triage Restricted | 0 |
-| Triage Block | 324 |
-| Mean Triage Trust | 0.0000 |
-| Mean Perception Trust | 0.1000 |
-| Mean Computation Trust | 0.5667 |
-| Mean Audit Trust | 0.8122 |
-| Mean End-to-End Trust | 0.0000 |
-| Mean Hybrid Credibility | 0.0000 |
-| Mean Applicability-Domain Support | 0.2000 |
-| Mean Model Consistency | 0.4667 |
-| Mean DOO Support | 0.2000 |
-| Mean O-MMD Support | 0.2000 |
-| Coverage @ Hybrid >= 0.70 | 0.0000 |
-| Coverage @ Hybrid >= 0.80 | 0.0000 |
-| Coverage @ Hybrid >= 0.90 | 0.0000 |
-| Dominant Bottleneck Stage | `triage_trust` |
-| Dominant Bottleneck Dimension | `End-to-End Trust` |
+| Completed | 321 |
+| Errors | 3 |
+| Mean Credibility Score | 0.2000 |
+| HIGH | 0 |
+| MEDIUM | 0 |
+| LOW | 0 |
+| BLOCKED | 321 |
+| Gating Pass | 0 |
+| Gating Restricted | 0 |
+| Gating Block | 321 |
+| Mean CR1 Audit Consistency | 1.0000 |
+| Mean CR2 Degree of Outlier Support | 0.6000 |
+| Mean CR3 Distribution Match Support | 0.6000 |
+| Mean CR4 Governance Validity | 1.0000 |
+| Top Reason 1 | `CR2 Degree of Outlier Support is the weakest credibility criterion.` (`321`) |
+| Top Reason 2 | `CR3 Distribution Match Support is the weakest credibility criterion.` (`321`) |
+| Top Reason 3 | `triage_block` (`321`) |

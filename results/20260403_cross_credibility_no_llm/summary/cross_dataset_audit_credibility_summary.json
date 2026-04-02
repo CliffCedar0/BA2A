@@ -1,0 +1,35 @@
+{
+  "total_samples": 324,
+  "completed_rows": 321,
+  "errors": 3,
+  "elapsed_seconds": 16.353,
+  "status_counts": {
+    "insufficient_evidence": 321
+  },
+  "credibility_level_counts": {
+    "BLOCKED": 321
+  },
+  "gating_status_counts": {
+    "block": 321
+  },
+  "mean_credibility_score": 0.2,
+  "mean_cr1_audit_consistency": 1.0,
+  "mean_cr2_degree_of_outlier_support": 0.6,
+  "mean_cr3_distribution_match_support": 0.6,
+  "mean_cr4_governance_validity": 1.0,
+  "top_reasons": [
+    [
+      "CR2 Degree of Outlier Support is the weakest credibility criterion.",
+      321
+    ],
+    [
+      "CR3 Distribution Match Support is the weakest credibility criterion.",
+      321
+    ],
+    [
+      "triage_block",
+      321
+    ]
+  ],
+  "credibility_profile_path": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260403_source1000_credibility_no_llm/credibility_profile.json"
+}
