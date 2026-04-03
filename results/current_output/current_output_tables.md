@@ -2,6 +2,17 @@
 
 This file merges the currently selected tables for paper writing and renumbers them from `Table 1`.
 
+Recommended paper framing:
+
+- `Contribution 1`: an evidence-traceable A2A LLM audit workflow for battery health assessment.
+- `Contribution 2`: a transferable audit framework that reuses the same audit core across battery domains and degrades conservatively through admissibility and conditional credibility under distribution shift.
+
+Interpretation rule:
+
+- `Table 4` is a **cross-dataset transfer behavior** table, not a cross-dataset accuracy table.
+- `Table 18–21` should be read as **shift-aware governance evidence**, not as a claim that all incoming data are trustworthy.
+- The second contribution is not an isolated trust module. It is the combination of unified evidence interface, reusable audit core, and conservative admissibility/credibility control under shift.
+
 ## Table 1. Source Timing
 
 Dataset: `Lu source benchmark`  
@@ -265,6 +276,8 @@ Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `R
 Dataset: `Lu source benchmark, 1000 real source segments, no external LLM backend enabled`  
 Sample Scope: `1000` unique converted source segments evaluated with the two-level credibility module (`audit_admissibility` + conditional `process_credibility`)
 
+This table should be read as **source-domain audit admissibility screening**. It shows that benchmark-usable windows are not automatically equivalent to audit-admissible evidence.
+
 | Metric | Value |
 | --- | --- |
 | Samples | 1000 |
@@ -283,6 +296,8 @@ Sample Scope: `1000` unique converted source segments evaluated with the two-lev
 
 Dataset: `Lu source benchmark, conditional on audit-admissible samples only`  
 Sample Scope: `65` evaluable source samples (`pass + restricted` only; blocked samples excluded from credibility averaging)
+
+This table should be read as **within-domain conditional process trust**: once source samples become admissible, the remaining bottleneck is mainly in `computation`, not in `audit` generation.
 
 | Metric | Value |
 | --- | --- |
@@ -304,6 +319,8 @@ Sample Scope: `65` evaluable source samples (`pass + restricted` only; blocked s
 Dataset: `Liu vin93 cross-dataset transfer, no external LLM backend enabled`  
 Sample Scope: `324` extracted target charging segments, `321` completed and `3` parsing failures, evaluated with the same source `credibility_profile.json`
 
+This table is part of the paper's **transferable audit** evidence. The same audit core is reused on the target domain, but inadmissible evidence is conservatively blocked rather than overclaimed.
+
 | Metric | Value |
 | --- | --- |
 | Samples | 324 |
@@ -322,6 +339,8 @@ Sample Scope: `324` extracted target charging segments, `321` completed and `3` 
 
 Dataset: `Liu vin93 cross-dataset transfer, conditional on audit-admissible samples only`
 
+This table is intentionally allowed to report `0` evaluable samples. Under the current evidence requirements, that is a valid transfer-governance outcome rather than a failed experiment.
+
 | Metric | Value |
 | --- | --- |
 | Evaluable Samples | 0 |
@@ -332,6 +351,8 @@ Dataset: `Liu vin93 cross-dataset transfer, conditional on audit-admissible samp
 
 Dataset: `Lu source benchmark, evaluable samples only`  
 Sample Scope: `65` audit-admissible source samples grouped by conditional process credibility level
+
+This table is a secondary support table. It should be used to show that conditional process credibility does not conflict with audit validity on evaluable cases, not as the main source of the paper's generalization claim.
 
 | Credibility Level | N | Grounding | Governance | Traceability | Decision-Use Consistency |
 | --- | --- | --- | --- | --- | --- |

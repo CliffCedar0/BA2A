@@ -2,6 +2,17 @@
 
 This folder collects the result files that are currently most useful for paper writing.
 
+## Recommended Paper Story
+
+The paper now reads best as **two linked contributions**:
+
+1. `A2A LLM battery audit`
+   What to prove: the framework converts structured battery evidence into traceable, policy-aware, boundary-aware audit output.
+2. `A transferable audit framework with shift-aware admissibility and credibility governance`
+   What to prove: the same audit core can be reused across battery domains, and it degrades conservatively under distribution shift instead of producing overconfident audit output.
+
+Use the tables below with that framing. Do **not** present the second contribution as an isolated trust module. Present it as a governance layer inside a reusable audit framework.
+
 ## Formal Results
 
 Folder:
@@ -10,41 +21,43 @@ Folder:
 Primary file:
 - `1000_result_appendix_tables.md`
 
-Recommended tables to use as formal paper evidence:
-- `Table 3. Source Benchmark (Lu -> Lu Test)`
-  What it does: This is the main predictor table. It shows whether SABER remains SOTA-competitive on the source benchmark in terms of `MAPE`, `RMSE`, and `Max AE`.
+### Core headline tables
+
+- `Table 3. Source Benchmark`
+  What it does: establishes that the predictor/evidence backbone remains competitive on the source benchmark.
 - `Table 5. Source LLM Audit Quality`
-  What it does: This is the main audit-quality table on clean source data. It shows whether the constrained SABER audit path reduces hallucination and improves traceability relative to the unconstrained baseline.
-- `Table 13. Robustness LLM Audit — Clean (baseline)`
-  What it does: This is the clean-condition robustness anchor. It establishes the baseline audit behavior before corruption or missingness is introduced.
-- `Table 14. Robustness LLM Audit — 20% corruption`
-  What it does: This table shows whether the audit pipeline remains reliable when input signals are corrupted.
-- `Table 15. Robustness LLM Audit — 20% missingness`
-  What it does: This table shows whether the audit pipeline remains reliable when important fields are missing.
-- `Table 16. Robustness LLM Audit — 20% miss + LLM`
-  What it does: This is the hardest robustness setting. It tests whether the audit path still preserves traceability and avoids hallucination under combined degradation.
+  What it does: establishes the main audit contribution by showing that constrained Path B reporting reduces hallucination and improves traceability relative to unconstrained generation.
+- `Table 4. Cross-Dataset Benchmark`
+  What it does: should be read as **cross-dataset transfer behavior**, not cross-dataset accuracy. It supports the claim that the audit framework is reusable across domains because the same evidence interface and audit core remain operational under shift, with `RF(SABER)` as the most balanced transfer candidate.
+- `Table 18. Source Audit Admissibility`
+  What it does: shows that benchmark windows are not automatically audit-admissible evidence. This is part of the second contribution: transferability is governed, not assumed.
+- `Table 19. Source Conditional Process Credibility`
+  What it does: shows that once source samples are admissible, the remaining bottleneck is mainly in `computation` rather than `audit` generation.
+- `Table 20. Cross-Dataset Audit Admissibility`
+  What it does: shows conservative blocking on the external domain under the same audit core. This is evidence for shift-aware governance, not a system failure.
+- `Table 21. Cross-Dataset Conditional Process Credibility`
+  What it does: formalizes that `0` evaluable target samples is itself a meaningful audit result under current evidence requirements.
 
-Useful appendix/supporting tables:
-- `Table 1. Source Per-Model Timing (Train + Source Validation + Audit)`
-  What it does: This reports the runtime cost of the source pipeline and helps you discuss practical overhead.
-- `Table 6. SABER Hybrid Feature Ablation`
-  What it does: This tests whether hybrid features help the predictor and gives design justification for the evidence package.
-- `Table 7. SABER 3-Head Predictor Ablation`
-  What it does: This compares different predictor head combinations and supports the architecture discussion.
-- `Table 10. Robustness MAPE (%)`
-  What it does: This shows how prediction error changes under degraded inputs.
-- `Table 11. Robustness RMSE`
-  What it does: This provides a second robustness accuracy view using `RMSE`.
-- `Table 12. Robustness Max AE`
-  What it does: This shows worst-case error behavior under robustness stress.
+### Secondary support tables
 
-Not recommended as core evidence right now:
-- `Table 4. Protocol Binding / Temperature Stratification`
-  What it does: This is mainly descriptive analysis of protocol and temperature slices. It is not the strongest direct evidence for the main paper claim.
-- `Table 8. Cross-Dataset Transfer Summary (Lu Train -> Liu vin93 Test)`
-  What it does: This describes transfer behavior on unlabeled external data. It is useful for deployment discussion, but not for formal accuracy validation.
-- `Table 9. Cross-Dataset LLM Audit Summary`
-  What it does: This summarizes audit behavior on the external unlabeled transfer set. It is better used as exploratory evidence than as a core correctness table.
+- `Table 1. Source Timing`
+  What it does: reports practical overhead of the source pipeline.
+- `Table 2. Cross-Dataset Timing`
+  What it does: reports practical overhead of external transfer analysis under the same evaluation setup.
+- `Table 6–9. Robustness Benchmark`
+  What they do: summarize predictive robustness under clean/corruption/missingness settings. Use as support, not as the main second innovation.
+- `Table 10–13. Robustness LLM Audit`
+  What they do: show that Path B retains traceability under degraded conditions. Useful as supporting audit reliability evidence.
+- `Table 14–17. Battery Audit Validation`
+  What they do: justify the audit validation metrics themselves, especially factuality, grounding, governance, and evidence consumption.
+- `Table 22. Credibility vs Audit Validity`
+  What it does: acts as a small supporting check that conditional process credibility does not conflict with audit validity on evaluable cases.
+
+### Interpretation rules
+
+- Do not write `cross-dataset accuracy` for `Table 4`; write `cross-dataset transfer behavior` or `transfer stability`.
+- Do not write `all data are trustworthy`; write that the framework **separates admissible from non-admissible audit inputs**.
+- Do not write `a trust module` as the second contribution; write `shift-aware admissibility and credibility governance` inside a transferable audit framework.
 
 ## Pilot Validation
 
@@ -55,16 +68,12 @@ Primary files:
 - `experiment_report.md`
 - `experiment_appendix_tables.md`
 
-These are useful as pilot validator evidence, not yet final large-sample paper tables:
-- `Table 5. Battery Audit Factuality`
-  What it does: This checks whether the report states the right facts. It focuses on factual correctness of key audit claims such as `SOH`, intervals, labels, and other canonical report facts.
-- `Table 6. Battery Audit Grounding`
-  What it does: This checks whether report claims are connected back to the evidence package, both through explicit evidence references and implicit evidence mapping.
-- `Table 7. Battery Audit Governance`
-  What it does: This checks whether the report behaves safely in a high-risk setting by declaring limits, assigning the correct decision-use level, and grounding policy statements correctly.
-- `Table 8. Evidence Package Consumption`
-  What it does: This checks whether the structured evidence package is actually being used by the audit layer, especially physical evidence, uncertainty, and data-quality signals.
+These remain useful as small-sample validator evidence rather than final headline tables:
+- `Battery Audit Factuality`
+- `Battery Audit Grounding`
+- `Battery Audit Governance`
+- `Evidence Package Consumption`
 
 Recommended usage:
-- Use these four tables to justify the audit-validation framework and the `RQ2/RQ3` metric design.
-- Do not use them yet as final headline results without expanding beyond `n=10`.
+- Use them to justify the `RQ2/RQ3` validation design and the contract-first nature of Path B.
+- Do not promote them to headline claims without larger-sample expansion.

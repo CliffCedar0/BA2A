@@ -670,21 +670,21 @@ To preserve the research logic, the runtime should enforce the following constra
 
 ## 16. Expected Contributions
 
-The system contributes at three levels.
+The system should now be framed around two linked contributions rather than three disconnected layers.
 
-- `Method contribution`: upgrade single-point SOH output into protocol-bound, dual-dimensional, uncertainty-aware SOH representation.
-- `Systems contribution`: introduce a contract-first Agent-to-Agent battery audit pipeline.
-- `Reporting contribution`: show that evidence-grounded constrained reporting outperforms unconstrained LLM generation in audit settings.
+- `Contribution 1`: an evidence-traceable A2A LLM audit workflow for battery health assessment, in which the audit stage consumes structured evidence rather than raw telemetry.
+- `Contribution 2`: a transferable audit framework that reuses the same evidence interface and audit core across battery domains, while degrading conservatively through admissibility screening and conditional process credibility under distribution shift.
 
 ## 17. Summary
 
-The novelty of this design is not simply attaching an LLM to a battery diagnostic model. The novelty lies in decomposing the lifecycle-disclosure problem into three technically distinct agent responsibilities with explicit handoff contracts:
+The novelty of this design is not simply attaching an LLM to a battery diagnostic model. The novelty lies in turning battery-health reporting into a reusable audit workflow with explicit handoff contracts and shift-aware governance:
 
 - the `Perception Agent` standardizes what is measured
 - the `Computation Agent` standardizes what counts as evidence
 - the `Audit Decision Agent` standardizes what can ultimately be claimed
+- the admissibility and conditional-credibility layers prevent distribution-shifted or incomplete evidence from being misrepresented as trustworthy audit output
 
-The system should therefore be understood as an `A2A evidence pipeline`, not as a single SOH model with a reporting wrapper.
+The system should therefore be understood as a `transferable A2A audit framework`, not as a single SOH model with a reporting wrapper.
 
 ## 18. References
 

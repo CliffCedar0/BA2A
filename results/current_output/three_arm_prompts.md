@@ -164,7 +164,8 @@ Path B consumes:
 - `prediction_interval`
 - `soh_change_event`
 - `mechanism_model_outputs`
-- `credibility_assessment`
+- `audit_admissibility`
+- `process_credibility`
 
 It then constructs:
 
