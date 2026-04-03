@@ -5,7 +5,7 @@ This note tests the paper's second innovation as a **transferable audit framewor
 ## Evaluation Inputs
 
 - Source benchmark: `/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/1000_result/raw/source_benchmark.json`
-- Cross-dataset transfer: `/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260403_cross_dataset_fullmodels_1000_no_llm/cross_dataset_results.json`
+- Cross-dataset transfer: `/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260403_rerun_cross_dataset_fullmodels_1000_no_llm/cross_dataset_results.json`
 - Source admissibility: `/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260403_two_level_credibility_rerun_no_llm/summary/source_audit_admissibility_summary.json`
 - Source conditional credibility: `/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260403_two_level_credibility_rerun_no_llm/summary/source_conditional_process_credibility_summary.json`
 - Cross admissibility: `/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260403_two_level_credibility_rerun_no_llm/summary/cross_dataset_audit_admissibility_summary.json`

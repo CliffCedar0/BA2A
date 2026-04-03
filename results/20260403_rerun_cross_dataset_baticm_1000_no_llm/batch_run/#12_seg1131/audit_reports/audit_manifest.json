@@ -1,0 +1,12 @@
+[
+  {
+    "vehicle_id": "#12_seg1131",
+    "sample_index": 0,
+    "path_a_file": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260403_rerun_cross_dataset_baticm_1000_no_llm/batch_run/#12_seg1131/audit_reports/path_a/#12_seg1131_sample0_PathA_20260403T205949.md",
+    "path_b_file": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260403_rerun_cross_dataset_baticm_1000_no_llm/batch_run/#12_seg1131/audit_reports/path_b/#12_seg1131_sample0_PathB_20260403T205949.md",
+    "audit_mode": "path_b_full",
+    "path_a_input_mode": "saber_evidence",
+    "policy_mode": "jurisdiction_routed",
+    "status": "insufficient_evidence"
+  }
+]
