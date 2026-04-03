@@ -163,29 +163,71 @@ def _sample_evidence() -> dict:
         ],
         "quality_flags": [],
         "triggered_thresholds": [],
-        "credibility_assessment": {
-            "score": 0.58,
-            "level": "MEDIUM",
-            "summary": "The audit is partially credible but should remain restricted because governance support and audit consistency are limited.",
-            "criteria_scores": {
-                "CR1 Audit Consistency": 0.55,
-                "CR2 Degree of Outlier Support": 0.6,
-                "CR3 Distribution Match Support": 0.6,
-                "CR4 Governance Validity": 0.5,
+        "process_credibility": {
+            "summary": {
+                "overall_score": 0.45,
+                "overall_level": "LOW",
+                "gating_status": "restricted",
+                "bottleneck_stage": "audit",
+                "top_reasons": [
+                    "audit_grounding_limited",
+                    "missing_metadata_with_compliance_gaps",
+                    "perception_distribution_support_limited",
+                ],
+                "profile_version": "unit-test-profile",
             },
-            "gating_status": "restricted",
-            "top_reasons": [
-                "CR4 Governance Validity is the weakest credibility criterion.",
-                "CR1 Audit Consistency is limited by low-confidence attribution wording.",
-                "Missing metadata keeps the audit in restricted mode.",
-            ],
-            "evidence_refs": [
-                "claim_trace",
-                "policy_context",
-                "compliance_gaps",
-                "metadata_availability",
-            ],
-            "profile_version": "unit-test-profile",
+            "triage": {
+                "score": 0.6,
+                "level": "MEDIUM",
+                "status": "restricted",
+                "subscores": {
+                    "segment_admissibility": 1.0,
+                    "sequence_integrity": 0.6,
+                    "field_validity": 0.6,
+                    "metadata_presence": 0.6,
+                },
+                "reasons": ["quality_flags_present"],
+                "evidence_refs": ["triage_gate.details.quality_flags"],
+            },
+            "perception": {
+                "score": 0.4,
+                "level": "LOW",
+                "status": "restricted",
+                "subscores": {
+                    "protocol_conformity": 0.6,
+                    "sensor_consistency": 0.6,
+                    "uncertainty_readiness": 0.8,
+                    "distribution_support": 0.2,
+                },
+                "reasons": ["applicability_support_limited"],
+                "evidence_refs": ["protocol_binding", "credibility_features"],
+            },
+            "computation": {
+                "score": 0.45,
+                "level": "LOW",
+                "status": "restricted",
+                "subscores": {
+                    "evidence_completeness": 0.8,
+                    "uncertainty_consistency": 0.8,
+                    "metadata_coverage": 0.2,
+                    "attribution_reliability": 0.4,
+                },
+                "reasons": ["missing_key_metadata", "proxy_heavy_attribution"],
+                "evidence_refs": ["metadata_availability", "dominant_attributed_feature"],
+            },
+            "audit": {
+                "score": 0.35,
+                "level": "LOW",
+                "status": "restricted",
+                "subscores": {
+                    "claim_grounding": 0.4,
+                    "boundary_consistency": 0.6,
+                    "policy_consistency": 0.2,
+                    "decision_use_consistency": 0.2,
+                },
+                "reasons": ["manual_review_required"],
+                "evidence_refs": ["claim_trace", "policy_context", "compliance_gaps"],
+            },
         },
     }
 
@@ -233,17 +275,17 @@ def test_constrained_report_contract_contains_required_sections_and_policy_field
         "- Why this matters:",
         "- What limits:",
         "**Why this report is restricted**",
-        "### Audit Credibility Assessment",
-        "- Credibility Score:",
-        "- Credibility Level:",
+        "### Process Credibility Summary",
+        "- Overall Process Credibility:",
+        "- Overall Level:",
         "- Gating Status:",
-        "- Why this audit is rated this way:",
+        "- Bottleneck Stage:",
         "- Top Reasons:",
+        "Triage Credibility Diagnostics",
+        "Perception Credibility Diagnostics",
+        "Computation Credibility Diagnostics",
+        "Audit Credibility Diagnostics",
         "credibility_profile version",
-        "CR1 Audit Consistency",
-        "CR2 Degree of Outlier Support",
-        "CR3 Distribution Match Support",
-        "CR4 Governance Validity",
         "- Statistical meaning:",
         "- Operational meaning:",
         "- Proxy-feature caution:",
@@ -257,6 +299,8 @@ def test_constrained_report_contract_contains_required_sections_and_policy_field
     assert '- Authority level: statute' in report
     assert '- Support level: advisory support only' in report
     assert 'System interpretation (non-authoritative): advisory support only' in report
+    assert "Applicability caution:" in report
+    assert "Manual review required due to low audit-process credibility." in report
     assert report.count("  - Proxy caution:") == 1
     assert report.count("Policy retrieval metadata is summarized in Appendix E.") == 0
 

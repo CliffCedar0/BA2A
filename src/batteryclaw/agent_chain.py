@@ -60,6 +60,7 @@ def run_agent_chain(request) -> AgentChainResult:
         policy_routing_mode=getattr(request, "policy_routing_mode", "jurisdiction_routed"),
         path_a_input_mode=getattr(request, "path_a_input_mode", "saber_evidence"),
         triage_decision=triage.decision_status,
+        triage_details=triage.details,
         credibility_profile=credibility_profile,
     )
     return AgentChainResult(

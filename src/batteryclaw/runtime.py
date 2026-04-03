@@ -100,12 +100,24 @@ def _prepare_runtime_evidence(chain: AgentChainResult) -> dict[str, object]:
         "restricted": chain.triage.restricted,
         "blocked": chain.triage.blocked,
         "details": chain.triage.details,
+        "process_credibility": dict(
+            ((chain.audit.effective_evidence_package or {}).get("process_credibility", {}) or {}).get("triage", {})
+            or {}
+        ),
     }
     evidence["agent_chain"]["perception_agent"] = {
         **dict(evidence["agent_chain"].get("perception_agent", {}) or {}),
+        "process_credibility": dict(
+            ((chain.audit.effective_evidence_package or {}).get("process_credibility", {}) or {}).get("perception", {})
+            or {}
+        ),
     }
     evidence["agent_chain"]["computation_agent"] = {
         "evidence_package": effective_evidence,
+        "process_credibility": dict(
+            ((chain.audit.effective_evidence_package or {}).get("process_credibility", {}) or {}).get("computation", {})
+            or {}
+        ),
     }
     evidence["agent_chain"]["audit_agent"] = {
         "effective_evidence_package": effective_evidence,
@@ -115,7 +127,7 @@ def _prepare_runtime_evidence(chain: AgentChainResult) -> dict[str, object]:
         "audit_mode": chain.audit.audit_mode,
         "path_a_input_mode": chain.audit.path_a_input_mode,
         "policy_routing_mode": chain.audit.policy_routing_mode,
-        "credibility_assessment": chain.audit.credibility_assessment,
+        "process_credibility": chain.audit.process_credibility,
     }
     return evidence
 

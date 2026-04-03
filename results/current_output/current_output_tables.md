@@ -78,17 +78,21 @@ No target-side ground truth exists for Liu vin93, so `SOH Mean` is **not** an ac
 
 | Model | Framework | Segments | SOH Mean | SOH Std | Spread | Unique Ratio | Collapse |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| SVR | standalone | 324 | 0.8005 | 0.0000 | 0.0000 | 0.0031 | YES |
-| Random Forest | standalone | 324 | 0.7689 | 0.0772 | 0.2772 | 0.6975 | No |
-| GPR | standalone | 324 | 0.5000 | 0.0000 | 0.0000 | 0.0031 | YES |
-| CNN | standalone_dl | 324 | 0.5000 | 0.0000 | 0.0000 | 0.0031 | YES |
-| RNN | standalone_dl | 324 | 0.5875 | 0.1265 | 0.3886 | 0.4537 | No |
-| LSTM | standalone_dl | 324 | 0.8057 | 0.0301 | 0.1209 | 0.8241 | No |
-| 3-Modal ResNet (local) | standalone_dl | 324 | 1.0000 | 0.0000 | 0.0000 | 0.0031 | YES |
-| RF (SABER) | saber_skill | 324 | 0.8084 | 0.0591 | 0.3078 | 0.8395 | No |
-| GB (SABER) | saber_skill | 324 | 0.8181 | 0.0883 | 0.4536 | **0.9043** | No |
-| SVR (SABER) | saber_skill | 324 | 0.9340 | 0.1655 | **0.5000** | 0.1759 | No |
-| GPR (SABER) | saber_skill | 324 | 0.9350 | 0.1658 | **0.5000** | 0.1235 | No |
+| SVR | Standalone | 324 | 0.8005 | 0.0000 | 0.0000 | 0.0031 | YES |
+| Random Forest | Standalone | 324 | 0.7689 | 0.0772 | 0.2772 | 0.6975 | No |
+| GPR | Standalone | 324 | 0.5000 | 0.0000 | 0.0000 | 0.0031 | YES |
+| CNN | Standalone | 324 | 0.5000 | 0.0000 | 0.0000 | 0.0031 | YES |
+| RNN | Standalone | 324 | 0.5875 | 0.1265 | 0.3886 | 0.4537 | No |
+| LSTM | Standalone | 324 | 0.8057 | 0.0301 | 0.1209 | 0.8241 | No |
+| 3-Modal ResNet (Lu SOTA) | Standalone | 324 | 1.0000 | 0.0000 | 0.0000 | 0.0031 | YES |
+| Multi-modal (Liu SOTA) | Standalone | 324 | 1.0000 | 0.0000 | 0.0000 | 0.0031 | YES |
+| XGBoost | Standalone | 324 | 0.8007 | 0.0499 | 0.2076 | 0.8210 | No |
+| SVR (SABER) | SABER | 324 | 0.9340 | 0.1655 | **0.5000** | 0.1759 | No |
+| Random Forest (SABER) | SABER | 324 | 0.8084 | 0.0591 | 0.3078 | 0.8395 | No |
+| GB (SABER) | SABER | 324 | 0.8181 | 0.0883 | 0.4536 | **0.9043** | No |
+| GPR (SABER) | SABER | 324 | 0.9350 | 0.1658 | **0.5000** | 0.1235 | No |
+| LSTM (SABER) | SABER | 324 | 0.9359 | 0.1661 | 0.5000 | 0.0463 | YES |
+| XGB (SABER) | SABER | 324 | 0.8323 | 0.0832 | 0.3793 | 0.8827 | No |
 
 ## Table 5. Source LLM Audit Quality
 
@@ -256,33 +260,34 @@ Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `R
 | rf_saber_path_a | Random Forest (SABER) | 0.0250 | 0.9000 | 0.5333 |
 | rf_saber_path_b | Random Forest (SABER) | **0.5000** | **1.0000** | **1.0000** |
 
-## Table 18. Source Audit Credibility
+## Table 18. Source Process Credibility
 
 Dataset: `Lu source benchmark, 1000 real source segments, no external LLM backend enabled`  
-Sample Scope: `1000` unique converted source segments evaluated with `credibility_profile.json`
+Sample Scope: `1000` unique converted source segments evaluated with the process-credibility chain and source `credibility_profile.json`
 
 | Metric | Value |
 | --- | --- |
 | Samples | 1000 |
 | Completed | 1000 |
 | Errors | 0 |
-| Mean Credibility Score | 0.2502 |
-| HIGH | 65 |
-| MEDIUM | 0 |
+| Mean Overall Process Credibility | 0.0455 |
+| HIGH | 0 |
+| MEDIUM | 65 |
 | LOW | 0 |
 | BLOCKED | 935 |
-| Gating Pass | 65 |
-| Gating Restricted | 0 |
+| Gating Pass | 0 |
+| Gating Restricted | 65 |
 | Gating Block | 935 |
-| Mean CR1 Audit Consistency | 1.0000 |
-| Mean CR2 Degree of Outlier Support | 0.9725 |
-| Mean CR3 Distribution Match Support | 0.8912 |
-| Mean CR4 Governance Validity | 1.0000 |
-| Top Reason 1 | `CR2 Degree of Outlier Support is the weakest credibility criterion.` (`962`) |
-| Top Reason 2 | `triage_block` (`935`) |
-| Top Reason 3 | `CR1 Audit Consistency is the weakest credibility criterion.` (`834`) |
+| Mean Triage Credibility | 0.0650 |
+| Mean Perception Credibility | 0.4545 |
+| Mean Computation Credibility | 0.3260 |
+| Mean Audit Credibility | 1.0000 |
+| Dominant Bottleneck Stage | `triage` (`935`) |
+| Top Reason 1 | `triage_block` (`935`) |
+| Top Reason 2 | `full_charge_missing` (`880`) |
+| Top Reason 3 | `voltage_window_missing` (`769`) |
 
-## Table 19. Cross-Dataset Audit Credibility
+## Table 19. Cross-Dataset Process Credibility
 
 Dataset: `Liu vin93 cross-dataset transfer, no external LLM backend enabled`  
 Sample Scope: `324` extracted target charging segments, `321` completed and `3` parsing failures, evaluated with the same source `credibility_profile.json`
@@ -292,7 +297,7 @@ Sample Scope: `324` extracted target charging segments, `321` completed and `3` 
 | Samples | 324 |
 | Completed | 321 |
 | Errors | 3 |
-| Mean Credibility Score | 0.2000 |
+| Mean Overall Process Credibility | 0.0000 |
 | HIGH | 0 |
 | MEDIUM | 0 |
 | LOW | 0 |
@@ -300,10 +305,11 @@ Sample Scope: `324` extracted target charging segments, `321` completed and `3` 
 | Gating Pass | 0 |
 | Gating Restricted | 0 |
 | Gating Block | 321 |
-| Mean CR1 Audit Consistency | 1.0000 |
-| Mean CR2 Degree of Outlier Support | 0.6000 |
-| Mean CR3 Distribution Match Support | 0.6000 |
-| Mean CR4 Governance Validity | 1.0000 |
-| Top Reason 1 | `CR2 Degree of Outlier Support is the weakest credibility criterion.` (`321`) |
-| Top Reason 2 | `CR3 Distribution Match Support is the weakest credibility criterion.` (`321`) |
-| Top Reason 3 | `triage_block` (`321`) |
+| Mean Triage Credibility | 0.0000 |
+| Mean Perception Credibility | 0.4000 |
+| Mean Computation Credibility | 0.3000 |
+| Mean Audit Credibility | 1.0000 |
+| Dominant Bottleneck Stage | `triage` (`321`) |
+| Top Reason 1 | `triage_block` (`321`) |
+| Top Reason 2 | `charging_segment_missing` (`315`) |
+| Top Reason 3 | `triage_bottleneck` (`315`) |

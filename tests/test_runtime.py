@@ -34,9 +34,9 @@ def test_run_agent_runtime_returns_full_stage_contract(tmp_path: Path):
     assert result.audit_manifest_row is not None
     assert result.evidence["agent_chain"]["triage_gate"]["decision_status"] == "pass"
     assert result.evidence["agent_chain"]["audit_agent"]["comparison"]["path_b_name"] == "constrained_llm"
-    assert "credibility_assessment" in result.evidence["agent_chain"]["audit_agent"]
-    assert "credibility_assessment" in result.evidence_package
-    assert result.evidence_package["credibility_assessment"]["level"] in {"HIGH", "MEDIUM", "LOW", "BLOCKED"}
+    assert "process_credibility" in result.evidence["agent_chain"]["audit_agent"]
+    assert "process_credibility" in result.evidence_package
+    assert result.evidence_package["process_credibility"]["summary"]["overall_level"] in {"HIGH", "MEDIUM", "LOW", "BLOCKED"}
 
 
 def test_run_agent_runtime_preserves_blocked_triage_state(tmp_path: Path):
@@ -57,4 +57,4 @@ def test_run_agent_runtime_preserves_blocked_triage_state(tmp_path: Path):
     assert result.triage.decision_status == "block"
     assert result.evidence_package["protocol_binding"]["applicability_status"] == "OUT_OF_PROTOCOL"
     assert result.path_b_report_path is not None and result.path_b_report_path.exists()
-    assert result.evidence_package["credibility_assessment"]["level"] == "BLOCKED"
+    assert result.evidence_package["process_credibility"]["summary"]["overall_level"] == "BLOCKED"

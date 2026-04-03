@@ -1,0 +1,36 @@
+{
+  "samples": 1000,
+  "completed": 1000,
+  "errors": 0,
+  "elapsed_seconds": 20.111,
+  "overall_level_counts": {
+    "BLOCKED": 935,
+    "MEDIUM": 65
+  },
+  "gating_status_counts": {
+    "block": 935,
+    "restricted": 65
+  },
+  "mean_overall_score": 0.0455,
+  "mean_triage_score": 0.065,
+  "mean_perception_score": 0.4545,
+  "mean_computation_score": 0.326,
+  "mean_audit_score": 1.0,
+  "dominant_bottleneck_stage": "triage",
+  "dominant_bottleneck_count": 935,
+  "top_reasons": [
+    {
+      "reason": "triage_block",
+      "count": 935
+    },
+    {
+      "reason": "full_charge_missing",
+      "count": 880
+    },
+    {
+      "reason": "voltage_window_missing",
+      "count": 769
+    }
+  ],
+  "credibility_profile_path": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/20260403_source1000_credibility_no_llm/credibility_profile.json"
+}

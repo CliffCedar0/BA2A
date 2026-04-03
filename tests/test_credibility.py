@@ -55,7 +55,7 @@ def _sample_feature_rows() -> list[dict[str, float]]:
     ]
 
 
-def test_runtime_emits_credibility_assessment_and_profile_diagnostics(tmp_path: Path):
+def test_runtime_emits_process_credibility_and_profile_diagnostics(tmp_path: Path):
     profile_path = tmp_path / "credibility_profile.json"
     save_credibility_profile(
         build_credibility_profile_from_feature_rows(_sample_feature_rows(), profile_version="test-v1"),
@@ -76,22 +76,26 @@ def test_runtime_emits_credibility_assessment_and_profile_diagnostics(tmp_path: 
         )
     )
 
-    credibility = result.evidence_package["credibility_assessment"]
-    assert 0.0 <= credibility["score"] <= 1.0
-    assert credibility["level"] in {"HIGH", "MEDIUM", "LOW", "BLOCKED"}
-    assert credibility["gating_status"] in {"pass", "restricted", "block"}
-    assert credibility["summary"]
-    assert set(credibility["criteria_scores"]) == {
-        "CR1 Audit Consistency",
-        "CR2 Degree of Outlier Support",
-        "CR3 Distribution Match Support",
-        "CR4 Governance Validity",
+    process = result.evidence_package["process_credibility"]
+    assert set(process) == {"summary", "triage", "perception", "computation", "audit"}
+    summary = process["summary"]
+    assert 0.0 <= summary["overall_score"] <= 1.0
+    assert summary["overall_level"] in {"HIGH", "MEDIUM", "LOW", "BLOCKED"}
+    assert summary["gating_status"] in {"pass", "restricted", "block"}
+    assert summary["bottleneck_stage"] in {"triage", "perception", "computation", "audit"}
+    assert len(summary["top_reasons"]) <= 3
+    assert summary["profile_version"] == "test-v1"
+    assert process["triage"]["status"] in {"pass", "restricted", "block"}
+    assert set(process["perception"]["subscores"]) == {
+        "protocol_conformity",
+        "sensor_consistency",
+        "uncertainty_readiness",
+        "distribution_support",
     }
-    assert len(credibility["top_reasons"]) <= 3
-    assert credibility["profile_version"] == "test-v1"
+    assert "evidence_refs" in process["audit"]
 
 
-def test_blocked_triage_yields_blocked_credibility(tmp_path: Path):
+def test_blocked_triage_yields_blocked_process_credibility(tmp_path: Path):
     profile_path = tmp_path / "credibility_profile.json"
     save_credibility_profile(
         build_credibility_profile_from_feature_rows(_sample_feature_rows(), profile_version="test-v1"),
@@ -112,13 +116,13 @@ def test_blocked_triage_yields_blocked_credibility(tmp_path: Path):
         )
     )
 
-    credibility = result.evidence_package["credibility_assessment"]
-    assert credibility["level"] == "BLOCKED"
-    assert credibility["score"] <= 0.2
-    assert credibility["gating_status"] == "block"
+    process = result.evidence_package["process_credibility"]
+    assert process["triage"]["score"] == 0.0
+    assert process["summary"]["overall_level"] == "BLOCKED"
+    assert process["summary"]["gating_status"] == "block"
 
 
-def test_missing_profile_degrades_but_does_not_crash(tmp_path: Path):
+def test_missing_profile_degrades_distribution_support_but_does_not_crash(tmp_path: Path):
     result = run_agent_runtime(
         AgentRuntimeRequest(
             dataset_root=FIXTURES,
@@ -132,10 +136,10 @@ def test_missing_profile_degrades_but_does_not_crash(tmp_path: Path):
         )
     )
 
-    credibility = result.evidence_package["credibility_assessment"]
-    assert credibility["score"] <= 0.6
-    assert "credibility_profile_missing" in credibility["top_reasons"]
-    assert credibility["profile_version"] is None
+    process = result.evidence_package["process_credibility"]
+    assert process["summary"]["profile_version"] is None
+    assert process["perception"]["subscores"]["distribution_support"] == 0.6
+    assert "credibility_profile_missing" in process["perception"]["reasons"]
 
 
 def test_similarity_maps_to_policy_support_strength():

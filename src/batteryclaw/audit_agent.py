@@ -22,7 +22,7 @@ from dataclasses import dataclass
 import logging
 
 from .computation_agent import ComputationAgentOutput
-from .credibility import evaluate_audit_credibility
+from .credibility import evaluate_process_credibility
 from .policy_retrieval import render_authority_level
 
 _logger = logging.getLogger(__name__)
@@ -161,6 +161,17 @@ def _derive_decision_use(evidence_package: dict[str, object], compliance_gaps: l
     return "operational"
 
 
+def _apply_process_credibility_decision_use(
+    decision_use: str,
+    process_credibility: dict[str, object] | None,
+) -> str:
+    process = dict(process_credibility or {})
+    computation = dict(process.get("computation", {}) or {})
+    if float(computation.get("score", 1.0) or 1.0) < 0.50 and decision_use == "operational":
+        return "advisory only"
+    return decision_use
+
+
 def _build_policy_eval_gold(
     evidence_package: dict[str, object],
     jurisdiction: str,
@@ -212,7 +223,7 @@ class AuditAgentOutput:
     path_a_report_path: str | None = None
     path_b_report_path: str | None = None
     audit_manifest_row: dict[str, object] | None = None
-    credibility_assessment: dict[str, object] | None = None
+    process_credibility: dict[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -286,6 +297,7 @@ def run_audit_agent_runtime(
     policy_routing_mode: str = "jurisdiction_routed",
     path_a_input_mode: str = "saber_evidence",
     triage_decision: str = "pass",
+    triage_details: dict[str, object] | None = None,
     credibility_profile: dict[str, object] | None = None,
 ) -> AuditAgentOutput:
     """Runtime wrapper around the modern audit path with no-LLM fallback for Path A."""
@@ -354,15 +366,16 @@ def run_audit_agent_runtime(
         effective_evidence_package,
         list(effective_evidence_package.get("compliance_gaps", []) or []),
     )
-    credibility_assessment = evaluate_audit_credibility(
+    process_credibility = evaluate_process_credibility(
         report=constrained_report,
         evidence_package=effective_evidence_package,
         assessment=constrained_assessment,
         triage_decision=triage_decision,
+        triage_details=triage_details,
         expected_decision_use=expected_decision_use,
         credibility_profile=credibility_profile,
     )
-    effective_evidence_package["credibility_assessment"] = credibility_assessment
+    effective_evidence_package["process_credibility"] = process_credibility
 
     if constrained_report:
         constrained_report = _llm_constrained_report(effective_evidence_package, status)
@@ -371,15 +384,16 @@ def run_audit_agent_runtime(
             effective_evidence_package,
             constrained=True,
         )
-        credibility_assessment = evaluate_audit_credibility(
+        process_credibility = evaluate_process_credibility(
             report=constrained_report,
             evidence_package=effective_evidence_package,
             assessment=constrained_assessment,
             triage_decision=triage_decision,
+            triage_details=triage_details,
             expected_decision_use=expected_decision_use,
             credibility_profile=credibility_profile,
         )
-        effective_evidence_package["credibility_assessment"] = credibility_assessment
+        effective_evidence_package["process_credibility"] = process_credibility
 
     comparison = {
         "path_a_name": "unconstrained_llm",
@@ -409,7 +423,7 @@ def run_audit_agent_runtime(
         audit_mode=audit_mode,
         path_a_input_mode=path_a_input_mode,
         policy_routing_mode=policy_routing_mode,
-        credibility_assessment=credibility_assessment,
+        process_credibility=process_credibility,
     )
 
 
@@ -996,7 +1010,12 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     pi = ep.get("prediction_interval", [])
     sce = ep.get("soh_change_event", {})
     mmo = ep.get("mechanism_model_outputs", {})
-    credibility_assessment = dict(ep.get("credibility_assessment", {}) or {})
+    process_credibility = dict(ep.get("process_credibility", {}) or {})
+    process_summary = dict(process_credibility.get("summary", {}) or {})
+    triage_cred = dict(process_credibility.get("triage", {}) or {})
+    perception_cred = dict(process_credibility.get("perception", {}) or {})
+    computation_cred = dict(process_credibility.get("computation", {}) or {})
+    audit_cred = dict(process_credibility.get("audit", {}) or {})
 
     # Scalars
     cap_soh = ep.get("capacity_soh", "N/A")
@@ -1299,7 +1318,10 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     if _has_warranty_blocking_gaps and case_type == "best_case":
         case_type = "standard_case"
 
-    decision_use = _derive_decision_use(ep, comp_gaps)
+    decision_use = _apply_process_credibility_decision_use(
+        _derive_decision_use(ep, comp_gaps),
+        process_credibility,
+    )
 
     # ── Claim groupings ──
     obs_claims = [c for c in claims if c["claim_type"] == "direct_observation"]
@@ -1613,6 +1635,11 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     app_decl = "In distribution" if applicability in ("IN_PROTOCOL", "In Protocol") else applicability.replace("_", " ").lower()
     L.append(f"- Protocol applicability: `{app_decl}`")
     L.append(f"- Case type: `{case_type}` | Completeness: `{completeness}` | Decision use: `{decision_use}`")
+    if float(perception_cred.get("score", 1.0) or 1.0) < 0.50:
+        L.append(
+            "- Applicability caution: protocol conformity or distribution support is limited; "
+            "treat interpretations as conditional on out-of-distribution risk."
+        )
     L.append(
         f"- Proxy-feature caution: `{'present' if proxy_feature_caution else 'absent'}`"
         + (f" (dominant driver `{dom_feat_name}` is treated as a fleet-level statistical proxy)" if proxy_feature_caution else "")
@@ -1620,17 +1647,19 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     L.append("- Data sufficient for present-state assessment")
     L.append("- Low confidence for prognosis (limited historical trajectory)")
     L.append("- Observations and model inferences are explicitly separated in the claim trace below")
+    if float(audit_cred.get("score", 1.0) or 1.0) < 0.50:
+        L.append("- Manual review required due to low audit-process credibility.")
     if quality_flags:
         L.append(f"- Active quality flags: {', '.join(f'`{f}`' for f in quality_flags)}")
     L.append("")
 
-    # ── 8a. Audit Credibility Assessment ──
-    L.append("### Audit Credibility Assessment")
-    L.append(f"- Credibility Score: `{credibility_assessment.get('score', 'N/A')}`")
-    L.append(f"- Credibility Level: `{credibility_assessment.get('level', 'N/A')}`")
-    L.append(f"- Gating Status: `{credibility_assessment.get('gating_status', 'N/A')}`")
-    L.append(f"- Why this audit is rated this way: {credibility_assessment.get('summary', 'Credibility has not been evaluated.')}")
-    top_reasons = list(credibility_assessment.get("top_reasons", []) or [])
+    # ── 8a. Process Credibility Summary ──
+    L.append("### Process Credibility Summary")
+    L.append(f"- Overall Process Credibility: `{process_summary.get('overall_score', 'N/A')}`")
+    L.append(f"- Overall Level: `{process_summary.get('overall_level', 'N/A')}`")
+    L.append(f"- Gating Status: `{process_summary.get('gating_status', 'N/A')}`")
+    L.append(f"- Bottleneck Stage: `{process_summary.get('bottleneck_stage', 'N/A')}`")
+    top_reasons = list(process_summary.get("top_reasons", []) or [])
     L.append(
         "- Top Reasons: "
         + ("; ".join(str(reason) for reason in top_reasons[:3]) if top_reasons else "No credibility reasons recorded.")
@@ -1748,36 +1777,42 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
             L.append(f"  - Next step: {gap['recommended_next_step']}")
         L.append("")
 
-    if credibility_assessment:
-        distribution_diag = dict(credibility_assessment.get("distribution_diagnostics", {}) or {})
-        governance_diag = dict(credibility_assessment.get("governance_diagnostics", {}) or {})
-        consistency_diag = dict(credibility_assessment.get("audit_consistency_diagnostics", {}) or {})
-        L.append("## Appendix G: Audit Credibility Diagnostics")
-        L.append(f"- CR1 Audit Consistency: `{dict(credibility_assessment.get('criteria_scores', {}) or {}).get('CR1 Audit Consistency', 'N/A')}`")
-        L.append(f"- CR2 Degree of Outlier Support: `{dict(credibility_assessment.get('criteria_scores', {}) or {}).get('CR2 Degree of Outlier Support', 'N/A')}`")
-        L.append(f"- CR3 Distribution Match Support: `{dict(credibility_assessment.get('criteria_scores', {}) or {}).get('CR3 Distribution Match Support', 'N/A')}`")
-        L.append(f"- CR4 Governance Validity: `{dict(credibility_assessment.get('criteria_scores', {}) or {}).get('CR4 Governance Validity', 'N/A')}`")
-        L.append(f"- credibility_profile version: `{credibility_assessment.get('profile_version', 'N/A')}`")
-        L.append(f"- evidence_refs: {', '.join(f'`{ref}`' for ref in list(credibility_assessment.get('evidence_refs', []) or []))}")
-        if distribution_diag:
-            L.append("- distribution_shift diagnostics:")
-            L.append(f"  - DOO value: `{distribution_diag.get('doo_value', 'N/A')}`")
-            L.append(f"  - DOO support: `{distribution_diag.get('degree_of_outlier_support', 'N/A')}`")
-            L.append(f"  - O-MMD value: `{distribution_diag.get('ommd_value', 'N/A')}`")
-            L.append(f"  - O-MMD support: `{distribution_diag.get('distribution_match_support', 'N/A')}`")
-            if distribution_diag.get("feature_outliers"):
-                L.append(
-                    "  - Feature outliers: "
-                    + ", ".join(f"`{item}`" for item in distribution_diag["feature_outliers"])
-                )
-        if consistency_diag:
-            L.append("- audit_consistency diagnostics:")
-            for key, value in consistency_diag.items():
-                L.append(f"  - {key}: `{value}`")
-        if governance_diag:
-            L.append("- governance diagnostics:")
-            for key, value in governance_diag.items():
-                L.append(f"  - {key}: `{value}`")
+    if process_credibility:
+        L.append("## Appendix G: Process Credibility Diagnostics")
+        for title, stage in (
+            ("Triage Credibility Diagnostics", triage_cred),
+            ("Perception Credibility Diagnostics", perception_cred),
+            ("Computation Credibility Diagnostics", computation_cred),
+            ("Audit Credibility Diagnostics", audit_cred),
+        ):
+            if not stage:
+                continue
+            L.append(f"### {title}")
+            L.append(f"- score: `{stage.get('score', 'N/A')}`")
+            L.append(f"- level: `{stage.get('level', 'N/A')}`")
+            L.append(f"- status: `{stage.get('status', 'N/A')}`")
+            for key, value in dict(stage.get("subscores", {}) or {}).items():
+                L.append(f"- {key}: `{value}`")
+            reasons = list(stage.get("reasons", []) or [])
+            L.append(
+                "- reasons: "
+                + ("; ".join(str(reason) for reason in reasons) if reasons else "None recorded.")
+            )
+            refs = list(stage.get("evidence_refs", []) or [])
+            L.append(
+                "- evidence_refs: "
+                + (", ".join(f"`{ref}`" for ref in refs) if refs else "None recorded.")
+            )
+            diagnostics = dict(stage.get("diagnostics", {}) or {})
+            if diagnostics:
+                for key, value in diagnostics.items():
+                    if isinstance(value, list):
+                        display = ", ".join(f"`{item}`" for item in value) if value else "none"
+                    else:
+                        display = f"`{value}`"
+                    L.append(f"- {key}: {display}")
+            L.append("")
+        L.append(f"- credibility_profile version: `{process_summary.get('profile_version', 'N/A')}`")
         L.append("")
 
     return "\n".join(L)

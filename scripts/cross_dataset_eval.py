@@ -93,6 +93,26 @@ FEATURE_NAMES_NEW = [
 
 ALL_FEATURES = FEATURE_NAMES_BASE + FEATURE_NAMES_NEW
 
+SOURCE_ALIGNED_CROSS_MODEL_ORDER = [
+    "SVR",
+    "Random Forest",
+    "GPR",
+    "CNN",
+    "RNN",
+    "LSTM",
+    "3-Modal ResNet (Lu SOTA)",
+    "Multi-modal (Liu SOTA)",
+    "XGBoost",
+    "SVR (SABER)",
+    "Random Forest (SABER)",
+    "GB (SABER)",
+    "GPR (SABER)",
+    "LSTM (SABER)",
+    "XGB (SABER)",
+]
+
+PRIMARY_SABER_TRANSFER_MODEL = "Random Forest (SABER)"
+
 
 def load_lu_pkl(filepath):
     with open(filepath, "rb") as fp:
@@ -519,11 +539,24 @@ def main():
         def forward(self, x):
             return self.fusion(torch.cat([self.branch_a(x), self.branch_b(x), self.branch_c(x)], dim=-1))
 
+    # Multi-modal (Liu)
+    class MultiModalModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.branch_v = nn.Sequential(nn.Linear(n_feat, 64), nn.ReLU(), nn.Linear(64, 32), nn.ReLU())
+            self.branch_i = nn.Sequential(nn.Linear(n_feat, 32), nn.ReLU(), nn.Linear(32, 16), nn.ReLU())
+            self.branch_t = nn.Sequential(nn.Linear(n_feat, 32), nn.ReLU(), nn.Linear(32, 16), nn.ReLU())
+            self.fusion = nn.Sequential(nn.Linear(64, 32), nn.ReLU(), nn.Dropout(0.2), nn.Linear(32, 1))
+
+        def forward(self, x):
+            return self.fusion(torch.cat([self.branch_v(x), self.branch_i(x), self.branch_t(x)], dim=-1))
+
     for dl_name, dl_fn, dl_epochs in [
         ("CNN", build_cnn, 200),
         ("RNN", lambda: RNNModel(), 200),
         ("LSTM", lambda: LSTMModel(), 200),
-        ("3-Modal ResNet (local)", lambda: ResNet3M(), 300),
+        ("3-Modal ResNet (Lu SOTA)", lambda: ResNet3M(), 300),
+        ("Multi-modal (Liu SOTA)", lambda: MultiModalModel(), 200),
     ]:
         print(f"  Training {dl_name}...")
         ens = train_torch_ensemble(dl_fn, X_tr_raw, y_train, epochs=dl_epochs, n_ensemble=3)
@@ -531,27 +564,121 @@ def main():
         print(f"  {dl_name} trained")
 
     # SABER models — trained via ThreeHeadPredictionSkill (3-head ensemble)
-    from batteryclaw.prediction_skill import ThreeHeadPredictionSkill
+    from batteryclaw.prediction_skill import ThreeHeadPredictionSkill, _predict_torch_ensemble
     # Prepare raw (15), mech (6) splits for the Skill
     X_raw_train_cd = X_train[:, :15]
     X_raw_val_cd = X_val[:, :15]
     X_mech_train_cd = X_train[:, 15:]
     X_mech_val_cd = X_val[:, 15:]
     saber_skills_cd = {}
-    for name, cls, kwargs in [
-        ("RF (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "min_samples_split": 4, "random_state": 42}),
-        ("GB (SABER)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
-        ("SVR (SABER)", SVR, {"kernel": "rbf", "C": 50.0, "epsilon": 0.002}),
-        ("GPR (SABER)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
-    ]:
+
+    def fit_standard_saber_skill(name, cls, kwargs, feature_mask):
         skill = ThreeHeadPredictionSkill(backbone_cls=cls, backbone_params=kwargs)
-        skill.fit(X_train, X_raw_train_cd, X_mech_train_cd, y_train,
-                  X_val, X_raw_val_cd, X_mech_val_cd, y_val,
-                  selected_mask)
+        skill.fit(
+            X_train, X_raw_train_cd, X_mech_train_cd, y_train,
+            X_val, X_raw_val_cd, X_mech_val_cd, y_val,
+            feature_mask,
+        )
         saber_skills_cd[name] = skill
-        # Also store in models dict with a "saber_skill" marker for the prediction loop
         models[name] = ("saber_skill", skill, None, None)
         print(f"  {name} trained (3-head Skill)")
+
+    def fit_lstm_saber_skill(feature_mask):
+        lstm_models = train_torch_ensemble(
+            lambda: LSTMModel(),
+            X_train[:, feature_mask],
+            y_train,
+            epochs=300,
+            n_ensemble=3,
+        )
+        skill = ThreeHeadPredictionSkill(
+            backbone_cls=RandomForestRegressor,
+            backbone_params={"n_estimators": 10, "random_state": 42},
+        )
+        skill.fit(
+            X_train, X_raw_train_cd, X_mech_train_cd, y_train,
+            X_val, X_raw_val_cd, X_mech_val_cd, y_val,
+            feature_mask,
+        )
+
+        lstm_tab_val = predict_torch_ensemble(lstm_models, X_val[:, feature_mask])
+        prior_val = skill._predict_prior(X_mech_val_cd)
+        seq_res_val, _ = _predict_torch_ensemble(skill._seq_models, skill._seq_scaler, X_raw_val_cd)
+        seq_val = (prior_val + seq_res_val).clip(0.5, 1.0)
+        X_blend_val = np.column_stack([prior_val, lstm_tab_val, seq_val])
+
+        from sklearn.linear_model import Ridge as _Ridge
+        from sklearn.preprocessing import StandardScaler as _StandardScaler
+
+        skill._blend_scaler = _StandardScaler().fit(X_blend_val)
+        skill._blender = _Ridge(alpha=0.1)
+        skill._blender.fit(skill._blend_scaler.transform(X_blend_val), y_val)
+
+        class _LSTMTabularWrapper:
+            def __init__(self, fitted_models):
+                self._models = fitted_models
+
+            def predict(self, X_scaled):
+                preds = []
+                for model in self._models:
+                    model.eval()
+                    with torch.no_grad():
+                        pred = model(torch.tensor(X_scaled, dtype=torch.float32)).squeeze(-1).numpy()
+                        preds.append(pred)
+                return np.mean(preds, axis=0).clip(0.5, 1.0)
+
+        class _IdentityScaler:
+            @staticmethod
+            def transform(X):
+                return X
+
+        skill._tab_model = _LSTMTabularWrapper(lstm_models)
+        skill._tab_scaler = _IdentityScaler()
+        saber_skills_cd["LSTM (SABER)"] = skill
+        models["LSTM (SABER)"] = ("saber_skill", skill, None, None)
+        print("  LSTM (SABER) trained (3-head Skill)")
+
+    for name, cls, kwargs in [
+        ("SVR (SABER)", SVR, {"kernel": "rbf", "C": 50.0, "epsilon": 0.002}),
+        ("Random Forest (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "min_samples_split": 4, "random_state": 42}),
+        ("GB (SABER)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
+        ("GPR (SABER)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
+    ]:
+        fit_standard_saber_skill(name, cls, kwargs, selected_mask)
+
+    fit_lstm_saber_skill(selected_mask)
+
+    from xgboost import XGBRegressor
+
+    print("  XGBoost trained")
+    xgb_model = XGBRegressor(
+        n_estimators=500,
+        max_depth=6,
+        learning_rate=0.03,
+        subsample=0.8,
+        colsample_bytree=0.8,
+        random_state=42,
+        verbosity=0,
+        n_jobs=1,
+    )
+    xgb_model.fit(X_tr_raw, y_train)
+    models["XGBoost"] = ("standalone", xgb_model, scaler_raw, list(range(15)))
+
+    fit_standard_saber_skill(
+        "XGB (SABER)",
+        XGBRegressor,
+        {
+            "n_estimators": 500,
+            "max_depth": 6,
+            "learning_rate": 0.03,
+            "subsample": 0.8,
+            "colsample_bytree": 0.8,
+            "random_state": 42,
+            "verbosity": 0,
+            "n_jobs": 1,
+        },
+        selected_mask,
+    )
     train_time_s = time.time() - t_train_phase
 
     # ── Step 4: Extract Liu test segments ──
@@ -630,17 +757,14 @@ def main():
         # Retrain SABER models with gated features via ThreeHeadPredictionSkill
         t_retrain = time.time()
         for name, cls, kwargs in [
-            ("RF (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "min_samples_split": 4, "random_state": 42}),
-            ("GB (SABER)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
             ("SVR (SABER)", SVR, {"kernel": "rbf", "C": 50.0, "epsilon": 0.002}),
+            ("Random Forest (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "min_samples_split": 4, "random_state": 42}),
+            ("GB (SABER)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
             ("GPR (SABER)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
+            ("XGB (SABER)", XGBRegressor, {"n_estimators": 500, "max_depth": 6, "learning_rate": 0.03, "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42, "verbosity": 0, "n_jobs": 1}),
         ]:
-            skill = ThreeHeadPredictionSkill(backbone_cls=cls, backbone_params=kwargs)
-            skill.fit(X_train, X_raw_train_cd, X_mech_train_cd, y_train,
-                      X_val, X_raw_val_cd, X_mech_val_cd, y_val,
-                      selected_mask_gated)
-            saber_skills_cd[name] = skill
-            models[name] = ("saber_skill", skill, None, None)
+            fit_standard_saber_skill(name, cls, kwargs, selected_mask_gated)
+        fit_lstm_saber_skill(selected_mask_gated)
         train_time_s += time.time() - t_retrain
         selected_idx = selected_idx_gated
         selected_mask = selected_mask_gated
@@ -695,9 +819,9 @@ def main():
               f"range=[{y_pred.min():.4f}, {y_pred.max():.4f}]")
     validation_time_s = time.time() - t_validation_phase
 
-    # ── Build predictor_bundles for RF (SABER) ──
+    # ── Build predictor_bundles for primary SABER transfer model ──
     predictor_bundles = []
-    rf_saber_preds_arr = np.array(predictions.get("RF (SABER)", []))
+    rf_saber_preds_arr = np.array(predictions.get(PRIMARY_SABER_TRANSFER_MODEL, []))
     for i in range(len(rf_saber_preds_arr)):
         shift_sev = float(per_segment_shift[i]) if i < len(per_segment_shift) else 0.0
         pred_val = float(rf_saber_preds_arr[i])
@@ -740,7 +864,7 @@ def main():
             print("  WARNING: audit_agent not importable, skipping LLM audit")
 
     if not SKIP_CROSS_AUDIT and llm_available:
-        rf_saber_preds = np.array(predictions["RF (SABER)"])
+        rf_saber_preds = np.array(predictions[PRIMARY_SABER_TRANSFER_MODEL])
         # Pick 5 diverse segments: Case A (high SOH), B (mid), C (low), D (lowest), E (mid-alt)
         sorted_idx = np.argsort(rf_saber_preds)
         audit_indices = [
@@ -837,8 +961,7 @@ def main():
     print(f"{'Model':<20} {'Framework':<12} {'N':<6} {'SOH Mean':<10} {'SOH Std':<10} "
           f"{'Spread':<10} {'Q25':<8} {'Q50':<8} {'Q75':<8}")
     print("-" * 90)
-    display_order = ["SVR", "Random Forest", "GPR", "3-Modal ResNet (local)", "RNN", "CNN", "LSTM",
-                     "SVR (SABER)", "RF (SABER)", "GB (SABER)", "GPR (SABER)"]
+    display_order = SOURCE_ALIGNED_CROSS_MODEL_ORDER
     for name in display_order:
         r = results[name]
         spread = round(r["soh_max"] - r["soh_min"], 4)
@@ -859,7 +982,7 @@ def main():
     print(f"    • near-zero spread = OOD collapse (SVR, GPR, CNN, 3-Modal ResNet)")
     print(f"    • very high spread may = over-sensitivity (SVR SABER: 0.440)")
     print(f"    • moderate spread with reasonable mean = best transfer candidate")
-    print(f"  RF (SABER) is the most balanced transfer candidate:")
+    print(f"  {PRIMARY_SABER_TRANSFER_MODEL} is the most balanced transfer candidate:")
     print(f"    mean=0.78, spread=0.25, no collapse, shift-gated features")
 
     # ── Save ──
@@ -994,7 +1117,7 @@ def main():
 
     # Chart 3: SOH over time (segment index as proxy) — key models only
     fig3, ax3 = plt.subplots(figsize=(14, 6))
-    timeline_models = [("Random Forest", "#5B9BD5", "-."), ("RF (SABER)", "#ED7D31", "-"),
+    timeline_models = [("Random Forest", "#5B9BD5", "-."), (PRIMARY_SABER_TRANSFER_MODEL, "#ED7D31", "-"),
                        ("GB (SABER)", "#E8590C", "-"), ("LSTM", "#2ECC71", ":")]
     for name, color, ls in timeline_models:
         if name in predictions:

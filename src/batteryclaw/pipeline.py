@@ -113,13 +113,13 @@ def _write_artifacts(
 
 
 def _write_credibility_outputs(output_dir: Path, vehicle_id: str, evidence: dict[str, object]) -> None:
-    credibility = (
+    process = (
         dict(
             (
                 dict(evidence.get("agent_chain", {}) or {})
                 .get("audit_agent", {})
                 .get("effective_evidence_package", {})
-                .get("credibility_assessment", {})
+                .get("process_credibility", {})
             )
             or {}
         )
@@ -128,39 +128,45 @@ def _write_credibility_outputs(output_dir: Path, vehicle_id: str, evidence: dict
                 dict(evidence.get("agent_chain", {}) or {})
                 .get("computation_agent", {})
                 .get("evidence_package", {})
-                .get("credibility_assessment", {})
+                .get("process_credibility", {})
             )
             or {}
         )
     )
-    if not credibility:
+    if not process:
         return
+    summary = dict(process.get("summary", {}) or {})
+    triage = dict(process.get("triage", {}) or {})
+    perception = dict(process.get("perception", {}) or {})
+    computation = dict(process.get("computation", {}) or {})
+    audit = dict(process.get("audit", {}) or {})
 
     summary_dir = output_dir / "summary"
     summary_dir.mkdir(parents=True, exist_ok=True)
     summary_row = {
         "vehicle_id": vehicle_id,
-        "credibility_score": credibility.get("score"),
-        "credibility_level": credibility.get("level"),
-        "gating_status": credibility.get("gating_status"),
-        "cr1_audit_consistency": dict(credibility.get("criteria_scores", {}) or {}).get("CR1 Audit Consistency"),
-        "cr2_degree_of_outlier_support": dict(credibility.get("criteria_scores", {}) or {}).get("CR2 Degree of Outlier Support"),
-        "cr3_distribution_match_support": dict(credibility.get("criteria_scores", {}) or {}).get("CR3 Distribution Match Support"),
-        "cr4_governance_validity": dict(credibility.get("criteria_scores", {}) or {}).get("CR4 Governance Validity"),
+        "overall_score": summary.get("overall_score"),
+        "overall_level": summary.get("overall_level"),
+        "gating_status": summary.get("gating_status"),
+        "bottleneck_stage": summary.get("bottleneck_stage"),
+        "triage_score": triage.get("score"),
+        "perception_score": perception.get("score"),
+        "computation_score": computation.get("score"),
+        "audit_score": audit.get("score"),
     }
     _write_csv(
-        summary_dir / "source_audit_credibility_summary.csv",
+        summary_dir / "source_process_credibility_summary.csv",
         [summary_row],
         list(summary_row.keys()),
     )
 
-    credibility_score = float(summary_row["credibility_score"] or 0.0)
+    credibility_score = float(summary_row["overall_score"] or 0.0)
     threshold_rows = [
         {"threshold": threshold, "coverage": 1 if credibility_score >= threshold else 0}
         for threshold in (0.70, 0.80, 0.90)
     ]
     _write_csv(
-        summary_dir / "credibility_thresholds.csv",
+        summary_dir / "process_credibility_thresholds.csv",
         threshold_rows,
         ["threshold", "coverage"],
     )
