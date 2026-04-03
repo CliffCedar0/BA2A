@@ -113,6 +113,25 @@ def _write_artifacts(
 
 
 def _write_credibility_outputs(output_dir: Path, vehicle_id: str, evidence: dict[str, object]) -> None:
+    audit_admissibility = (
+        dict(
+            (
+                dict(evidence.get("agent_chain", {}) or {})
+                .get("audit_agent", {})
+                .get("effective_evidence_package", {})
+                .get("audit_admissibility", {})
+            )
+            or {}
+        )
+        or dict(
+            (
+                dict(evidence.get("agent_chain", {}) or {})
+                .get("audit_agent", {})
+                .get("audit_admissibility", {})
+            )
+            or {}
+        )
+    )
     process = (
         dict(
             (
@@ -143,30 +162,44 @@ def _write_credibility_outputs(output_dir: Path, vehicle_id: str, evidence: dict
 
     summary_dir = output_dir / "summary"
     summary_dir.mkdir(parents=True, exist_ok=True)
-    summary_row = {
+    admissibility_row = {
         "vehicle_id": vehicle_id,
+        "audit_admissibility_status": audit_admissibility.get("status"),
+        "audit_admissibility_reasons": "; ".join(str(reason) for reason in list(audit_admissibility.get("reasons", []) or [])),
+        "gating_status": summary.get("gating_status"),
+        "triage_score": triage.get("score"),
+        "triage_level": triage.get("level"),
+    }
+    _write_csv(
+        summary_dir / "source_audit_admissibility_summary.csv",
+        [admissibility_row],
+        list(admissibility_row.keys()),
+    )
+
+    conditional_row = {
+        "vehicle_id": vehicle_id,
+        "evaluable": summary.get("evaluable"),
         "overall_score": summary.get("overall_score"),
         "overall_level": summary.get("overall_level"),
         "gating_status": summary.get("gating_status"),
         "bottleneck_stage": summary.get("bottleneck_stage"),
-        "triage_score": triage.get("score"),
         "perception_score": perception.get("score"),
         "computation_score": computation.get("score"),
         "audit_score": audit.get("score"),
     }
     _write_csv(
-        summary_dir / "source_process_credibility_summary.csv",
-        [summary_row],
-        list(summary_row.keys()),
+        summary_dir / "source_conditional_process_credibility_summary.csv",
+        [conditional_row],
+        list(conditional_row.keys()),
     )
 
-    credibility_score = float(summary_row["overall_score"] or 0.0)
+    credibility_score = float(conditional_row["overall_score"] or 0.0) if summary.get("evaluable") else 0.0
     threshold_rows = [
         {"threshold": threshold, "coverage": 1 if credibility_score >= threshold else 0}
         for threshold in (0.70, 0.80, 0.90)
     ]
     _write_csv(
-        summary_dir / "process_credibility_thresholds.csv",
+        summary_dir / "credibility_thresholds.csv",
         threshold_rows,
         ["threshold", "coverage"],
     )

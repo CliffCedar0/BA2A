@@ -58,8 +58,9 @@ def test_run_audit_pipeline_writes_evidence_and_report(tmp_path: Path):
     assert result.path_a_report_path.exists()
     assert result.path_b_report_path.exists()
     assert result.audit_manifest_path.exists()
-    assert (tmp_path / "summary" / "source_process_credibility_summary.csv").exists()
-    assert (tmp_path / "summary" / "process_credibility_thresholds.csv").exists()
+    assert (tmp_path / "summary" / "source_audit_admissibility_summary.csv").exists()
+    assert (tmp_path / "summary" / "source_conditional_process_credibility_summary.csv").exists()
+    assert (tmp_path / "summary" / "credibility_thresholds.csv").exists()
 
     evidence = result.evidence
     assert evidence["vehicle_id"] == "liu_vehicle_valid"
@@ -85,10 +86,10 @@ def test_run_audit_pipeline_writes_evidence_and_report(tmp_path: Path):
     assert "# Traceable Battery Health Audit Report" in report
     assert "## 1. Vehicle and Scope" in report
     assert "## 9. Detailed Claim Trace" in report
+    assert "### Audit Admissibility" in report
     assert "### Process Credibility Summary" in report
     assert "Overall Process Credibility" in report
     assert "Overall Level" in report
-    assert "Gating Status" in report
     assert "Bottleneck Stage" in report
     assert "Top Reasons" in report
     assert "Triage Credibility Diagnostics" in report
@@ -122,7 +123,11 @@ def test_run_audit_pipeline_prefers_insufficient_evidence_for_bad_voltage_window
     assert "voltage_window_missing" in result.evidence["quality_flags"]
     assert result.path_b_report_path is not None
     assert result.path_b_report_path.exists()
-    assert "## 2. Case Status" in result.report_path.read_text(encoding="utf-8")
+    report = result.report_path.read_text(encoding="utf-8")
+    assert "## 2. Case Status" in report
+    assert "### Audit Admissibility" in report
+    assert "Audit blocked due to inadmissible evidence." in report
+    assert "### Process Credibility Summary" not in report
     assert result.evidence["agent_chain"]["triage_gate"]["decision_status"] == "block"
 
 

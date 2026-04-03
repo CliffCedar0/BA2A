@@ -260,34 +260,46 @@ Sample Scope: `10` aligned source samples, `30` reports total (`RF PathA=10`, `R
 | rf_saber_path_a | Random Forest (SABER) | 0.0250 | 0.9000 | 0.5333 |
 | rf_saber_path_b | Random Forest (SABER) | **0.5000** | **1.0000** | **1.0000** |
 
-## Table 18. Source Process Credibility
+## Table 18. Source Audit Admissibility
 
 Dataset: `Lu source benchmark, 1000 real source segments, no external LLM backend enabled`  
-Sample Scope: `1000` unique converted source segments evaluated with the process-credibility chain and source `credibility_profile.json`
+Sample Scope: `1000` unique converted source segments evaluated with the two-level credibility module (`audit_admissibility` + conditional `process_credibility`)
 
 | Metric | Value |
 | --- | --- |
 | Samples | 1000 |
 | Completed | 1000 |
 | Errors | 0 |
-| Mean Overall Process Credibility | 0.0455 |
+| Elapsed Seconds | 37.778 |
+| Pass | 65 |
+| Restricted | 0 |
+| Block | 935 |
+| Dominant Bottleneck Stage | `triage` (`935`) |
+| Top Block Reason 1 | `triage_block` (`935`) |
+| Top Block Reason 2 | `full_charge_missing` (`880`) |
+| Top Block Reason 3 | `voltage_window_missing` (`769`) |
+
+## Table 19. Source Conditional Process Credibility
+
+Dataset: `Lu source benchmark, conditional on audit-admissible samples only`  
+Sample Scope: `65` evaluable source samples (`pass + restricted` only; blocked samples excluded from credibility averaging)
+
+| Metric | Value |
+| --- | --- |
+| Evaluable Samples | 65 |
+| Source Batch Elapsed Seconds | 37.778 |
 | HIGH | 0 |
 | MEDIUM | 65 |
 | LOW | 0 |
-| BLOCKED | 935 |
-| Gating Pass | 0 |
-| Gating Restricted | 65 |
-| Gating Block | 935 |
-| Mean Triage Credibility | 0.0650 |
-| Mean Perception Credibility | 0.4545 |
-| Mean Computation Credibility | 0.3260 |
+| Mean Overall Credibility | 0.7000 |
+| Mean Perception Credibility | 0.9825 |
+| Mean Computation Credibility | 0.7000 |
 | Mean Audit Credibility | 1.0000 |
-| Dominant Bottleneck Stage | `triage` (`935`) |
-| Top Reason 1 | `triage_block` (`935`) |
-| Top Reason 2 | `full_charge_missing` (`880`) |
-| Top Reason 3 | `voltage_window_missing` (`769`) |
+| Dominant Bottleneck Stage | `computation` (`65`) |
+| Top Reason 1 | `evidence_fields_incomplete` (`65`) |
+| Top Reason 2 | `missing_key_metadata` (`65`) |
 
-## Table 19. Cross-Dataset Process Credibility
+## Table 20. Cross-Dataset Audit Admissibility
 
 Dataset: `Liu vin93 cross-dataset transfer, no external LLM backend enabled`  
 Sample Scope: `324` extracted target charging segments, `321` completed and `3` parsing failures, evaluated with the same source `credibility_profile.json`
@@ -297,19 +309,32 @@ Sample Scope: `324` extracted target charging segments, `321` completed and `3` 
 | Samples | 324 |
 | Completed | 321 |
 | Errors | 3 |
-| Mean Overall Process Credibility | 0.0000 |
-| HIGH | 0 |
-| MEDIUM | 0 |
-| LOW | 0 |
-| BLOCKED | 321 |
-| Gating Pass | 0 |
-| Gating Restricted | 0 |
-| Gating Block | 321 |
-| Mean Triage Credibility | 0.0000 |
-| Mean Perception Credibility | 0.4000 |
-| Mean Computation Credibility | 0.3000 |
-| Mean Audit Credibility | 1.0000 |
+| Elapsed Seconds | 19.020 |
+| Pass | 0 |
+| Restricted | 0 |
+| Block | 321 |
 | Dominant Bottleneck Stage | `triage` (`321`) |
-| Top Reason 1 | `triage_block` (`321`) |
-| Top Reason 2 | `charging_segment_missing` (`315`) |
-| Top Reason 3 | `triage_bottleneck` (`315`) |
+| Top Block Reason 1 | `triage_block` (`321`) |
+| Top Block Reason 2 | `charging_segment_missing` (`315`) |
+| Top Block Reason 3 | `voltage_window_missing` (`6`) |
+
+## Table 21. Cross-Dataset Conditional Process Credibility
+
+Dataset: `Liu vin93 cross-dataset transfer, conditional on audit-admissible samples only`
+
+| Metric | Value |
+| --- | --- |
+| Evaluable Samples | 0 |
+| Cross Batch Elapsed Seconds | 19.020 |
+| Interpretation | No target samples met audit admissibility under current evidence requirements. |
+
+## Table 22. Credibility vs Audit Validity
+
+Dataset: `Lu source benchmark, evaluable samples only`  
+Sample Scope: `65` audit-admissible source samples grouped by conditional process credibility level
+
+| Credibility Level | N | Grounding | Governance | Traceability | Decision-Use Consistency |
+| --- | --- | --- | --- | --- | --- |
+| HIGH | 0 | N/A | N/A | N/A | N/A |
+| MEDIUM | 65 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+| LOW | 0 | N/A | N/A | N/A | N/A |

@@ -1,0 +1,2 @@
+vehicle_id,evaluable,overall_score,overall_level,gating_status,bottleneck_stage,perception_score,computation_score,audit_score
+sample000731_car000_seg0232,False,,NOT_EVALUABLE,block,triage,0.995,0.65,1.0

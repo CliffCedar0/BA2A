@@ -76,13 +76,17 @@ def test_runtime_emits_process_credibility_and_profile_diagnostics(tmp_path: Pat
         )
     )
 
+    admissibility = result.evidence_package["audit_admissibility"]
     process = result.evidence_package["process_credibility"]
+    assert set(admissibility) == {"status", "reasons", "evidence_refs"}
+    assert admissibility["status"] in {"pass", "restricted", "block"}
     assert set(process) == {"summary", "triage", "perception", "computation", "audit"}
     summary = process["summary"]
+    assert summary["evaluable"] is True
     assert 0.0 <= summary["overall_score"] <= 1.0
-    assert summary["overall_level"] in {"HIGH", "MEDIUM", "LOW", "BLOCKED"}
-    assert summary["gating_status"] in {"pass", "restricted", "block"}
-    assert summary["bottleneck_stage"] in {"triage", "perception", "computation", "audit"}
+    assert summary["overall_level"] in {"HIGH", "MEDIUM", "LOW"}
+    assert summary["gating_status"] in {"pass", "restricted"}
+    assert summary["bottleneck_stage"] in {"perception", "computation", "audit"}
     assert len(summary["top_reasons"]) <= 3
     assert summary["profile_version"] == "test-v1"
     assert process["triage"]["status"] in {"pass", "restricted", "block"}
@@ -116,9 +120,13 @@ def test_blocked_triage_yields_blocked_process_credibility(tmp_path: Path):
         )
     )
 
+    admissibility = result.evidence_package["audit_admissibility"]
     process = result.evidence_package["process_credibility"]
+    assert admissibility["status"] == "block"
     assert process["triage"]["score"] == 0.0
-    assert process["summary"]["overall_level"] == "BLOCKED"
+    assert process["summary"]["evaluable"] is False
+    assert process["summary"]["overall_score"] is None
+    assert process["summary"]["overall_level"] == "NOT_EVALUABLE"
     assert process["summary"]["gating_status"] == "block"
 
 

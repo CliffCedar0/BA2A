@@ -165,6 +165,7 @@ def _sample_evidence() -> dict:
         "triggered_thresholds": [],
         "process_credibility": {
             "summary": {
+                "evaluable": True,
                 "overall_score": 0.45,
                 "overall_level": "LOW",
                 "gating_status": "restricted",
@@ -229,6 +230,18 @@ def _sample_evidence() -> dict:
                 "evidence_refs": ["claim_trace", "policy_context", "compliance_gaps"],
             },
         },
+        "audit_admissibility": {
+            "status": "restricted",
+            "reasons": [
+                "quality_flags_present",
+                "missing_metadata_with_compliance_gaps",
+            ],
+            "evidence_refs": [
+                "triage_gate.details",
+                "metadata_availability",
+                "compliance_gaps",
+            ],
+        },
     }
 
 
@@ -275,10 +288,10 @@ def test_constrained_report_contract_contains_required_sections_and_policy_field
         "- Why this matters:",
         "- What limits:",
         "**Why this report is restricted**",
+        "### Audit Admissibility",
         "### Process Credibility Summary",
         "- Overall Process Credibility:",
         "- Overall Level:",
-        "- Gating Status:",
         "- Bottleneck Stage:",
         "- Top Reasons:",
         "Triage Credibility Diagnostics",

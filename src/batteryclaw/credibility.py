@@ -65,28 +65,52 @@ def evaluate_process_credibility(
         expected_decision_use=expected_decision_use,
     )
 
+    audit_admissibility = {
+        "status": str(triage.get("status", triage_decision or "block")),
+        "reasons": list(triage.get("reasons", []) or []),
+        "evidence_refs": list(triage.get("evidence_refs", []) or []),
+    }
+
     stages = {
         "triage": triage,
         "perception": perception,
         "computation": computation,
         "audit": audit,
     }
-    stage_scores = {name: float(stage["score"]) for name, stage in stages.items()}
-    bottleneck_stage = min(stage_scores, key=stage_scores.get)
-    overall_score = round(stage_scores[bottleneck_stage], 4)
-    overall_level = credibility_level(overall_score)
     gating_status = _gating_status(triage_decision=triage_decision, stages=stages)
-    top_reasons = _process_top_reasons(bottleneck_stage=bottleneck_stage, stages=stages)
+    if triage_decision == "block":
+        bottleneck_stage = "triage"
+        top_reasons = _process_top_reasons(bottleneck_stage=bottleneck_stage, stages=stages)
+        summary = {
+            "evaluable": False,
+            "overall_score": None,
+            "overall_level": "NOT_EVALUABLE",
+            "gating_status": gating_status,
+            "bottleneck_stage": bottleneck_stage,
+            "top_reasons": top_reasons,
+            "profile_version": credibility_profile.get("profile_version") if credibility_profile else None,
+        }
+    else:
+        conditional_stage_scores = {
+            "perception": float(perception["score"]),
+            "computation": float(computation["score"]),
+            "audit": float(audit["score"]),
+        }
+        bottleneck_stage = min(conditional_stage_scores, key=conditional_stage_scores.get)
+        overall_score = round(conditional_stage_scores[bottleneck_stage], 4)
+        top_reasons = _process_top_reasons(bottleneck_stage=bottleneck_stage, stages=stages)
+        summary = {
+            "evaluable": True,
+            "overall_score": overall_score,
+            "overall_level": credibility_level(overall_score),
+            "gating_status": gating_status,
+            "bottleneck_stage": bottleneck_stage,
+            "top_reasons": top_reasons,
+            "profile_version": credibility_profile.get("profile_version") if credibility_profile else None,
+        }
 
-    summary = {
-        "overall_score": overall_score,
-        "overall_level": overall_level,
-        "gating_status": gating_status,
-        "bottleneck_stage": bottleneck_stage,
-        "top_reasons": top_reasons,
-        "profile_version": credibility_profile.get("profile_version") if credibility_profile else None,
-    }
     return {
+        "audit_admissibility": audit_admissibility,
         "summary": summary,
         "triage": triage,
         "perception": perception,

@@ -375,6 +375,8 @@ def run_audit_agent_runtime(
         expected_decision_use=expected_decision_use,
         credibility_profile=credibility_profile,
     )
+    audit_admissibility = dict(process_credibility.pop("audit_admissibility", {}) or {})
+    effective_evidence_package["audit_admissibility"] = audit_admissibility
     effective_evidence_package["process_credibility"] = process_credibility
 
     if constrained_report:
@@ -393,6 +395,8 @@ def run_audit_agent_runtime(
             expected_decision_use=expected_decision_use,
             credibility_profile=credibility_profile,
         )
+        audit_admissibility = dict(process_credibility.pop("audit_admissibility", {}) or {})
+        effective_evidence_package["audit_admissibility"] = audit_admissibility
         effective_evidence_package["process_credibility"] = process_credibility
 
     comparison = {
@@ -1010,6 +1014,7 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     pi = ep.get("prediction_interval", [])
     sce = ep.get("soh_change_event", {})
     mmo = ep.get("mechanism_model_outputs", {})
+    audit_admissibility = dict(ep.get("audit_admissibility", {}) or {})
     process_credibility = dict(ep.get("process_credibility", {}) or {})
     process_summary = dict(process_credibility.get("summary", {}) or {})
     triage_cred = dict(process_credibility.get("triage", {}) or {})
@@ -1653,18 +1658,35 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         L.append(f"- Active quality flags: {', '.join(f'`{f}`' for f in quality_flags)}")
     L.append("")
 
-    # ── 8a. Process Credibility Summary ──
-    L.append("### Process Credibility Summary")
-    L.append(f"- Overall Process Credibility: `{process_summary.get('overall_score', 'N/A')}`")
-    L.append(f"- Overall Level: `{process_summary.get('overall_level', 'N/A')}`")
-    L.append(f"- Gating Status: `{process_summary.get('gating_status', 'N/A')}`")
-    L.append(f"- Bottleneck Stage: `{process_summary.get('bottleneck_stage', 'N/A')}`")
-    top_reasons = list(process_summary.get("top_reasons", []) or [])
+    # ── 8a. Audit Admissibility ──
+    admissibility_status = str(audit_admissibility.get("status", process_summary.get("gating_status", "N/A")) or "N/A")
+    admissibility_reasons = list(audit_admissibility.get("reasons", []) or [])
+    L.append("### Audit Admissibility")
+    L.append(f"- Status: `{admissibility_status}`")
+    if admissibility_status == "block":
+        L.append("- Audit blocked due to inadmissible evidence.")
+    elif admissibility_status == "restricted":
+        L.append("- Audit proceeds in restricted mode because evidence is admissible but incomplete or condition-limited.")
+    else:
+        L.append("- Audit passed admissibility screening.")
     L.append(
-        "- Top Reasons: "
-        + ("; ".join(str(reason) for reason in top_reasons[:3]) if top_reasons else "No credibility reasons recorded.")
+        "- Reasons: "
+        + ("; ".join(str(reason) for reason in admissibility_reasons[:3]) if admissibility_reasons else "No admissibility reasons recorded.")
     )
     L.append("")
+
+    # ── 8b. Process Credibility Summary ──
+    if bool(process_summary.get("evaluable")):
+        L.append("### Process Credibility Summary")
+        L.append(f"- Overall Process Credibility: `{process_summary.get('overall_score', 'N/A')}`")
+        L.append(f"- Overall Level: `{process_summary.get('overall_level', 'N/A')}`")
+        L.append(f"- Bottleneck Stage: `{process_summary.get('bottleneck_stage', 'N/A')}`")
+        top_reasons = list(process_summary.get("top_reasons", []) or [])
+        L.append(
+            "- Top Reasons: "
+            + ("; ".join(str(reason) for reason in top_reasons[:3]) if top_reasons else "No credibility reasons recorded.")
+        )
+        L.append("")
 
     # ── 9. Detailed Claim Trace (auditable core) ──
     L.append("## 9. Detailed Claim Trace")

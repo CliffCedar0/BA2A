@@ -127,6 +127,9 @@ def _prepare_runtime_evidence(chain: AgentChainResult) -> dict[str, object]:
         "audit_mode": chain.audit.audit_mode,
         "path_a_input_mode": chain.audit.path_a_input_mode,
         "policy_routing_mode": chain.audit.policy_routing_mode,
+        "audit_admissibility": dict(
+            ((chain.audit.effective_evidence_package or {}).get("audit_admissibility", {}) or {})
+        ),
         "process_credibility": chain.audit.process_credibility,
     }
     return evidence
