@@ -1,2 +1,0 @@
-vehicle_id,evaluable,overall_score,overall_level,gating_status,bottleneck_stage,perception_score,computation_score,audit_score
-sample000199_car000_seg0076,True,0.7,MEDIUM,restricted,computation,0.99,0.7,1.0

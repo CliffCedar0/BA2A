@@ -1,2 +1,0 @@
-vehicle_id,evaluable,overall_score,overall_level,gating_status,bottleneck_stage,perception_score,computation_score,audit_score
-sample000158_car000_seg0067,False,,NOT_EVALUABLE,block,triage,0.99,0.7,1.0

@@ -1,2 +1,0 @@
-vehicle_id,audit_admissibility_status,audit_admissibility_reasons,gating_status,triage_score,triage_level
-sample000470_car000_seg0151,block,triage_block; full_charge_missing,block,0.0,BLOCKED
