@@ -1,0 +1,2 @@
+dataset,samples,completed,errors,pass,restricted,block,dominant_bottleneck_stage,dominant_bottleneck_count,top_block_reasons
+source,1000,1000,0,65,0,935,triage,935,"[{'reason': 'triage_block', 'count': 935}, {'reason': 'full_charge_missing', 'count': 880}, {'reason': 'voltage_window_missing', 'count': 769}]"

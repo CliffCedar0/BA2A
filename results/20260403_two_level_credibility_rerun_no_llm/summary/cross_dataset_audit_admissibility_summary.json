@@ -1,0 +1,25 @@
+{
+  "samples": 324,
+  "completed": 321,
+  "errors": 3,
+  "pass": 0,
+  "restricted": 0,
+  "block": 321,
+  "dominant_bottleneck_stage": "triage",
+  "dominant_bottleneck_count": 321,
+  "top_block_reasons": [
+    {
+      "reason": "triage_block",
+      "count": 321
+    },
+    {
+      "reason": "charging_segment_missing",
+      "count": 315
+    },
+    {
+      "reason": "voltage_window_missing",
+      "count": 6
+    }
+  ],
+  "elapsed_seconds": 19.02
+}

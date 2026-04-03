@@ -1,0 +1,25 @@
+{
+  "dataset": "source",
+  "samples": 1000,
+  "completed": 1000,
+  "errors": 0,
+  "pass": 65,
+  "restricted": 0,
+  "block": 935,
+  "dominant_bottleneck_stage": "triage",
+  "dominant_bottleneck_count": 935,
+  "top_block_reasons": [
+    {
+      "reason": "triage_block",
+      "count": 935
+    },
+    {
+      "reason": "full_charge_missing",
+      "count": 880
+    },
+    {
+      "reason": "voltage_window_missing",
+      "count": 769
+    }
+  ]
+}

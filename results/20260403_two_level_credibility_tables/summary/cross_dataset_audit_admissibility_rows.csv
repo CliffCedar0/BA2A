@@ -1,0 +1,2 @@
+dataset,samples,completed,errors,pass,restricted,block,dominant_bottleneck_stage,dominant_bottleneck_count,top_block_reasons
+cross_dataset,324,321,3,0,0,321,triage,321,"[{'reason': 'triage_block', 'count': 321}, {'reason': 'charging_segment_missing', 'count': 315}, {'reason': 'voltage_window_missing', 'count': 6}]"

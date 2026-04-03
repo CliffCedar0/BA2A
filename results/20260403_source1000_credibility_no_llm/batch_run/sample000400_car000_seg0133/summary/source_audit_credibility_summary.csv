@@ -1,2 +1,0 @@
-vehicle_id,credibility_score,credibility_level,gating_status,cr1_audit_consistency,cr2_degree_of_outlier_support,cr3_distribution_match_support,cr4_governance_validity
-sample000400_car000_seg0133,0.2,BLOCKED,block,1.0,1.0,1.0,1.0

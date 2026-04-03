@@ -1,0 +1,4 @@
+credibility_level,n,grounding,governance,traceability,decision_use_consistency
+HIGH,0,,,,
+MEDIUM,65,1.0,1.0,1.0,1.0
+LOW,0,,,,
