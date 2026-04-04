@@ -4,7 +4,7 @@ __pycache__/
 artifacts/
 *.pyc
 .claude/
-datasets/
-data/battery_dataset1.tar
-data/vin93.csv
-data/baticm
+.DS_Store
+datasets/archives/
+datasets/lu/battery_dataset1/.venv/
+datasets/lu/battery_dataset1/

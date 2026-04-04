@@ -77,7 +77,21 @@ export OPENAI_API_KEY=ollama
 
 ### 4.1 Lu source 数据集
 
-请先确认 Lu source 数据集位于以下目录：
+仓库同步到服务器后，Lu source 数据默认以压缩包形式放在：
+
+```text
+datasets/
+  lu/
+    battery_dataset1.tar.gz
+```
+
+第一次在服务器上使用前，请先解压：
+
+```bash
+tar -xzf datasets/lu/battery_dataset1.tar.gz -C datasets/lu/
+```
+
+解压后会得到：
 
 ```text
 datasets/
@@ -88,7 +102,7 @@ datasets/
         label.csv
 ```
 
-正式实验会用到这两个路径：
+正式实验实际使用的是这两个路径：
 
 - `datasets/lu/battery_dataset1/data`
 - `datasets/lu/battery_dataset1/label/label.csv`
