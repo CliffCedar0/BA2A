@@ -30,7 +30,7 @@ import pandas as pd
 
 warnings.filterwarnings("ignore")
 
-ROOT = Path("/Users/cliffcedar/Desktop/code/Battery_A2A_Framework")
+ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
@@ -38,8 +38,19 @@ if str(SRC) not in sys.path:
 from batteryclaw.pipeline import AuditRequest, run_audit_pipeline
 
 
-LU_DATA_DIR = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/data")
-LU_LABEL_CSV = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/label/label.csv")
+DEFAULT_DATA_ROOT = ROOT / "data" / "battery_dataset1.tar" / "battery_dataset1"
+LU_DATA_DIR = Path(
+    os.environ.get(
+        "BATTERYCLAW_LU_DATA_DIR",
+        str(DEFAULT_DATA_ROOT / "data"),
+    )
+).resolve()
+LU_LABEL_CSV = Path(
+    os.environ.get(
+        "BATTERYCLAW_LU_LABEL_CSV",
+        str(DEFAULT_DATA_ROOT / "label" / "label.csv"),
+    )
+).resolve()
 DEFAULT_CREDIBILITY_PROFILE = (
     ROOT / "results/20260403_source1000_credibility_no_llm/credibility_profile.json"
 )
@@ -135,6 +146,18 @@ def choose_sample_indices(total_count: int, sample_limit: int | None, seed: int 
         return list(range(total_count))
     rng = random.Random(seed)
     return sorted(rng.sample(range(total_count), sample_limit))
+
+
+def _parse_optional_sample_limit(raw: str | None) -> int | None:
+    if raw is None:
+        return None
+    raw = str(raw).strip()
+    if raw == "":
+        return None
+    value = int(raw)
+    if value <= 0:
+        raise ValueError("sample limit must be a positive integer when set")
+    return value
 
 
 def load_lu_pkl(filepath):
@@ -267,7 +290,7 @@ def extract_baticm_segments_from_frame(
 def sample_target_segments(
     records: list[dict[str, object]],
     *,
-    sample_limit: int = 1000,
+    sample_limit: int | None = None,
     per_vehicle_cap: int = 200,
     seed: int = 42,
 ) -> list[dict[str, object]]:
@@ -283,7 +306,7 @@ def sample_target_segments(
             rows = [rows[i] for i in sorted(rng.sample(range(len(rows)), per_vehicle_cap))]
         capped.extend(rows)
 
-    if len(capped) <= sample_limit:
+    if sample_limit is None or len(capped) <= sample_limit:
         return sorted(capped, key=lambda row: str(row["segment_id"]))
     chosen = sorted(rng.sample(range(len(capped)), sample_limit))
     return sorted((capped[i] for i in chosen), key=lambda row: str(row["segment_id"]))
@@ -435,7 +458,7 @@ def baticm_segment_to_liu_df(seg_df: pd.DataFrame, *, odometer_end_km: float) ->
     )
 
 
-def _train_source_models(sample_limit: int = 1000) -> tuple[dict[str, tuple[str, object, object, object]], np.ndarray, float]:
+def _train_source_models(sample_limit: int | None = None) -> tuple[dict[str, tuple[str, object, object, object]], np.ndarray, float]:
     from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
     from sklearn.gaussian_process import GaussianProcessRegressor
     from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel
@@ -459,7 +482,8 @@ def _train_source_models(sample_limit: int = 1000) -> tuple[dict[str, tuple[str,
     except Exception:
         pass
 
-    print(f"[source-train] loading Lu source data ({sample_limit} sampled segments)...", flush=True)
+    sample_scope = "full source dataset" if sample_limit is None else f"{sample_limit} sampled source segments"
+    print(f"[source-train] loading Lu source data ({sample_scope})...", flush=True)
     labels = pd.read_csv(LU_LABEL_CSV)
     label_map = dict(zip(labels["car"], labels["label"]))
     pkl_files = sorted(LU_DATA_DIR.glob("*.pkl"), key=lambda x: int(x.stem))
@@ -1092,16 +1116,24 @@ def run_baticm_audit_batch(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Cross-dataset transfer: Lu source -> BatICM target")
-    parser.add_argument("baticm_csv_dir", type=Path, help="Directory containing extracted BatICM vehicle CSV files.")
+    parser.add_argument("--baticm-csv-dir", type=Path, required=True, help="Directory containing extracted BatICM vehicle CSV files.")
+    parser.add_argument("--lu-data-dir", type=Path)
+    parser.add_argument("--lu-label-csv", type=Path)
     parser.add_argument(
         "--output-dir",
         type=Path,
         default=ROOT / "results/cross_dataset_baticm",
     )
-    parser.add_argument("--max-segments", type=int, default=1000)
+    parser.add_argument("--max-segments", type=int)
     parser.add_argument("--per-vehicle-cap", type=int, default=200)
     parser.add_argument("--credibility-profile-path", type=Path, default=DEFAULT_CREDIBILITY_PROFILE)
     args = parser.parse_args()
+
+    global LU_DATA_DIR, LU_LABEL_CSV
+    if args.lu_data_dir is not None:
+        LU_DATA_DIR = args.lu_data_dir.resolve()
+    if args.lu_label_csv is not None:
+        LU_LABEL_CSV = args.lu_label_csv.resolve()
 
     if not args.baticm_csv_dir.exists():
         raise SystemExit(f"BatICM CSV directory not found: {args.baticm_csv_dir}")
@@ -1113,7 +1145,8 @@ def main() -> None:
     print("=" * 90, flush=True)
     print("Cross-Dataset Evaluation: Train on Lu -> Test on BatICM", flush=True)
     print("=" * 90, flush=True)
-    models, X_source, source_odometer_median_km = _train_source_models(sample_limit=1000)
+    source_sample_limit = _parse_optional_sample_limit(os.environ.get("BATTERYCLAW_N_SAMPLES"))
+    models, X_source, source_odometer_median_km = _train_source_models(sample_limit=source_sample_limit)
 
     csv_files = sorted(args.baticm_csv_dir.glob("*.csv"))
     if not csv_files:
@@ -1179,10 +1212,11 @@ def main() -> None:
 
     payload = {
         "experiment": "cross_dataset_lu_to_baticm",
-        "train_dataset": "Lu et al. (battery_dataset1, 1000 sampled segments)",
+        "train_dataset": f"Lu et al. (battery_dataset1, {len(X_source)} source segments)",
         "test_dataset": "BatICM extracted vehicle CSVs (external target, no labels)",
         "target_vehicle_count": len({row["vehicle_id"] for row in selected_segments}),
         "test_segments": len(selected_segments),
+        "target_max_segments": args.max_segments,
         "timestamp": datetime.now().isoformat(),
         "results": results,
         "predictions": predictions,

@@ -355,21 +355,75 @@ SABER is an **audit-oriented wrapper with integrated 3-head ensemble**. Its valu
 - **Leakage prevention**: `max_mileage` from train vehicles only; manifests in `results/split_manifest.json`
 - **Cross-dataset**: Liu et al. vin93.csv (1 vehicle, 96 cells, 1.2M rows) for external transfer analysis
 
+## Environment Setup
+
+### Option 1: Conda (Recommended)
+
+```bash
+# Create dedicated conda environment
+conda create -n BatteryA2A python=3.10 -y
+conda activate BatteryA2A
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Install project in editable mode
+pip install -e .
+
+# macOS only: XGBoost requires libomp
+brew install libomp
+```
+
+### Option 2: pip only
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+pip install -e .
+```
+
+### LLM Setup (for audit reports)
+
+The audit layer uses a local LLM via [Ollama](https://ollama.ai):
+
+```bash
+# Install Ollama, then pull the model
+ollama pull qwen3:8b
+
+# Set environment variables
+export BATTERYCLAW_LLM_BACKEND=openai
+export BATTERYCLAW_LLM_MODEL=qwen3:8b
+export OPENAI_API_KEY=ollama
+export OPENAI_BASE_URL=http://localhost:11434/v1
+```
+
+### Verify Installation
+
+```bash
+conda activate BatteryA2A
+python -c "from batteryclaw.prediction_skill import ThreeHeadPredictionSkill; print('OK')"
+```
+
 ## Quick Start
 
 ```bash
-pip install -e .
+conda activate BatteryA2A
 
-# Full evaluation with LLM audit
-export BATTERYCLAW_LLM_BACKEND=openai BATTERYCLAW_LLM_MODEL=qwen3:8b
-export OPENAI_API_KEY=ollama OPENAI_BASE_URL=http://localhost:11434/v1
+# Full evaluation with LLM audit (1000 segments, ~20 min)
 python scripts/a2a_vs_standalone.py
 
-# Skip LLM audit (faster)
+# Skip LLM audit (faster, ~3 min)
 SKIP_LLM=1 python scripts/a2a_vs_standalone.py
 
-# Cross-dataset transfer analysis
+# Cross-dataset transfer (Lu → Liu vin93)
 python scripts/cross_dataset_eval.py
+
+# Robustness evaluation (4 scenarios × 3 seeds, ~60 min with LLM)
+python scripts/robustness_eval.py
+
+# Jupyter notebook (interactive, all experiments)
+cd notebooks && jupyter notebook SABER_Full_Pipeline.ipynb
 ```
 
 ## Repository Layout

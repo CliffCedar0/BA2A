@@ -59,8 +59,19 @@ def choose_sample_indices(total_count: int, sample_limit: int | None, seed: int 
 
 # ── Config ──
 N_SAMPLES = _parse_optional_sample_limit(os.environ.get("BATTERYCLAW_N_SAMPLES"))
-DATA_DIR = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/data")
-LABEL_CSV = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/label/label.csv")
+DEFAULT_DATA_ROOT = Path(__file__).resolve().parent.parent / "data" / "battery_dataset1.tar" / "battery_dataset1"
+DATA_DIR = Path(
+    os.environ.get(
+        "BATTERYCLAW_LU_DATA_DIR",
+        str(DEFAULT_DATA_ROOT / "data"),
+    )
+).resolve()
+LABEL_CSV = Path(
+    os.environ.get(
+        "BATTERYCLAW_LU_LABEL_CSV",
+        str(DEFAULT_DATA_ROOT / "label" / "label.csv"),
+    )
+).resolve()
 OUTPUT_DIR = Path(os.environ.get("BATTERYCLAW_SOURCE_OUTPUT_DIR", "/tmp/batteryclaw-saber-comparison")).resolve()
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 PROJECT_RESULTS_DIR = Path(

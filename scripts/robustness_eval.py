@@ -32,6 +32,18 @@ import pandas as pd
 
 warnings.filterwarnings("ignore")
 
+
+def _parse_optional_case_limit(raw: str | None, *, default: int | None = None) -> int | None:
+    if raw is None:
+        return default
+    raw = str(raw).strip().lower()
+    if raw in {"", "none", "all"}:
+        return None
+    value = int(raw)
+    if value <= 0:
+        raise ValueError("robustness llm max cases must be positive when set")
+    return value
+
 # ── path setup ──
 PROJ_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJ_ROOT / "src"))
@@ -101,7 +113,10 @@ N_SEEDS = 3
 SEEDS = [42, 123, 7]
 CORRUPTION_FRAC = 0.2
 MISSINGNESS_FRAC = 0.2
-LLM_AUDIT_N_VEHICLES = 5
+LLM_AUDIT_N_VEHICLES = _parse_optional_case_limit(
+    os.environ.get("BATTERYCLAW_ROBUSTNESS_LLM_MAX_CASES"),
+    default=5,
+)
 ROBUSTNESS_ONLY_SABER = os.environ.get("BATTERYCLAW_ROBUSTNESS_ONLY_SABER", "1") not in {"0", "false", "False"}
 SKIP_ROBUSTNESS_AUDIT = os.environ.get("BATTERYCLAW_SKIP_ROBUSTNESS_AUDIT", "").strip().lower() in {
     "1",
@@ -758,9 +773,10 @@ def main():
                     m_tab = extras["m_tab"]
                     s_tab = extras["s_tab"]
 
-                    # Build evidence packages for LLM_AUDIT_N_VEHICLES vehicles
+                    audit_case_limit = len(test) if LLM_AUDIT_N_VEHICLES is None else min(LLM_AUDIT_N_VEHICLES, len(test))
+                    # Build evidence packages for the requested robustness audit scope
                     evidence_pkgs = []
-                    for i in range(min(LLM_AUDIT_N_VEHICLES, len(test))):
+                    for i in range(audit_case_limit):
                         ep = build_evidence_package(
                             test[i], y_pred_audit[i], y_std_audit[i],
                             saber_model_name.replace("(SABER)", "").lower().strip(),
@@ -770,7 +786,7 @@ def main():
 
                     # Run LLM audit
                     audit_res = run_llm_audit(
-                        evidence_pkgs, n_audit=LLM_AUDIT_N_VEHICLES,
+                        evidence_pkgs, n_audit=audit_case_limit,
                         retrieval_index=retrieval_index, policy_corpus=policy_corpus)
                     llm_audit_results[scen][saber_model_name] = audit_res
                     n_ok = sum(1 for r in audit_res if "error" not in r)

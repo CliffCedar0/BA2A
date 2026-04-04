@@ -26,9 +26,25 @@ from xgboost import XGBRegressor
 import torch, torch.nn as nn
 
 # ── Data paths ──
-DATA_DIR = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/data")
-LABEL_CSV = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/label/label.csv")
-LIU_CSV = Path("/Users/cliffcedar/Desktop/code/data/vin93.csv")
+DEFAULT_DATA_ROOT = Path(__file__).resolve().parent.parent / "data" / "battery_dataset1.tar" / "battery_dataset1"
+DATA_DIR = Path(
+    os.environ.get(
+        "BATTERYCLAW_LU_DATA_DIR",
+        str(DEFAULT_DATA_ROOT / "data"),
+    )
+).resolve()
+LABEL_CSV = Path(
+    os.environ.get(
+        "BATTERYCLAW_LU_LABEL_CSV",
+        str(DEFAULT_DATA_ROOT / "label" / "label.csv"),
+    )
+).resolve()
+LIU_CSV = Path(
+    os.environ.get(
+        "BATTERYCLAW_LIU_CSV",
+        str(Path(__file__).resolve().parent.parent / "data" / "vin93.csv"),
+    )
+).resolve()
 
 # ── Data loading ──
 def load_pkl(fp):
@@ -54,9 +70,11 @@ def extract_features(arr, meta, max_mileage):
     soh=max(0.5,min(1.0, 1.0-(mil/max(max_mileage,1))*0.15-min(imb,0.2)*1.5-lab*0.10+min(cah,5)/5*0.05))
     return raw, mech, soh, int(meta["car"])
 
-def load_lu(n=None):
-    labels=pd.read_csv(LABEL_CSV); lmap=dict(zip(labels["car"],labels["label"]))
-    pkls=sorted(DATA_DIR.glob("*.pkl"),key=lambda x:int(x.stem))
+def load_lu(n=None, data_dir=None, label_csv=None):
+    data_dir = Path(data_dir).resolve() if data_dir is not None else DATA_DIR
+    label_csv = Path(label_csv).resolve() if label_csv is not None else LABEL_CSV
+    labels=pd.read_csv(label_csv); lmap=dict(zip(labels["car"],labels["label"]))
+    pkls=sorted(data_dir.glob("*.pkl"),key=lambda x:int(x.stem))
     if n is None or n >= len(pkls):
         indices=list(range(len(pkls)))
     else:
@@ -78,8 +96,9 @@ def load_lu(n=None):
     tr=np.array([c in tr_c for c in Ca]); va=np.array([c in va_c for c in Ca]); te=np.array([c in te_c for c in Ca])
     return Xh,Xr,Xm,Y,tr,va,te,mm
 
-def load_liu():
-    liu=pd.read_csv(LIU_CSV); ch=liu[liu["chargestatus"]==1].copy().sort_values("terminaltime")
+def load_liu(csv_path=None):
+    csv_path = Path(csv_path).resolve() if csv_path is not None else LIU_CSV
+    liu=pd.read_csv(csv_path); ch=liu[liu["chargestatus"]==1].copy().sort_values("terminaltime")
     ts=ch["terminaltime"].values; gaps=np.where(np.diff(ts)>300)[0]+1
     starts=np.concatenate([[0],gaps]); ends=np.concatenate([gaps,[len(ts)]])
     Xr,Xm=[],[]
@@ -217,7 +236,9 @@ def main():
     print("="*110, flush=True)
 
     # ── Load ──
-    t0=time.time(); Xh,Xr,Xm,Y,tr,va,te,mm=load_lu(1000); load_lu_t=time.time()-t0
+    sample_limit_raw = os.environ.get("BATTERYCLAW_N_SAMPLES", "").strip()
+    sample_limit = int(sample_limit_raw) if sample_limit_raw else None
+    t0=time.time(); Xh,Xr,Xm,Y,tr,va,te,mm=load_lu(sample_limit); load_lu_t=time.time()-t0
     sel=feat_select(Xh[tr],Y[tr]); nsel=int(sel.sum())
     print(f"\n[Lu] {tr.sum()} train / {va.sum()} val / {te.sum()} test | {nsel}/21 features | {load_lu_t:.1f}s", flush=True)
 

@@ -13,6 +13,7 @@ This script:
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import pickle
@@ -49,17 +50,40 @@ def choose_sample_indices(total_count: int, sample_limit: int | None, seed: int 
 
 
 # ── Config ──
-LU_DATA_DIR = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/data")
-LU_LABEL_CSV = Path("/Users/cliffcedar/Desktop/code/data/battery_dataset1.tar/battery_dataset1/label/label.csv")
-LIU_CSV = Path("/Users/cliffcedar/Desktop/code/data/vin93.csv")
+DEFAULT_DATA_ROOT = Path(__file__).resolve().parent.parent / "data" / "battery_dataset1.tar" / "battery_dataset1"
+LU_DATA_DIR = Path(
+    os.environ.get(
+        "BATTERYCLAW_LU_DATA_DIR",
+        str(DEFAULT_DATA_ROOT / "data"),
+    )
+).resolve()
+LU_LABEL_CSV = Path(
+    os.environ.get(
+        "BATTERYCLAW_LU_LABEL_CSV",
+        str(DEFAULT_DATA_ROOT / "label" / "label.csv"),
+    )
+).resolve()
+LIU_CSV = Path(
+    os.environ.get(
+        "BATTERYCLAW_LIU_CSV",
+        str(Path(__file__).resolve().parent.parent / "data" / "vin93.csv"),
+    )
+).resolve()
 OUTPUT_DIR = Path(
     os.environ.get(
         "BATTERYCLAW_CROSS_OUTPUT_DIR",
-        "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/cross_dataset",
+        str(Path(__file__).resolve().parent.parent / "results" / "cross_dataset"),
     )
 ).resolve()
 LU_SAMPLE_LIMIT = _parse_optional_sample_limit(os.environ.get("BATTERYCLAW_N_SAMPLES"))
+CROSS_MAX_SEGMENTS = _parse_optional_sample_limit(os.environ.get("BATTERYCLAW_CROSS_MAX_SEGMENTS"))
 SKIP_CROSS_AUDIT = os.environ.get("BATTERYCLAW_SKIP_CROSS_AUDIT", "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+EXPORT_FULL_CROSS_AUDITS = os.environ.get("BATTERYCLAW_EXPORT_FULL_CROSS_AUDITS", "").strip().lower() in {
     "1",
     "true",
     "yes",
@@ -198,7 +222,7 @@ def construct_soh_proxy(mileage, imbalance, label, max_mileage, charge_ah=5.0):
 # Part 2: Extract charging segments from Liu vin93.csv
 # ═══════════════════════════════════════════════════════════════════════════
 
-def extract_liu_segments(csv_path, max_segments=200, min_rows=20):
+def extract_liu_segments(csv_path, max_segments=None, min_rows=20):
     """Extract charging segments from Liu vin93.csv."""
     print(f"  Loading Liu vin93.csv...")
     df = pd.read_csv(csv_path)
@@ -220,7 +244,7 @@ def extract_liu_segments(csv_path, max_segments=200, min_rows=20):
         if len(seg) < min_rows:
             continue
         segments.append(seg)
-        if len(segments) >= max_segments:
+        if max_segments is not None and len(segments) >= max_segments:
             break
 
     print(f"  Extracted {len(segments)} charging segments (>={min_rows} rows)")
@@ -322,11 +346,42 @@ def compute_metrics(y_true, y_pred):
     return {"MAPE_%": round(mape, 4), "RMSE": round(rmse, 6), "Max_AE": round(max_ae, 6)}
 
 
-def main():
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Cross-dataset transfer: Lu source -> Liu vin93 target")
+    parser.add_argument("--lu-data-dir", type=Path)
+    parser.add_argument("--lu-label-csv", type=Path)
+    parser.add_argument("--liu-csv", type=Path)
+    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--cross-max-segments", type=int)
+    parser.add_argument("--skip-cross-audit", action="store_true")
+    parser.add_argument("--export-full-cross-audits", action="store_true")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None):
+    global LU_DATA_DIR, LU_LABEL_CSV, LIU_CSV, OUTPUT_DIR, CROSS_MAX_SEGMENTS, SKIP_CROSS_AUDIT, EXPORT_FULL_CROSS_AUDITS
+
+    args = parse_args(argv)
+    if args.lu_data_dir is not None:
+        LU_DATA_DIR = args.lu_data_dir.resolve()
+    if args.lu_label_csv is not None:
+        LU_LABEL_CSV = args.lu_label_csv.resolve()
+    if args.liu_csv is not None:
+        LIU_CSV = args.liu_csv.resolve()
+    if args.output_dir is not None:
+        OUTPUT_DIR = args.output_dir.resolve()
+    if args.cross_max_segments is not None:
+        CROSS_MAX_SEGMENTS = args.cross_max_segments
+    if args.skip_cross_audit:
+        SKIP_CROSS_AUDIT = True
+    if args.export_full_cross_audits:
+        EXPORT_FULL_CROSS_AUDITS = True
+
     t_total = time.time()
     t_train_phase = time.time()
     print("=" * 90)
-    print("Cross-Dataset Evaluation: Train on Lu → Test on Liu (vin93)")
+    source_scope = "full source dataset" if LU_SAMPLE_LIMIT is None else f"{LU_SAMPLE_LIMIT} sampled source segments"
+    print(f"Cross-Dataset Evaluation: Train on Lu ({source_scope}) → Test on Liu (vin93)")
     print("=" * 90)
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -684,7 +739,7 @@ def main():
     # ── Step 4: Extract Liu test segments ──
     t_validation_phase = time.time()
     print("\n[4/6] Extracting Liu vin93 charging segments...")
-    liu_segments = extract_liu_segments(LIU_CSV, max_segments=1000, min_rows=20)
+    liu_segments = extract_liu_segments(LIU_CSV, max_segments=CROSS_MAX_SEGMENTS, min_rows=20)
 
     X_liu_all = []
     liu_metas = []
@@ -848,7 +903,8 @@ def main():
         predictor_bundles.append(bundle)
 
     # ── Step 6: LLM Audit on Liu segments ──
-    print("\n[6/6] Running LLM audit on Liu segments (5 reports)...")
+    audit_scope_text = "all target segments" if EXPORT_FULL_CROSS_AUDITS else "5 representative reports"
+    print(f"\n[6/6] Running LLM audit on Liu segments ({audit_scope_text})...")
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
     llm_reports = []
@@ -865,21 +921,23 @@ def main():
 
     if not SKIP_CROSS_AUDIT and llm_available:
         rf_saber_preds = np.array(predictions[PRIMARY_SABER_TRANSFER_MODEL])
-        # Pick 5 diverse segments: Case A (high SOH), B (mid), C (low), D (lowest), E (mid-alt)
         sorted_idx = np.argsort(rf_saber_preds)
-        audit_indices = [
-            sorted_idx[-1],                    # Case A: highest SOH (in-protocol, high quality)
-            sorted_idx[len(sorted_idx)//2],    # Case B: mid SOH (mild domain shift)
-            sorted_idx[len(sorted_idx)//4],    # Case C: lower SOH (severe domain shift)
-            sorted_idx[0],                     # Case D: lowest SOH (potential refusal)
-            sorted_idx[3*len(sorted_idx)//4],  # Case E: upper-mid SOH
-        ]
+        if EXPORT_FULL_CROSS_AUDITS:
+            audit_indices = list(range(len(rf_saber_preds)))
+        else:
+            audit_indices = [
+                sorted_idx[-1],
+                sorted_idx[len(sorted_idx)//2],
+                sorted_idx[len(sorted_idx)//4],
+                sorted_idx[0],
+                sorted_idx[3*len(sorted_idx)//4],
+            ]
 
         for i, idx in enumerate(audit_indices):
             meta = liu_metas[idx]
             soh = rf_saber_preds[idx]
             feat = X_liu[idx]
-            print(f"  LLM audit {i+1}/5: segment {idx} (SOH={soh:.4f})")
+            print(f"  LLM audit {i+1}/{len(audit_indices)}: segment {idx} (SOH={soh:.4f})")
 
             # Build fully enriched evidence package
             aleatoric = round(abs(soh - rf_saber_preds.mean()) * 0.3, 6)
@@ -988,10 +1046,11 @@ def main():
     # ── Save ──
     output = {
         "experiment": "cross_dataset_lu_to_liu",
-        "train_dataset": f"Lu et al. (battery_dataset1, {len(indices)} sampled segments)",
+        "train_dataset": f"Lu et al. (battery_dataset1, {len(indices)} source segments)",
         "test_dataset": "Liu et al. (vin93.csv, single vehicle, 96 cells)",
         "source_sample_count": len(indices),
         "test_segments": len(X_liu),
+        "cross_max_segments": CROSS_MAX_SEGMENTS,
         "timestamp": datetime.now().isoformat(),
         "results": results,
         "predictions": predictions,

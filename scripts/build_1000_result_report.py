@@ -9,16 +9,16 @@ from pathlib import Path
 from typing import Iterable
 
 
-ROOT = Path("/Users/cliffcedar/Desktop/code/Battery_A2A_Framework")
+ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "results"
-REPORT_ROOT = RESULTS / "1000_result"
+REPORT_ROOT = RESULTS / "experiment_report"
 DEFAULT_SOURCE_JSON = RESULTS / "a2a_vs_standalone.json"
 DEFAULT_CROSS_JSON = RESULTS / "cross_dataset" / "cross_dataset_results.json"
 DEFAULT_ROBUST_JSON = RESULTS / "robustness_20pct_eval" / "robustness_eval.json"
 DEFAULT_SOURCE_TIMING_JSON = RESULTS / "source_timing_summary.json"
 DEFAULT_CROSS_TIMING_JSON = RESULTS / "cross_dataset" / "cross_timing_summary.json"
 DEFAULT_FULL_TIMING_JSON = RESULTS / "timing" / "full_timing.json"
-DEFAULT_REPORT_TITLE = "1000 Result Report"
+DEFAULT_REPORT_TITLE = "Experiment Report"
 
 def load_json(path: Path) -> dict:
     return json.loads(path.read_text())
@@ -186,7 +186,7 @@ def appendixed_tables(report_text: str, title: str) -> str:
         else:
             rewritten.append(line)
     output = "\n".join(rewritten)
-    output = output.replace(f"# {title}", "# 1000 Result Appendix Tables", 1)
+    output = output.replace(f"# {title}", "# Experiment Appendix Tables", 1)
     return output
 
 
@@ -667,8 +667,8 @@ def main() -> None:
     full_timing_json = _resolve_path(args.full_timing_json, DEFAULT_FULL_TIMING_JSON)
     report_root = _resolve_path(args.report_root, REPORT_ROOT)
     summary_dir = _resolve_path(args.summary_dir, report_root / "summary")
-    report_md = _resolve_path(args.report_path, report_root / "1000_result_report.md")
-    appendix_md = _resolve_path(args.appendix_path, report_root / "1000_result_appendix_tables.md")
+    report_md = _resolve_path(args.report_path, report_root / "experiment_report.md")
+    appendix_md = _resolve_path(args.appendix_path, report_root / "experiment_appendix_tables.md")
 
     source = load_json(source_json)
     cross = load_json(cross_json)
