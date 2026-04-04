@@ -1,2 +1,0 @@
-dataset,evaluable_samples,overall_level_counts,mean_overall_credibility,mean_perception_credibility,mean_computation_credibility,mean_audit_credibility,dominant_bottleneck_stage,top_reasons
-source,65,{'MEDIUM': 65},0.7,0.9825,0.7,1.0,computation,"[{'reason': 'evidence_fields_incomplete', 'count': 65}, {'reason': 'missing_key_metadata', 'count': 65}]"
