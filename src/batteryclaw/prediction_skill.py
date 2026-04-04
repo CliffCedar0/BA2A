@@ -15,6 +15,8 @@ import torch.nn as nn
 from sklearn.linear_model import Ridge
 from sklearn.preprocessing import StandardScaler
 
+from .runtime_config import configure_torch_cpu_threads, resolve_torch_device
+
 
 # ---------------------------------------------------------------------------
 # Sequence CNN (Head C)
@@ -35,16 +37,18 @@ def _train_torch_ensemble(build_fn, X: np.ndarray, y: np.ndarray,
                            epochs: int = 150, n_ens: int = 3,
                            lr: float = 5e-4):
     """Train a small ensemble of PyTorch models. Returns (models_list, scaler)."""
+    configure_torch_cpu_threads(torch)
+    device = resolve_torch_device(torch)
     scaler = StandardScaler().fit(X)
     X_s = scaler.transform(X)
     models = []
     for seed in range(n_ens):
         torch.manual_seed(seed)
         np.random.seed(seed)
-        m = build_fn()
+        m = build_fn().to(device)
         opt = torch.optim.Adam(m.parameters(), lr=lr, weight_decay=1e-4)
-        X_t = torch.tensor(X_s, dtype=torch.float32)
-        y_t = torch.tensor(y, dtype=torch.float32).unsqueeze(-1)
+        X_t = torch.tensor(X_s, dtype=torch.float32, device=device)
+        y_t = torch.tensor(y, dtype=torch.float32, device=device).unsqueeze(-1)
         m.train()
         for _ in range(epochs):
             opt.zero_grad()
@@ -58,12 +62,16 @@ def _train_torch_ensemble(build_fn, X: np.ndarray, y: np.ndarray,
 
 def _predict_torch_ensemble(models, scaler, X: np.ndarray):
     """Predict with a torch ensemble. Returns (mean_pred, std_pred)."""
+    configure_torch_cpu_threads(torch)
+    device = resolve_torch_device(torch)
     X_s = scaler.transform(X)
+    X_t = torch.tensor(X_s, dtype=torch.float32, device=device)
     preds = []
     for m in models:
+        m = m.to(device)
         m.eval()
         with torch.no_grad():
-            p = m(torch.tensor(X_s, dtype=torch.float32)).squeeze(-1).numpy()
+            p = m(X_t).squeeze(-1).detach().cpu().numpy()
             preds.append(p)
     return np.mean(preds, axis=0), np.std(preds, axis=0)
 

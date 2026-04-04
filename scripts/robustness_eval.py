@@ -48,6 +48,13 @@ def _parse_optional_case_limit(raw: str | None, *, default: int | None = None) -
 PROJ_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJ_ROOT / "src"))
 
+from batteryclaw.runtime_config import (
+    apply_numeric_thread_env_defaults,
+    configure_torch_cpu_threads,
+    get_rf_n_jobs,
+    get_xgb_n_jobs,
+)
+
 # ── env vars for LLM ──
 os.environ["BATTERYCLAW_LLM_BACKEND"] = "openai"
 os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "qwen2.5:7b")
@@ -56,15 +63,7 @@ os.environ.setdefault("OPENAI_API_KEY", "ollama")
 os.environ.setdefault("OPENAI_BASE_URL", "http://localhost:11434/v1")
 
 # ── runtime threading guard ──
-THREAD_ENV_VARS = {
-    "OMP_NUM_THREADS": "1",
-    "OPENBLAS_NUM_THREADS": "1",
-    "MKL_NUM_THREADS": "1",
-    "VECLIB_MAXIMUM_THREADS": "1",
-    "NUMEXPR_NUM_THREADS": "1",
-}
-for _k, _v in THREAD_ENV_VARS.items():
-    os.environ.setdefault(_k, _v)
+THREAD_ENV_VARS = apply_numeric_thread_env_defaults()
 
 # ── output dir ──
 OUTPUT_DIR = Path(
@@ -103,8 +102,7 @@ from batteryclaw.robustness_metrics import compute_robustness_summary
 
 try:
     import torch
-    torch.set_num_threads(1)
-    torch.set_num_interop_threads(1)
+    configure_torch_cpu_threads(torch)
 except Exception:
     pass
 
@@ -181,7 +179,7 @@ def build_hybrid(X_raw, X_saber, mech_idx):
 
 def _subprocess_env() -> dict[str, str]:
     env = os.environ.copy()
-    env.update(THREAD_ENV_VARS)
+    apply_numeric_thread_env_defaults(env)
     return env
 
 
@@ -417,7 +415,7 @@ def train_and_eval_standalone(name, X_train, y_train, X_test, y_test, n_raw):
         preds = predict_sklearn(m, s, X_test)
     elif name == "RF":
         m, s = train_sklearn(RandomForestRegressor, X_train, y_train,
-                              n_estimators=200, max_depth=8, random_state=42)
+                              n_estimators=200, max_depth=8, random_state=42, n_jobs=get_rf_n_jobs())
         preds = predict_sklearn(m, s, X_test)
     elif name == "GPR":
         k = ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01)
@@ -429,7 +427,7 @@ def train_and_eval_standalone(name, X_train, y_train, X_test, y_test, n_raw):
         m, s = train_sklearn(XGBRegressor, X_train, y_train,
                               n_estimators=500, max_depth=6, learning_rate=0.03,
                               subsample=0.8, colsample_bytree=0.8, random_state=42,
-                              n_jobs=1, verbosity=0)
+                              n_jobs=get_xgb_n_jobs(), verbosity=0)
         preds = predict_sklearn(m, s, X_test)
     elif name == "CNN":
         ms, s = train_torch_ensemble(lambda: build_cnn(n=n_raw), X_train, y_train, epochs=200)
@@ -474,15 +472,15 @@ def train_and_eval_saber(name, X_hybrid_train, X_hybrid_test, y_train, y_test,
     BACKBONE_MAP = {
         "SVR(SABER)": (SVR, {"kernel": "rbf", "C": 50.0, "epsilon": 0.002, "gamma": "scale"}),
         "RF(SABER)": (RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "random_state": 42,
-                                                "min_samples_leaf": 2, "min_samples_split": 4}),
+                                                "min_samples_leaf": 2, "min_samples_split": 4, "n_jobs": get_rf_n_jobs()}),
         "GB(SABER)": (GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03,
                                                     "subsample": 0.8, "random_state": 42, "min_samples_leaf": 3}),
         "XGB(SABER)": (XGBRegressor, {"n_estimators": 500, "max_depth": 6, "learning_rate": 0.03,
                                         "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42,
-                                        "n_jobs": 1, "verbosity": 0}),
+                                        "n_jobs": get_xgb_n_jobs(), "verbosity": 0}),
         "GPR(SABER)": (GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01),
                                                     "n_restarts_optimizer": 3, "alpha": 1e-6}),
-        "LSTM(SABER)": (RandomForestRegressor, {"n_estimators": 10, "random_state": 42}),
+        "LSTM(SABER)": (RandomForestRegressor, {"n_estimators": 10, "random_state": 42, "n_jobs": get_rf_n_jobs()}),
     }
 
     if name not in BACKBONE_MAP:
@@ -557,7 +555,7 @@ def main():
     X_hybrid_test  = build_hybrid(X_raw_test, X_saber_test, mech_idx)
 
     m_rf_fs, s_rf_fs = train_sklearn(RandomForestRegressor, X_hybrid_train, y_train,
-                                      n_estimators=300, max_depth=10, random_state=42)
+                                      n_estimators=300, max_depth=10, random_state=42, n_jobs=get_rf_n_jobs())
     importance = m_rf_fs.feature_importances_
     selected_mask = importance >= 0.005
     n_sel = int(selected_mask.sum())

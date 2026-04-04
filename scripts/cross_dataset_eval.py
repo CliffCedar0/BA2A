@@ -29,6 +29,11 @@ import pandas as pd
 
 warnings.filterwarnings("ignore")
 
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
 
 def _parse_optional_sample_limit(raw: str | None) -> int | None:
     if raw is None:
@@ -50,7 +55,7 @@ def choose_sample_indices(total_count: int, sample_limit: int | None, seed: int 
 
 
 # ── Config ──
-DEFAULT_DATA_ROOT = Path(__file__).resolve().parent.parent / "data" / "battery_dataset1.tar" / "battery_dataset1"
+DEFAULT_DATA_ROOT = ROOT / "data" / "battery_dataset1.tar" / "battery_dataset1"
 LU_DATA_DIR = Path(
     os.environ.get(
         "BATTERYCLAW_LU_DATA_DIR",
@@ -66,13 +71,13 @@ LU_LABEL_CSV = Path(
 LIU_CSV = Path(
     os.environ.get(
         "BATTERYCLAW_LIU_CSV",
-        str(Path(__file__).resolve().parent.parent / "data" / "vin93.csv"),
+        str(ROOT / "data" / "vin93.csv"),
     )
 ).resolve()
 OUTPUT_DIR = Path(
     os.environ.get(
         "BATTERYCLAW_CROSS_OUTPUT_DIR",
-        str(Path(__file__).resolve().parent.parent / "results" / "cross_dataset"),
+        str(ROOT / "results" / "cross_dataset"),
     )
 ).resolve()
 LU_SAMPLE_LIMIT = _parse_optional_sample_limit(os.environ.get("BATTERYCLAW_N_SAMPLES"))
@@ -90,10 +95,19 @@ EXPORT_FULL_CROSS_AUDITS = os.environ.get("BATTERYCLAW_EXPORT_FULL_CROSS_AUDITS"
     "on",
 }
 
+from batteryclaw.runtime_config import (
+    apply_numeric_thread_env_defaults,
+    configure_torch_cpu_threads,
+    get_rf_n_jobs,
+    get_xgb_n_jobs,
+    resolve_torch_device,
+)
+
 os.environ["BATTERYCLAW_LLM_BACKEND"] = "openai"
 os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "qwen2.5:7b")
 os.environ.setdefault("OPENAI_API_KEY", "ollama")
 os.environ.setdefault("OPENAI_BASE_URL", "http://localhost:11434/v1")
+apply_numeric_thread_env_defaults()
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -473,7 +487,12 @@ def main(argv: list[str] | None = None):
     scaler_saber = StandardScaler()
     X_tr_saber = scaler_saber.fit_transform(X_train)
 
-    rf_sel = RandomForestRegressor(n_estimators=300, max_depth=10, random_state=42)
+    rf_sel = RandomForestRegressor(
+        n_estimators=300,
+        max_depth=10,
+        random_state=42,
+        n_jobs=get_rf_n_jobs(),
+    )
     rf_sel.fit(X_tr_saber, y_train)
     importances = rf_sel.feature_importances_
     importance_mask = importances >= 0.005  # FIX #3: softer threshold
@@ -506,7 +525,7 @@ def main(argv: list[str] | None = None):
 
     for name, cls, kwargs in [
         ("SVR", SVR, {"kernel": "rbf", "C": 10.0, "epsilon": 0.005}),
-        ("Random Forest", RandomForestRegressor, {"n_estimators": 200, "max_depth": 8, "random_state": 42}),
+        ("Random Forest", RandomForestRegressor, {"n_estimators": 200, "max_depth": 8, "random_state": 42, "n_jobs": get_rf_n_jobs()}),
         ("GPR", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01), "n_restarts_optimizer": 2, "alpha": 1e-6}),
     ]:
         m = cls(**kwargs)
@@ -516,15 +535,17 @@ def main(argv: list[str] | None = None):
 
     # DL standalone models (CNN, RNN, LSTM, 3-Modal ResNet)
     def train_torch_ensemble(model_fn, X_tr, y_tr, epochs=200, n_ensemble=3, lr=1e-3):
+        configure_torch_cpu_threads(torch)
+        device = resolve_torch_device(torch)
         all_models = []
         for seed in range(n_ensemble):
             torch.manual_seed(seed)
             np.random.seed(seed)
-            model = model_fn()
+            model = model_fn().to(device)
             optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=1e-4)
             loss_fn = nn.MSELoss()
-            X_t = torch.tensor(X_tr, dtype=torch.float32)
-            y_t = torch.tensor(y_tr, dtype=torch.float32).unsqueeze(-1)
+            X_t = torch.tensor(X_tr, dtype=torch.float32, device=device)
+            y_t = torch.tensor(y_tr, dtype=torch.float32, device=device).unsqueeze(-1)
             model.train()
             for _ in range(epochs):
                 optimizer.zero_grad()
@@ -536,11 +557,15 @@ def main(argv: list[str] | None = None):
         return all_models
 
     def predict_torch_ensemble(models_list, X_te):
+        configure_torch_cpu_threads(torch)
+        device = resolve_torch_device(torch)
+        X_t = torch.tensor(X_te, dtype=torch.float32, device=device)
         preds = []
         for m in models_list:
+            m = m.to(device)
             m.eval()
             with torch.no_grad():
-                p = m(torch.tensor(X_te, dtype=torch.float32)).squeeze(-1).numpy()
+                p = m(X_t).squeeze(-1).detach().cpu().numpy()
                 preds.append(p)
         return np.mean(preds, axis=0).clip(0.5, 1.0)
 
@@ -648,7 +673,7 @@ def main(argv: list[str] | None = None):
         )
         skill = ThreeHeadPredictionSkill(
             backbone_cls=RandomForestRegressor,
-            backbone_params={"n_estimators": 10, "random_state": 42},
+            backbone_params={"n_estimators": 10, "random_state": 42, "n_jobs": get_rf_n_jobs()},
         )
         skill.fit(
             X_train, X_raw_train_cd, X_mech_train_cd, y_train,
@@ -674,11 +699,15 @@ def main(argv: list[str] | None = None):
                 self._models = fitted_models
 
             def predict(self, X_scaled):
+                configure_torch_cpu_threads(torch)
+                device = resolve_torch_device(torch)
+                X_t = torch.tensor(X_scaled, dtype=torch.float32, device=device)
                 preds = []
                 for model in self._models:
+                    model = model.to(device)
                     model.eval()
                     with torch.no_grad():
-                        pred = model(torch.tensor(X_scaled, dtype=torch.float32)).squeeze(-1).numpy()
+                        pred = model(X_t).squeeze(-1).detach().cpu().numpy()
                         preds.append(pred)
                 return np.mean(preds, axis=0).clip(0.5, 1.0)
 
@@ -695,7 +724,7 @@ def main(argv: list[str] | None = None):
 
     for name, cls, kwargs in [
         ("SVR (SABER)", SVR, {"kernel": "rbf", "C": 50.0, "epsilon": 0.002}),
-        ("Random Forest (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "min_samples_split": 4, "random_state": 42}),
+        ("Random Forest (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "min_samples_split": 4, "random_state": 42, "n_jobs": get_rf_n_jobs()}),
         ("GB (SABER)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
         ("GPR (SABER)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
     ]:
@@ -714,7 +743,7 @@ def main(argv: list[str] | None = None):
         colsample_bytree=0.8,
         random_state=42,
         verbosity=0,
-        n_jobs=1,
+        n_jobs=get_xgb_n_jobs(),
     )
     xgb_model.fit(X_tr_raw, y_train)
     models["XGBoost"] = ("standalone", xgb_model, scaler_raw, list(range(15)))
@@ -730,7 +759,7 @@ def main(argv: list[str] | None = None):
             "colsample_bytree": 0.8,
             "random_state": 42,
             "verbosity": 0,
-            "n_jobs": 1,
+            "n_jobs": get_xgb_n_jobs(),
         },
         selected_mask,
     )
@@ -813,10 +842,10 @@ def main(argv: list[str] | None = None):
         t_retrain = time.time()
         for name, cls, kwargs in [
             ("SVR (SABER)", SVR, {"kernel": "rbf", "C": 50.0, "epsilon": 0.002}),
-            ("Random Forest (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "min_samples_split": 4, "random_state": 42}),
+            ("Random Forest (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "min_samples_leaf": 2, "min_samples_split": 4, "random_state": 42, "n_jobs": get_rf_n_jobs()}),
             ("GB (SABER)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03, "min_samples_leaf": 3, "random_state": 42}),
             ("GPR (SABER)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01), "n_restarts_optimizer": 3, "alpha": 1e-6}),
-            ("XGB (SABER)", XGBRegressor, {"n_estimators": 500, "max_depth": 6, "learning_rate": 0.03, "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42, "verbosity": 0, "n_jobs": 1}),
+            ("XGB (SABER)", XGBRegressor, {"n_estimators": 500, "max_depth": 6, "learning_rate": 0.03, "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42, "verbosity": 0, "n_jobs": get_xgb_n_jobs()}),
         ]:
             fit_standard_saber_skill(name, cls, kwargs, selected_mask_gated)
         fit_lstm_saber_skill(selected_mask_gated)

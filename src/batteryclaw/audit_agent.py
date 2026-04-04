@@ -26,6 +26,7 @@ from .credibility import evaluate_process_credibility
 from .policy_retrieval import render_authority_level
 
 _logger = logging.getLogger(__name__)
+_LLM_CLIENT_CACHE: tuple[str, object] | None = None
 
 
 def run_audit_agent(
@@ -461,17 +462,22 @@ def _run_consistency_check(evidence_package: dict[str, object]) -> ConsistencyRe
 # ---------------------------------------------------------------------------
 
 def _get_llm_client():
+    global _LLM_CLIENT_CACHE
     backend = os.environ.get("BATTERYCLAW_LLM_BACKEND", "").lower()
+    if _LLM_CLIENT_CACHE is not None and _LLM_CLIENT_CACHE[0] == backend:
+        return _LLM_CLIENT_CACHE
     if backend == "anthropic":
         try:
             import anthropic
-            return "anthropic", anthropic.Anthropic()
+            _LLM_CLIENT_CACHE = ("anthropic", anthropic.Anthropic())
+            return _LLM_CLIENT_CACHE
         except ImportError:
             raise ImportError("anthropic package required: pip install anthropic")
     elif backend == "openai":
         try:
             import openai
-            return "openai", openai.OpenAI()
+            _LLM_CLIENT_CACHE = ("openai", openai.OpenAI())
+            return _LLM_CLIENT_CACHE
         except ImportError:
             raise ImportError("openai package required: pip install openai")
     raise ValueError(f"Unsupported LLM backend: {backend}")

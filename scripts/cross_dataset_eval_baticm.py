@@ -36,6 +36,13 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from batteryclaw.pipeline import AuditRequest, run_audit_pipeline
+from batteryclaw.runtime_config import (
+    apply_numeric_thread_env_defaults,
+    configure_torch_cpu_threads,
+    get_rf_n_jobs,
+    get_xgb_n_jobs,
+    resolve_torch_device,
+)
 
 
 DEFAULT_DATA_ROOT = ROOT / "data" / "battery_dataset1.tar" / "battery_dataset1"
@@ -54,6 +61,7 @@ LU_LABEL_CSV = Path(
 DEFAULT_CREDIBILITY_PROFILE = (
     ROOT / "results/20260403_source1000_credibility_no_llm/credibility_profile.json"
 )
+apply_numeric_thread_env_defaults()
 
 FEATURE_NAMES_BASE = [
     "duration_seconds",
@@ -472,11 +480,7 @@ def _train_source_models(sample_limit: int | None = None) -> tuple[dict[str, tup
 
     # On this macOS/Python 3.12/Torch stack, the full multi-model source-training
     # pass can segfault in low-level kernels unless thread fan-out is constrained.
-    torch.set_num_threads(1)
-    try:
-        torch.set_num_interop_threads(1)
-    except RuntimeError:
-        pass
+    configure_torch_cpu_threads(torch)
     try:
         torch.backends.mkldnn.enabled = False
     except Exception:
@@ -546,7 +550,12 @@ def _train_source_models(sample_limit: int | None = None) -> tuple[dict[str, tup
     print(f"[source-train] train/val records ready: train={len(X_train)} val={len(X_val)}", flush=True)
     scaler_saber = StandardScaler()
     X_tr_saber = scaler_saber.fit_transform(X_train)
-    rf_sel = RandomForestRegressor(n_estimators=300, max_depth=10, random_state=42)
+    rf_sel = RandomForestRegressor(
+        n_estimators=300,
+        max_depth=10,
+        random_state=42,
+        n_jobs=get_rf_n_jobs(),
+    )
     rf_sel.fit(X_tr_saber, y_train)
     importances = rf_sel.feature_importances_
     selected_mask = importances >= 0.005
@@ -562,7 +571,7 @@ def _train_source_models(sample_limit: int | None = None) -> tuple[dict[str, tup
         (
             "Random Forest",
             RandomForestRegressor,
-            {"n_estimators": 200, "max_depth": 8, "random_state": 42},
+            {"n_estimators": 200, "max_depth": 8, "random_state": 42, "n_jobs": get_rf_n_jobs()},
         ),
         (
             "GPR",
@@ -580,15 +589,17 @@ def _train_source_models(sample_limit: int | None = None) -> tuple[dict[str, tup
         print(f"  - {name} done", flush=True)
 
     def train_torch_ensemble(model_fn, X_tr, y_tr, *, epochs=200, n_ensemble=3, lr=1e-3):
+        configure_torch_cpu_threads(torch)
+        device = resolve_torch_device(torch)
         all_models = []
         for seed in range(n_ensemble):
             torch.manual_seed(seed)
             np.random.seed(seed)
-            model = model_fn()
+            model = model_fn().to(device)
             optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=1e-4)
             loss_fn = nn.MSELoss()
-            X_t = torch.tensor(X_tr, dtype=torch.float32)
-            y_t = torch.tensor(y_tr, dtype=torch.float32).unsqueeze(-1)
+            X_t = torch.tensor(X_tr, dtype=torch.float32, device=device)
+            y_t = torch.tensor(y_tr, dtype=torch.float32, device=device).unsqueeze(-1)
             model.train()
             for _ in range(epochs):
                 optimizer.zero_grad()
@@ -600,11 +611,15 @@ def _train_source_models(sample_limit: int | None = None) -> tuple[dict[str, tup
         return all_models
 
     def predict_torch_ensemble(models_list, X_te):
+        configure_torch_cpu_threads(torch)
+        device = resolve_torch_device(torch)
+        X_t = torch.tensor(X_te, dtype=torch.float32, device=device)
         preds = []
         for model in models_list:
+            model = model.to(device)
             model.eval()
             with torch.no_grad():
-                pred = model(torch.tensor(X_te, dtype=torch.float32)).squeeze(-1).numpy()
+                pred = model(X_t).squeeze(-1).detach().cpu().numpy()
                 preds.append(pred)
         return np.mean(preds, axis=0).clip(0.5, 1.0)
 
@@ -722,7 +737,7 @@ def _train_source_models(sample_limit: int | None = None) -> tuple[dict[str, tup
         )
         skill = ThreeHeadPredictionSkill(
             backbone_cls=RandomForestRegressor,
-            backbone_params={"n_estimators": 10, "random_state": 42},
+            backbone_params={"n_estimators": 10, "random_state": 42, "n_jobs": get_rf_n_jobs()},
         )
         skill.fit(
             X_train,
@@ -754,11 +769,15 @@ def _train_source_models(sample_limit: int | None = None) -> tuple[dict[str, tup
                 self._models = fitted_models
 
             def predict(self, X_scaled):
+                configure_torch_cpu_threads(torch)
+                device = resolve_torch_device(torch)
+                X_t = torch.tensor(X_scaled, dtype=torch.float32, device=device)
                 preds = []
                 for model in self._models:
+                    model = model.to(device)
                     model.eval()
                     with torch.no_grad():
-                        pred = model(torch.tensor(X_scaled, dtype=torch.float32)).squeeze(-1).numpy()
+                        pred = model(X_t).squeeze(-1).detach().cpu().numpy()
                         preds.append(pred)
                 return np.mean(preds, axis=0).clip(0.5, 1.0)
 
@@ -783,6 +802,7 @@ def _train_source_models(sample_limit: int | None = None) -> tuple[dict[str, tup
                 "min_samples_leaf": 2,
                 "min_samples_split": 4,
                 "random_state": 42,
+                "n_jobs": get_rf_n_jobs(),
             },
         ),
         (
@@ -820,7 +840,7 @@ def _train_source_models(sample_limit: int | None = None) -> tuple[dict[str, tup
         colsample_bytree=0.8,
         random_state=42,
         verbosity=0,
-        n_jobs=1,
+        n_jobs=get_xgb_n_jobs(),
     )
     xgb_model.fit(X_tr_raw, y_train)
     models["XGBoost"] = ("standalone", xgb_model, scaler_raw, list(range(15)))
@@ -837,7 +857,7 @@ def _train_source_models(sample_limit: int | None = None) -> tuple[dict[str, tup
             "colsample_bytree": 0.8,
             "random_state": 42,
             "verbosity": 0,
-            "n_jobs": 1,
+            "n_jobs": get_xgb_n_jobs(),
         },
         selected_mask,
     )
@@ -855,11 +875,15 @@ def _predict_transfer(models, X_target: np.ndarray) -> tuple[dict[str, dict[str,
     def predict_torch_ensemble(models_list, X_te):
         import torch
 
+        configure_torch_cpu_threads(torch)
+        device = resolve_torch_device(torch)
+        X_t = torch.tensor(X_te, dtype=torch.float32, device=device)
         preds = []
         for model in models_list:
+            model = model.to(device)
             model.eval()
             with torch.no_grad():
-                pred = model(torch.tensor(X_te, dtype=torch.float32)).squeeze(-1).numpy()
+                pred = model(X_t).squeeze(-1).detach().cpu().numpy()
                 preds.append(pred)
         return np.mean(preds, axis=0).clip(0.5, 1.0)
 

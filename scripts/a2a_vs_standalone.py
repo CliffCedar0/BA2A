@@ -37,6 +37,16 @@ except Exception:  # pragma: no cover - fallback when tqdm is unavailable
     def tqdm(iterable=None, *args, **kwargs):
         return iterable
 
+from batteryclaw.runtime_config import (
+    apply_numeric_thread_env_defaults,
+    configure_torch_cpu_threads,
+    get_audit_export_workers,
+    get_audit_sample_workers,
+    get_rf_n_jobs,
+    get_xgb_n_jobs,
+    resolve_torch_device,
+)
+
 
 def _parse_optional_sample_limit(raw: str | None) -> int | None:
     if raw is None:
@@ -87,15 +97,7 @@ os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "qwen2.5:7b")
 os.environ.setdefault("OPENAI_API_KEY", "ollama")
 os.environ.setdefault("OPENAI_BASE_URL", "http://localhost:11434/v1")
 
-THREAD_ENV_VARS = {
-    "OMP_NUM_THREADS": "1",
-    "OPENBLAS_NUM_THREADS": "1",
-    "MKL_NUM_THREADS": "1",
-    "VECLIB_MAXIMUM_THREADS": "1",
-    "NUMEXPR_NUM_THREADS": "1",
-}
-for _k, _v in THREAD_ENV_VARS.items():
-    os.environ.setdefault(_k, _v)
+THREAD_ENV_VARS = apply_numeric_thread_env_defaults()
 
 FEATURE_NAMES_RAW = [
     "duration_seconds", "soc_start", "soc_end", "soc_delta", "odometer_end_km",
@@ -445,7 +447,7 @@ def get_xgb_regressor():
 
 def _subprocess_env():
     env = os.environ.copy()
-    env.update(THREAD_ENV_VARS)
+    apply_numeric_thread_env_defaults(env)
     return env
 
 
@@ -463,19 +465,20 @@ module = module_from_spec(spec)
 assert spec.loader is not None
 spec.loader.exec_module(module)
 
-blob = np.load(input_path, allow_pickle=True)
-XGBRegressor = module.get_xgb_regressor()
-m, s = module.train_sklearn(
-    XGBRegressor,
-    blob["X_train"],
+    blob = np.load(input_path, allow_pickle=True)
+    XGBRegressor = module.get_xgb_regressor()
+    m, s = module.train_sklearn(
+        XGBRegressor,
+        blob["X_train"],
     blob["y_train"],
     n_estimators=500,
     max_depth=6,
-    learning_rate=0.03,
-    subsample=0.8,
-    colsample_bytree=0.8,
-    random_state=42,
-)
+        learning_rate=0.03,
+        subsample=0.8,
+        colsample_bytree=0.8,
+        random_state=42,
+        n_jobs=module.get_xgb_n_jobs(),
+    )
 preds = module.predict_sklearn(m, s, blob["X_test"])
 metrics = module.compute_metrics(blob["y_test"], preds)
 Path(output_path).write_text(json.dumps({"metrics": metrics}), encoding="utf-8")
@@ -532,6 +535,7 @@ skill = ThreeHeadPredictionSkill(
         "subsample": 0.8,
         "colsample_bytree": 0.8,
         "random_state": 42,
+        "n_jobs": module.get_xgb_n_jobs(),
     },
 )
 skill.fit(
@@ -590,15 +594,17 @@ def predict_sklearn(model, scaler, X):
 def train_torch_ensemble(build_fn, X, y, epochs=200, n_ens=5, lr=1e-3):
     import torch, torch.nn as nn
     from sklearn.preprocessing import StandardScaler
+    configure_torch_cpu_threads(torch)
+    device = resolve_torch_device(torch)
     scaler = StandardScaler().fit(X)
     X_s = scaler.transform(X)
     models = []
     for seed in range(n_ens):
         torch.manual_seed(seed); np.random.seed(seed)
-        m = build_fn()
+        m = build_fn().to(device)
         opt = torch.optim.Adam(m.parameters(), lr=lr, weight_decay=1e-4)
-        X_t = torch.tensor(X_s, dtype=torch.float32)
-        y_t = torch.tensor(y, dtype=torch.float32).unsqueeze(-1)
+        X_t = torch.tensor(X_s, dtype=torch.float32, device=device)
+        y_t = torch.tensor(y, dtype=torch.float32, device=device).unsqueeze(-1)
         m.train()
         for _ in range(epochs):
             opt.zero_grad(); loss = nn.MSELoss()(m(X_t), y_t); loss.backward(); opt.step()
@@ -608,11 +614,15 @@ def train_torch_ensemble(build_fn, X, y, epochs=200, n_ens=5, lr=1e-3):
 
 def predict_torch(models, scaler, X):
     import torch
+    configure_torch_cpu_threads(torch)
+    device = resolve_torch_device(torch)
     X_s = scaler.transform(X)
+    X_t = torch.tensor(X_s, dtype=torch.float32, device=device)
     preds = []
     for m in models:
+        m = m.to(device)
         with torch.no_grad():
-            preds.append(m(torch.tensor(X_s, dtype=torch.float32)).squeeze(-1).numpy())
+            preds.append(m(X_t).squeeze(-1).detach().cpu().numpy())
     return np.mean(preds, axis=0).clip(0.5, 1.0), np.std(preds, axis=0)
 
 
@@ -1198,9 +1208,11 @@ def run_llm_audit(
     progress_label="LLM audit",
     export_root: str | Path | None = None,
     export_timestamp: str | None = None,
-    max_workers: int = 1,
+    max_workers: int | None = None,
 ):
     from batteryclaw.audit_agent import run_audit_agent
+    if max_workers is None:
+        max_workers = get_audit_sample_workers()
     if n_audit >= len(evidence_packages):
         sample_idx = np.arange(len(evidence_packages))
     else:
@@ -1295,10 +1307,14 @@ def run_llm_audit(
                 ordered_results[idx] = result
                 if manifest_row is not None:
                     ordered_manifest[idx] = manifest_row
-                progress.update(1)
-                if hasattr(progress, "set_postfix_str"):
+                if progress is not None and hasattr(progress, "update"):
+                    progress.update(1)
+                if progress is not None and hasattr(progress, "set_postfix_str"):
                     progress.set_postfix_str(f"{vid} sample={idx} PathA+PathB")
-            progress.close()
+                else:
+                    print(f"    {progress_label}: {vid} sample={idx} PathA+PathB")
+            if progress is not None and hasattr(progress, "close"):
+                progress.close()
         for idx in sample_idx:
             int_idx = int(idx)
             results.append(ordered_results[int_idx])
@@ -1741,7 +1757,15 @@ def main():
     standalone["SVR"] = compute_metrics(y_test, predict_sklearn(m, s, X_raw_test))
 
     print("  Random Forest...")
-    m_rf_raw, s_rf_raw = train_sklearn(RandomForestRegressor, X_raw_train, y_train, n_estimators=200, max_depth=8, random_state=42)
+    m_rf_raw, s_rf_raw = train_sklearn(
+        RandomForestRegressor,
+        X_raw_train,
+        y_train,
+        n_estimators=200,
+        max_depth=8,
+        random_state=42,
+        n_jobs=get_rf_n_jobs(),
+    )
     standalone["Random Forest"] = compute_metrics(y_test, predict_sklearn(m_rf_raw, s_rf_raw, X_raw_test))
 
     print("  GPR...")
@@ -1794,7 +1818,7 @@ def main():
     print("  Feature selection (importance-based, threshold=0.005)...")
     m_rf_hybrid_sel, s_rf_hybrid_sel = train_sklearn(
         RandomForestRegressor, X_hybrid_train, y_train,
-        n_estimators=300, max_depth=10, random_state=42)
+        n_estimators=300, max_depth=10, random_state=42, n_jobs=get_rf_n_jobs())
     rf_importance_hybrid = m_rf_hybrid_sel.feature_importances_
     importance_threshold = 0.005
     selected_mask = rf_importance_hybrid >= importance_threshold
@@ -1830,7 +1854,7 @@ def main():
     SABER_CONFIGS = [
         ("SVR (SABER)", SVR, {"kernel": "rbf", "C": 50.0, "epsilon": 0.002, "gamma": "scale"}),
         ("Random Forest (SABER)", RandomForestRegressor, {"n_estimators": 500, "max_depth": 12, "random_state": 42,
-                                                           "min_samples_leaf": 2, "min_samples_split": 4}),
+                                                           "min_samples_leaf": 2, "min_samples_split": 4, "n_jobs": get_rf_n_jobs()}),
         ("GB (SABER)", GradientBoostingRegressor, {"n_estimators": 500, "max_depth": 4, "learning_rate": 0.03,
                                                     "subsample": 0.8, "random_state": 42, "min_samples_leaf": 3}),
         ("GPR (SABER)", GaussianProcessRegressor, {"kernel": ConstantKernel(1.0) * RBF(1.0) + WhiteKernel(0.01),
@@ -1853,7 +1877,7 @@ def main():
             # Use the Skill for Prior + Sequence + Blender but with the LSTM tabular preds
             skill = ThreeHeadPredictionSkill(
                 backbone_cls=RandomForestRegressor,
-                backbone_params={"n_estimators": 10, "random_state": 42},
+                backbone_params={"n_estimators": 10, "random_state": 42, "n_jobs": get_rf_n_jobs()},
             )
             skill.fit(X_hybrid_train, X_raw_train, X_mech_train, y_train,
                       X_hybrid_val, X_raw_val, X_mech_val, y_val,
@@ -1887,11 +1911,15 @@ def main():
                 def predict(self, X_scaled):
                     # X_scaled is already transformed by _tab_scaler
                     import torch as _torch
+                    configure_torch_cpu_threads(_torch)
+                    device = resolve_torch_device(_torch)
+                    X_t = _torch.tensor(X_scaled, dtype=_torch.float32, device=device)
                     preds = []
                     for m in self._models:
+                        m = m.to(device)
                         m.eval()
                         with _torch.no_grad():
-                            p = m(_torch.tensor(X_scaled, dtype=_torch.float32)).squeeze(-1).numpy()
+                            p = m(X_t).squeeze(-1).detach().cpu().numpy()
                             preds.append(p)
                     return np.mean(preds, axis=0).clip(0.5, 1.0)
             skill._tab_model = _LSTMTabularWrapper(ms_lstm_saber)
@@ -2112,7 +2140,7 @@ def main():
             t_audit_phase = time.time()
             print("\n[6/7] Running LLM Audit Agent (Qwen 2.5:7b)...")
             print("  RF (SABER) audit reports...")
-            sample_audit_workers = int(os.environ.get("BATTERYCLAW_AUDIT_SAMPLE_WORKERS", "1"))
+            sample_audit_workers = get_audit_sample_workers()
             llm_rf = run_llm_audit(evidence_rf, n_audit=10,
                                    retrieval_index=retrieval_index, policy_corpus=policy_corpus,
                                    max_workers=sample_audit_workers)
@@ -2170,7 +2198,7 @@ def main():
         export_root = PROJECT_RESULTS_DIR / "audit_reports"
         policy_corpus_export = build_australian_corpus()
         export_timestamp = time.strftime("%Y%m%dT%H%M%S")
-        full_audit_workers = int(os.environ.get("BATTERYCLAW_AUDIT_EXPORT_WORKERS", "1"))
+        full_audit_workers = get_audit_export_workers()
         full_source_audit_rf = run_llm_audit(
             evidence_rf_all,
             n_audit=len(evidence_rf_all),
@@ -2402,7 +2430,7 @@ def main():
     print("-" * 63)
     for config_name, X_tr, X_te in ablation_configs:
         m_ab, s_ab = train_sklearn(RandomForestRegressor, X_tr, y_train,
-                                    n_estimators=200, max_depth=8, random_state=42)
+                                    n_estimators=200, max_depth=8, random_state=42, n_jobs=get_rf_n_jobs())
         y_ab = predict_sklearn(m_ab, s_ab, X_te)
         met = compute_metrics(y_test, y_ab)
         ablation_results[config_name] = met
