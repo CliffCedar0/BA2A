@@ -465,20 +465,20 @@ module = module_from_spec(spec)
 assert spec.loader is not None
 spec.loader.exec_module(module)
 
-    blob = np.load(input_path, allow_pickle=True)
-    XGBRegressor = module.get_xgb_regressor()
-    m, s = module.train_sklearn(
-        XGBRegressor,
-        blob["X_train"],
+blob = np.load(input_path, allow_pickle=True)
+XGBRegressor = module.get_xgb_regressor()
+m, s = module.train_sklearn(
+    XGBRegressor,
+    blob["X_train"],
     blob["y_train"],
     n_estimators=500,
     max_depth=6,
-        learning_rate=0.03,
-        subsample=0.8,
-        colsample_bytree=0.8,
-        random_state=42,
-        n_jobs=module.get_xgb_n_jobs(),
-    )
+    learning_rate=0.03,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    random_state=42,
+    n_jobs=module.get_xgb_n_jobs(),
+)
 preds = module.predict_sklearn(m, s, blob["X_test"])
 metrics = module.compute_metrics(blob["y_test"], preds)
 Path(output_path).write_text(json.dumps({"metrics": metrics}), encoding="utf-8")
