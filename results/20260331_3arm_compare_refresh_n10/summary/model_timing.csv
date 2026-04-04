@@ -1,3 +1,0 @@
-Model,Framework,train_time_s,validation_time_s
-Random Forest,Standalone,0.1144,0.0056
-Random Forest (SABER),SABER,1.7492,0.0607

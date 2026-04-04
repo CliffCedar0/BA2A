@@ -1,4 +1,0 @@
-Arm,Model,Reports,Hallucination,Traceability,Meta Coverage
-rf_path_a,Random Forest,10,0.6248,0.1651,0.1127
-rf_saber_path_a,Random Forest (SABER),10,0.6591,0.1259,0.6151
-rf_saber_path_b,Random Forest (SABER),10,0.0,1.0,1.0

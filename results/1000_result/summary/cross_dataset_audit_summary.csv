@@ -1,2 +1,0 @@
-Dataset Pair,Audit Reports,Hallucination,Traceability,Meta Coverage
-"Lu et al. (battery_dataset1, 1000 segments, 700 train) -> Liu et al. (vin93.csv, single vehicle, 96 cells)",5,N/A (not scored for no-ground-truth transfer audit),N/A (not scored for no-ground-truth transfer audit),N/A (not scored for no-ground-truth transfer audit)

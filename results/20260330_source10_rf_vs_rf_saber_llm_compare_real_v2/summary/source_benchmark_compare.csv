@@ -1,3 +1,0 @@
-Model,Framework,MAPE(%),RMSE,Max AE
-Random Forest,Standalone,0.3479,0.003214,0.003891
-Random Forest (SABER),SABER,4.6928,0.042775,0.049078
