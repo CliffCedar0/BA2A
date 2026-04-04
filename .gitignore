@@ -3,3 +3,8 @@ __pycache__/
 .venv/
 artifacts/
 *.pyc
+.claude/
+datasets/
+data/battery_dataset1.tar
+data/vin93.csv
+data/baticm

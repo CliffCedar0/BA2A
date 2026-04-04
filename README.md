@@ -77,11 +77,11 @@ export OPENAI_API_KEY=ollama
 
 ### 4.1 Lu source 数据集
 
-请先解压 Lu 数据集，并确保目录结构如下：
+请先确认 Lu source 数据集位于以下目录：
 
 ```text
-data/
-  battery_dataset1.tar/
+datasets/
+  lu/
     battery_dataset1/
       data/
       label/
@@ -90,31 +90,25 @@ data/
 
 正式实验会用到这两个路径：
 
-- `data/battery_dataset1.tar/battery_dataset1/data`
-- `data/battery_dataset1.tar/battery_dataset1/label/label.csv`
+- `datasets/lu/battery_dataset1/data`
+- `datasets/lu/battery_dataset1/label/label.csv`
 
 ### 4.2 Liu `vin93.csv`
 
 把外部目标域 CSV 放到：
 
 ```text
-data/vin93.csv
+datasets/liu/vin93.csv
 ```
 
 ### 4.3 BatICM 外部目标域
 
 BatICM 作为第二个外部目标域使用。你可以把仓库 clone 下来，然后把解压后的车辆 CSV 放到一个目录中，例如：
 
-```bash
-mkdir -p data/baticm
-git clone https://github.com/BatICM/battery-charging-data-of-on-road-electric-vehicles.git data/baticm_repo
-find data/baticm_repo -maxdepth 3 -name '*.csv' -exec cp {} data/baticm/ \;
-```
-
 正式 runner 期望的目录形式是：
 
 ```text
-data/baticm/
+datasets/baticm/
   *.csv
 ```
 
@@ -123,14 +117,14 @@ data/baticm/
 如果你已经有本地 policy corpus，请保持在：
 
 ```text
-data/policy_corpus/
+datasets/policy_corpus/
 ```
 
 当前仓库默认会使用：
 
-- `data/policy_corpus/index.json`
-- `data/policy_corpus/manifest.json`
-- `data/policy_corpus/embeddings.npy`
+- `datasets/policy_corpus/index.json`
+- `datasets/policy_corpus/manifest.json`
+- `datasets/policy_corpus/embeddings.npy`
 
 如果你放在别的位置，运行时用 `--policy-corpus-dir` 指定即可。
 
@@ -140,11 +134,11 @@ data/policy_corpus/
 
 ```bash
 python scripts/run_unified_experiments.py \
-  --lu-data-dir data/battery_dataset1.tar/battery_dataset1/data \
-  --lu-label-csv data/battery_dataset1.tar/battery_dataset1/label/label.csv \
-  --liu-csv data/vin93.csv \
-  --baticm-csv-dir data/baticm \
-  --policy-corpus-dir data/policy_corpus \
+  --lu-data-dir datasets/lu/battery_dataset1/data \
+  --lu-label-csv datasets/lu/battery_dataset1/label/label.csv \
+  --liu-csv datasets/liu/vin93.csv \
+  --baticm-csv-dir datasets/baticm \
+  --policy-corpus-dir datasets/policy_corpus \
   --output-dir results/formal_runs/full_run \
   --llm-model qwen3.5:9b \
   --ollama-base-url http://127.0.0.1:11434/v1 \
@@ -165,11 +159,11 @@ python scripts/run_unified_experiments.py \
 
 ```bash
 python scripts/run_unified_experiments.py \
-  --lu-data-dir data/battery_dataset1.tar/battery_dataset1/data \
-  --lu-label-csv data/battery_dataset1.tar/battery_dataset1/label/label.csv \
-  --liu-csv data/vin93.csv \
-  --baticm-csv-dir data/baticm \
-  --policy-corpus-dir data/policy_corpus \
+  --lu-data-dir datasets/lu/battery_dataset1/data \
+  --lu-label-csv datasets/lu/battery_dataset1/label/label.csv \
+  --liu-csv datasets/liu/vin93.csv \
+  --baticm-csv-dir datasets/baticm \
+  --policy-corpus-dir datasets/policy_corpus \
   --output-dir results/formal_runs/dry_run \
   --llm-model qwen3.5:9b \
   --ollama-base-url http://127.0.0.1:11434/v1 \
@@ -183,11 +177,11 @@ python scripts/run_unified_experiments.py \
 
 ```bash
 python scripts/run_unified_experiments.py \
-  --lu-data-dir data/battery_dataset1.tar/battery_dataset1/data \
-  --lu-label-csv data/battery_dataset1.tar/battery_dataset1/label/label.csv \
-  --liu-csv data/vin93.csv \
-  --baticm-csv-dir data/baticm \
-  --policy-corpus-dir data/policy_corpus \
+  --lu-data-dir datasets/lu/battery_dataset1/data \
+  --lu-label-csv datasets/lu/battery_dataset1/label/label.csv \
+  --liu-csv datasets/liu/vin93.csv \
+  --baticm-csv-dir datasets/baticm \
+  --policy-corpus-dir datasets/policy_corpus \
   --output-dir results/formal_runs/debug_run \
   --llm-model qwen3.5:9b \
   --ollama-base-url http://127.0.0.1:11434/v1 \
@@ -201,11 +195,11 @@ python scripts/run_unified_experiments.py \
 
 ```bash
 python scripts/run_unified_experiments.py \
-  --lu-data-dir data/battery_dataset1.tar/battery_dataset1/data \
-  --lu-label-csv data/battery_dataset1.tar/battery_dataset1/label/label.csv \
-  --liu-csv data/vin93.csv \
-  --baticm-csv-dir data/baticm \
-  --policy-corpus-dir data/policy_corpus \
+  --lu-data-dir datasets/lu/battery_dataset1/data \
+  --lu-label-csv datasets/lu/battery_dataset1/label/label.csv \
+  --liu-csv datasets/liu/vin93.csv \
+  --baticm-csv-dir datasets/baticm \
+  --policy-corpus-dir datasets/policy_corpus \
   --output-dir results/formal_runs/no_llm_debug \
   --skip-llm
 ```
@@ -267,11 +261,11 @@ export OPENAI_BASE_URL=http://127.0.0.1:11434/v1
 export OPENAI_API_KEY=ollama
 
 python scripts/run_unified_experiments.py \
-  --lu-data-dir data/battery_dataset1.tar/battery_dataset1/data \
-  --lu-label-csv data/battery_dataset1.tar/battery_dataset1/label/label.csv \
-  --liu-csv data/vin93.csv \
-  --baticm-csv-dir data/baticm \
-  --policy-corpus-dir data/policy_corpus \
+  --lu-data-dir datasets/lu/battery_dataset1/data \
+  --lu-label-csv datasets/lu/battery_dataset1/label/label.csv \
+  --liu-csv datasets/liu/vin93.csv \
+  --baticm-csv-dir datasets/baticm \
+  --policy-corpus-dir datasets/policy_corpus \
   --output-dir results/formal_runs/full_run \
   --llm-model qwen3.5:9b \
   --ollama-base-url http://127.0.0.1:11434/v1 \
