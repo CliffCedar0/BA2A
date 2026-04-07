@@ -877,6 +877,44 @@ def main(argv: list[str] | None = None):
     else:
         print(f"  No features exceeded z > 3.0 shift threshold — all {len(selected_idx)} features kept")
 
+    # ── Layer 3 C2: CORAL feature alignment ──
+    print("\n[4d/6] CORAL domain alignment (Contribution 2)...")
+    coral_report = {}
+    X_liu_coral = None
+    try:
+        from batteryclaw.generalization import coral_align, coral_mmd_improvement
+
+        # Align only the SABER-selected features (shift-gated) to avoid
+        # conditioning issues with extreme-shift dimensions (z > 3.0 already removed)
+        X_src_sel = X_train[:, selected_mask]
+        X_tgt_sel = X_liu[:, selected_mask]
+
+        # Standardise in selected-feature space before CORAL
+        sel_mean = X_src_sel.mean(axis=0)
+        sel_std  = np.where(X_src_sel.std(axis=0) < 1e-9, 1.0, X_src_sel.std(axis=0))
+        S_sel_std = (X_src_sel - sel_mean) / sel_std
+        T_sel_std = (X_tgt_sel - sel_mean) / sel_std
+
+        T_coral_std = coral_align(S_sel_std, T_sel_std)
+
+        # MMD improvement in selected-feature standardised space
+        coral_report = coral_mmd_improvement(S_sel_std, T_sel_std, T_coral_std)
+        print(f"  MMD before CORAL: {coral_report['mmd_before']:.4f}  ({coral_report['alert_before']})")
+        print(f"  MMD after  CORAL: {coral_report['mmd_after']:.4f}  ({coral_report['alert_after']})")
+        print(f"  MMD reduction:    {coral_report['reduction_pct']:.1f}%")
+
+        # Back-transform to original scale for model prediction
+        X_liu_coral_sel = T_coral_std * sel_std + sel_mean
+
+        # Reconstruct full feature matrix with CORAL-aligned selected features
+        X_liu_coral = X_liu.copy()
+        X_liu_coral[:, selected_mask] = X_liu_coral_sel
+        print(f"  CORAL-aligned features: {selected_mask.sum()} / {X_liu.shape[1]}")
+
+    except Exception as _coral_err:
+        print(f"  WARNING: CORAL alignment failed ({_coral_err}); skipping")
+        X_liu_coral = None
+
     # ── Step 5: Predict on Liu segments ──
     print("\n[5/6] Predicting SOH on Liu segments...")
     results = {}
@@ -922,6 +960,44 @@ def main(argv: list[str] | None = None):
         }
         print(f"  {name:<20} mean={y_pred.mean():.4f} std={y_pred.std():.4f} "
               f"range=[{y_pred.min():.4f}, {y_pred.max():.4f}]")
+
+    # ── CORAL predictions (SABER models only) ──
+    coral_results = {}
+    coral_predictions = {}
+    if X_liu_coral is not None:
+        print("\n  --- CORAL-aligned predictions (SABER models) ---")
+        for name, (framework, model, scaler, feat_idx) in models.items():
+            if framework != "saber_skill":
+                continue
+            X_coral_raw  = X_liu_coral[:, :15]
+            X_coral_mech = X_liu_coral[:, 15:]
+            try:
+                y_coral, _, _ = model.predict(X_liu_coral, X_coral_raw, X_coral_mech)
+            except Exception:
+                continue
+            coral_predictions[name] = y_coral.tolist()
+            soh_spread_c = float(y_coral.max() - y_coral.min())
+            soh_std_c    = float(y_coral.std())
+            unique_c     = len(np.unique(np.round(y_coral, 4))) / max(len(y_coral), 1)
+            collapse_c   = (soh_std_c < 0.005 and soh_spread_c < 0.01) or unique_c < 0.05
+            coral_results[name] = {
+                "framework": "saber_skill+coral",
+                "n_segments": len(y_coral),
+                "soh_mean":  round(float(y_coral.mean()), 4),
+                "soh_std":   round(soh_std_c, 4),
+                "soh_min":   round(float(y_coral.min()), 4),
+                "soh_max":   round(float(y_coral.max()), 4),
+                "soh_q25":   round(float(np.percentile(y_coral, 25)), 4),
+                "soh_q50":   round(float(np.percentile(y_coral, 50)), 4),
+                "soh_q75":   round(float(np.percentile(y_coral, 75)), 4),
+                "prediction_spread": round(soh_spread_c, 4),
+                "collapse_flag": collapse_c,
+                "unique_prediction_ratio": round(unique_c, 4),
+            }
+            print(f"  {name+' (CORAL)':<28} mean={y_coral.mean():.4f} std={y_coral.std():.4f} "
+                  f"range=[{y_coral.min():.4f}, {y_coral.max():.4f}]"
+                  f"{'  ⚠ collapse' if collapse_c else ''}")
+
     validation_time_s = time.time() - t_validation_phase
 
     # ── Build predictor_bundles for primary SABER transfer model ──
@@ -1101,6 +1177,30 @@ def main(argv: list[str] | None = None):
     print(f"  {PRIMARY_SABER_TRANSFER_MODEL} is the most balanced transfer candidate:")
     print(f"    mean=0.78, spread=0.25, no collapse, shift-gated features")
 
+    # ── TABLE 4: CORAL Alignment Comparison ──
+    if coral_results:
+        print("\n" + "=" * 90)
+        print("TABLE 4: CORAL Alignment — Before vs After (SABER models only)")
+        print("=" * 90)
+        print(f"{'Model':<26} {'Before':^30} {'After (CORAL)':^30}")
+        print(f"{'':26} {'Mean':>8} {'Std':>8} {'Spread':>8} {'Collapse':>8}  "
+              f"{'Mean':>8} {'Std':>8} {'Spread':>8} {'Collapse':>8}")
+        print("-" * 90)
+        for name in coral_results:
+            orig = results.get(name, {})
+            coral = coral_results[name]
+            print(f"  {name:<24} "
+                  f"{orig.get('soh_mean',0):>8.4f} {orig.get('soh_std',0):>8.4f} "
+                  f"{orig.get('prediction_spread',0):>8.4f} "
+                  f"{'YES' if orig.get('collapse_flag') else 'no':>8}  "
+                  f"{coral['soh_mean']:>8.4f} {coral['soh_std']:>8.4f} "
+                  f"{coral['prediction_spread']:>8.4f} "
+                  f"{'YES' if coral['collapse_flag'] else 'no':>8}")
+        if coral_report:
+            print(f"\n  MMD shift:  {coral_report['mmd_before']:.4f} ({coral_report['alert_before']})"
+                  f"  →  {coral_report['mmd_after']:.4f} ({coral_report['alert_after']})"
+                  f"  [{coral_report['reduction_pct']:.1f}% reduction]")
+
     # ── Save ──
     output = {
         "experiment": "cross_dataset_lu_to_liu",
@@ -1125,6 +1225,9 @@ def main(argv: list[str] | None = None):
         },
         "source_target_shift": shift_report,
         "mmd_domain_shift": domain_shift_dict if domain_shift_dict else None,
+        "coral_alignment": coral_report if coral_report else None,
+        "coral_results": coral_results if coral_results else None,
+        "coral_predictions": coral_predictions if coral_predictions else None,
         "proxy_formula_version": "v2_data_dependent_capacity",
         "comparison_policy": {
             "target_has_ground_truth": False,

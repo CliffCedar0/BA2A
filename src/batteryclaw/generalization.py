@@ -223,3 +223,95 @@ def analyze_domain_shift(
         alert_level=_alert_level(mmd_dist),
         uncertainty_inflation=inflation_factor_from_mmd(mmd_dist),
     )
+
+
+# ---------------------------------------------------------------------------
+# CORAL: CORrelation ALignment (paper contribution C2)
+# ---------------------------------------------------------------------------
+
+def coral_align(
+    source: "np.ndarray",
+    target: "np.ndarray",
+    reg: float = 1e-4,
+) -> "np.ndarray":
+    """CORAL domain adaptation: align target feature covariance to source.
+
+    Maps target features so their second-order statistics (covariance) match
+    those of the source domain, enabling source-trained models to generalise
+    to the target domain without retraining.
+
+    Algorithm (Sun et al. 2016, "Return of Frustratingly Easy Domain Adaptation"):
+        1. Centre both domains.
+        2. Compute regularised covariance matrices C_S, C_T.
+        3. Compute whitening transform  A = C_T^{-½} · C_S^{½}.
+        4. Apply: T_aligned = (T − μ_T) · A + μ_S
+
+    Parameters
+    ----------
+    source : array of shape (n_s, d)  — source (training) features.
+    target : array of shape (n_t, d)  — target features to be aligned.
+    reg    : float — ridge regularisation added to covariance diagonals
+             to prevent singular matrices (default 1e-4).
+
+    Returns
+    -------
+    T_aligned : array of shape (n_t, d) — CORAL-aligned target features,
+                in the source feature space.
+    """
+    import numpy as np
+
+    S = np.asarray(source, dtype=np.float64)
+    T = np.asarray(target, dtype=np.float64)
+    d = S.shape[1]
+
+    mu_s = S.mean(axis=0)
+    mu_t = T.mean(axis=0)
+    Sc = S - mu_s
+    Tc = T - mu_t
+
+    # Regularised covariance matrices
+    I = np.eye(d)
+    C_s = (Sc.T @ Sc) / max(len(S) - 1, 1) + reg * I
+    C_t = (Tc.T @ Tc) / max(len(T) - 1, 1) + reg * I
+
+    # Matrix square root / inverse square root via symmetric eigendecomposition
+    def _mat_sqrt(C: "np.ndarray") -> "np.ndarray":
+        vals, vecs = np.linalg.eigh(C)
+        vals = np.maximum(vals, 1e-12)
+        return vecs @ np.diag(np.sqrt(vals)) @ vecs.T
+
+    def _mat_inv_sqrt(C: "np.ndarray") -> "np.ndarray":
+        vals, vecs = np.linalg.eigh(C)
+        vals = np.maximum(vals, 1e-12)
+        return vecs @ np.diag(1.0 / np.sqrt(vals)) @ vecs.T
+
+    A = _mat_inv_sqrt(C_t) @ _mat_sqrt(C_s)   # whitening + recolouring
+    T_aligned = Tc @ A + mu_s                  # centre, transform, shift to source mean
+    return T_aligned
+
+
+def coral_mmd_improvement(
+    source: "np.ndarray",
+    target_original: "np.ndarray",
+    target_aligned: "np.ndarray",
+) -> dict[str, float]:
+    """Report MMD before and after CORAL alignment.
+
+    Parameters
+    ----------
+    source, target_original, target_aligned : standardised feature arrays.
+
+    Returns
+    -------
+    dict with keys ``mmd_before``, ``mmd_after``, ``reduction_pct``.
+    """
+    before = analyze_domain_shift(source, target_original)
+    after  = analyze_domain_shift(source, target_aligned)
+    reduction = 100.0 * (before.mmd_distance - after.mmd_distance) / max(before.mmd_distance, 1e-9)
+    return {
+        "mmd_before":    round(before.mmd_distance, 6),
+        "mmd_after":     round(after.mmd_distance,  6),
+        "alert_before":  before.alert_level,
+        "alert_after":   after.alert_level,
+        "reduction_pct": round(reduction, 2),
+    }
