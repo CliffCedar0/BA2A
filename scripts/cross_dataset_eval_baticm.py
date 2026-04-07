@@ -865,7 +865,7 @@ def _train_source_models(sample_limit: int | None = None) -> tuple[dict[str, tup
 
     source_odometer_median_km = float(np.median(X_train[:, FEATURE_NAMES_BASE.index("odometer_end_km")]))
     print("[source-train] complete", flush=True)
-    return models, X_train, source_odometer_median_km
+    return models, X_train, X_val, y_val, selected_mask, source_odometer_median_km
 
 
 def _predict_transfer(models, X_target: np.ndarray) -> tuple[dict[str, dict[str, object]], dict[str, list[float]]]:
@@ -1170,7 +1170,7 @@ def main() -> None:
     print("Cross-Dataset Evaluation: Train on Lu -> Test on BatICM", flush=True)
     print("=" * 90, flush=True)
     source_sample_limit = _parse_optional_sample_limit(os.environ.get("BATTERYCLAW_N_SAMPLES"))
-    models, X_source, source_odometer_median_km = _train_source_models(sample_limit=source_sample_limit)
+    models, X_source, X_val, y_val, selected_mask, source_odometer_median_km = _train_source_models(sample_limit=source_sample_limit)
 
     csv_files = sorted(args.baticm_csv_dir.glob("*.csv"))
     if not csv_files:
@@ -1226,6 +1226,85 @@ def main() -> None:
     transfer_elapsed = time.time() - transfer_started
     print("[transfer] complete", flush=True)
 
+    # ── Layer 3 C1: MMD domain shift analysis ──
+    print("[mmd] computing population-level MMD (Layer 3 C1)...", flush=True)
+    mmd_dict = {}
+    domain_shift_result = None
+    try:
+        from batteryclaw.generalization import analyze_domain_shift
+        src_mean = X_source.mean(axis=0)
+        src_std  = np.where(X_source.std(axis=0) < 1e-9, 1.0, X_source.std(axis=0))
+        S_std = (X_source - src_mean) / src_std
+        T_std = (X_target - src_mean) / src_std
+        domain_shift_result = analyze_domain_shift(S_std, T_std)
+        mmd_dict = domain_shift_result.to_dict()
+        mmd_dict["feature_names"] = list(ALL_FEATURES)
+        print(f"  MMD distance: {domain_shift_result.mmd_distance:.4f}  "
+              f"(alert: {domain_shift_result.alert_level})", flush=True)
+        print(f"  Epistemic inflation: {domain_shift_result.uncertainty_inflation:.4f}×", flush=True)
+    except Exception as _e:
+        print(f"  WARNING: MMD failed ({_e})", flush=True)
+
+    # ── Layer 3 C2: CORAL alignment ──
+    print("[coral] applying CORAL domain alignment (Layer 3 C2)...", flush=True)
+    coral_report = {}
+    coral_results = {}
+    coral_predictions = {}
+    X_target_coral = None
+    try:
+        from batteryclaw.generalization import coral_align, coral_mmd_improvement
+        X_src_sel = X_source[:, selected_mask]
+        X_tgt_sel = X_target[:, selected_mask]
+        sel_mean = X_src_sel.mean(axis=0)
+        sel_std  = np.where(X_src_sel.std(axis=0) < 1e-9, 1.0, X_src_sel.std(axis=0))
+        S_sel_std = (X_src_sel - sel_mean) / sel_std
+        T_sel_std = (X_tgt_sel - sel_mean) / sel_std
+        T_coral_std = coral_align(S_sel_std, T_sel_std)
+        coral_report = coral_mmd_improvement(S_sel_std, T_sel_std, T_coral_std)
+        X_target_coral = X_target.copy()
+        X_target_coral[:, selected_mask] = T_coral_std * sel_std + sel_mean
+        coral_results_raw, coral_predictions = _predict_transfer(models, X_target_coral)
+        # Keep only SABER models in coral_results for table clarity
+        coral_results = {k: v for k, v in coral_results_raw.items() if "(SABER)" in k}
+        print(f"  MMD {coral_report['mmd_before']:.4f}({coral_report['alert_before']})"
+              f" → {coral_report['mmd_after']:.4f}({coral_report['alert_after']})"
+              f"  [{coral_report['reduction_pct']:.1f}% reduction]", flush=True)
+    except Exception as _e:
+        print(f"  WARNING: CORAL failed ({_e})", flush=True)
+
+    # ── Prediction calibration (temperature scaling on source validation) ──
+    print("[calibration] fitting prediction interval calibration on source val set...", flush=True)
+    cal_results = {}
+    BASE_SIGMA = 0.015
+    TARGET_COV  = 0.90
+    try:
+        X_val_raw  = X_val[:, :15]
+        X_val_mech = X_val[:, 15:]
+        for name, (framework, model, scaler, feat_idx) in models.items():
+            if framework != "saber_skill":
+                continue
+            try:
+                y_val_pred, _, _ = model.predict(X_val, X_val_raw, X_val_mech)
+            except Exception:
+                continue
+            residuals = np.abs(y_val_pred - y_val)
+            q_target = float(np.quantile(residuals, TARGET_COV))
+            cal_factor = max(q_target / BASE_SIGMA, 0.5)
+            cov_orig = float(np.mean(residuals <= BASE_SIGMA))
+            cov_cal  = float(np.mean(residuals <= BASE_SIGMA * cal_factor))
+            cal_results[name] = {
+                "val_mae":             round(float(residuals.mean()), 4),
+                "calibration_factor":  round(cal_factor, 4),
+                "original_sigma":      BASE_SIGMA,
+                "calibrated_sigma":    round(BASE_SIGMA * cal_factor, 4),
+                "coverage_original":   round(cov_orig, 4),
+                "coverage_calibrated": round(cov_cal, 4),
+                "target_coverage":     TARGET_COV,
+            }
+        print(f"  Calibrated {len(cal_results)} SABER models", flush=True)
+    except Exception as _e:
+        print(f"  WARNING: Calibration failed ({_e})", flush=True)
+
     print("[audit-batch] running no-LLM A2A audit on BatICM target segments...", flush=True)
     admissibility_summary, conditional_summary = run_baticm_audit_batch(
         selected_segments,
@@ -1233,6 +1312,43 @@ def main() -> None:
         credibility_profile_path=args.credibility_profile_path,
     )
     print("[audit-batch] complete", flush=True)
+
+    # ── TABLE 4: CORAL comparison ──
+    if coral_results:
+        print("\n" + "=" * 90, flush=True)
+        print("TABLE 4: CORAL Alignment — Before vs After (SABER models, BatICM target)", flush=True)
+        print("=" * 90, flush=True)
+        print(f"{'Model':<26} {'──── Before ────':^34} {'──── After (CORAL) ────':^34}", flush=True)
+        print(f"{'':26} {'Mean':>8} {'Std':>8} {'Spread':>8} {'Collapse':>8}  "
+              f"{'Mean':>8} {'Std':>8} {'Spread':>8} {'Collapse':>8}", flush=True)
+        print("-" * 90, flush=True)
+        for name in coral_results:
+            orig  = results.get(name, {})
+            coral = coral_results[name]
+            print(f"  {name:<24} "
+                  f"{orig.get('soh_mean',0):>8.4f} {orig.get('soh_std',0):>8.4f} "
+                  f"{orig.get('prediction_spread',0):>8.4f} "
+                  f"{'YES' if orig.get('collapse_flag') else 'no':>8}  "
+                  f"{coral['soh_mean']:>8.4f} {coral['soh_std']:>8.4f} "
+                  f"{coral['prediction_spread']:>8.4f} "
+                  f"{'YES' if coral['collapse_flag'] else 'no':>8}", flush=True)
+        if coral_report:
+            print(f"\n  MMD: {coral_report['mmd_before']:.4f}({coral_report['alert_before']})"
+                  f" → {coral_report['mmd_after']:.4f}({coral_report['alert_after']})"
+                  f"  [{coral_report['reduction_pct']:.1f}% reduction]", flush=True)
+
+    # ── TABLE 5: Calibration ──
+    if cal_results:
+        print("\n" + "=" * 90, flush=True)
+        print("TABLE 5: Prediction Interval Calibration (source val, 90% coverage target)", flush=True)
+        print("=" * 90, flush=True)
+        print(f"{'Model':<26} {'Val MAE':>9} {'Base σ':>9} {'Cal σ':>9} {'Cal Factor':>11} "
+              f"{'Cov(base)':>10} {'Cov(cal)':>9}", flush=True)
+        print("-" * 90, flush=True)
+        for name, c in cal_results.items():
+            print(f"  {name:<24} {c['val_mae']:>9.4f} {c['original_sigma']:>9.4f} "
+                  f"{c['calibrated_sigma']:>9.4f} {c['calibration_factor']:>11.4f} "
+                  f"{c['coverage_original']:>10.1%} {c['coverage_calibrated']:>9.1%}", flush=True)
 
     payload = {
         "experiment": "cross_dataset_lu_to_baticm",
@@ -1246,6 +1362,10 @@ def main() -> None:
         "predictions": predictions,
         "target_segment_metadata": target_metas,
         "source_target_shift": shift_report,
+        "mmd_domain_shift": mmd_dict if mmd_dict else None,
+        "coral_alignment": coral_report if coral_report else None,
+        "coral_results": coral_results if coral_results else None,
+        "calibration": cal_results if cal_results else None,
         "comparison_policy": {
             "target_has_ground_truth": False,
             "allow_accuracy_claim": False,
