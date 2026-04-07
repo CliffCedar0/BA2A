@@ -31,6 +31,9 @@ class AgentRuntimeRequest:
     path_a_input_mode: str = "saber_evidence"
     export_timestamp: str | None = None
     credibility_profile_path: Path | None = None
+    domain_shift_factor: float = 1.0
+    mmd_distance: float = 0.0
+    coral_applied: bool = False
 
 
 @dataclass(frozen=True)

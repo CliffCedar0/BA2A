@@ -38,7 +38,13 @@ def run_agent_chain(request) -> AgentChainResult:
         strict=strict,
     )
     ground_truth = getattr(request, "ground_truth_soh", None)
-    computation = run_computation_agent(perception, ground_truth_soh=ground_truth)
+    computation = run_computation_agent(
+        perception,
+        ground_truth_soh=ground_truth,
+        domain_shift_factor=getattr(request, "domain_shift_factor", 1.0),
+        mmd_distance=getattr(request, "mmd_distance", 0.0),
+        coral_applied=getattr(request, "coral_applied", False),
+    )
     computation.evidence["agent_chain"]["triage_gate"] = {
         "decision_status": triage.decision_status,
         "passed": triage.passed,

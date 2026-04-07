@@ -20,7 +20,7 @@ THREAD_ENV_VAR_NAMES = (
 
 def _platform_default_parallelism(platform: str | None = None) -> int:
     value = platform if platform is not None else sys.platform
-    return 16 if str(value).startswith("linux") else 1
+    return 16 if str(value).startswith("linux") else 8  # macOS 也用多核
 
 
 def _parse_positive_int(raw: str | None, *, name: str, default: int) -> int:
@@ -41,6 +41,19 @@ def get_numeric_threads(platform: str | None = None) -> int:
         "BATTERYCLAW_NUMERIC_THREADS",
         default=_platform_default_parallelism(platform),
     )
+
+
+def get_torch_threads(platform: str | None = None) -> int:
+    """Torch inter/intra-op thread count.
+
+    Capped at 1 on macOS: Torch 2.x + MKL on Apple Silicon segfaults when
+    set_num_threads > 1 is combined with set_num_interop_threads > 1 in the
+    same process, especially across multiple model instances.
+    Override with BATTERYCLAW_TORCH_THREADS if needed.
+    """
+    value = platform if platform is not None else sys.platform
+    default = 16 if str(value).startswith("linux") else 1
+    return _read_env_int("BATTERYCLAW_TORCH_THREADS", default=default)
 
 
 def get_rf_n_jobs(platform: str | None = None) -> int:
@@ -85,7 +98,7 @@ def apply_numeric_thread_env_defaults(
 
 
 def configure_torch_cpu_threads(torch_module, *, platform: str | None = None) -> int:
-    threads = get_numeric_threads(platform)
+    threads = get_torch_threads(platform)
     try:
         torch_module.set_num_threads(threads)
     except Exception:

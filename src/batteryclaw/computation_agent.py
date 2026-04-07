@@ -21,8 +21,15 @@ def run_computation_agent(
     *,
     ground_truth_soh: float | None = None,
     domain_shift_factor: float = 1.0,
+    mmd_distance: float = 0.0,
+    coral_applied: bool = False,
 ) -> ComputationAgentOutput:
-    evidence_package = _build_evidence_package(perception, domain_shift_factor=domain_shift_factor)
+    evidence_package = _build_evidence_package(
+        perception,
+        domain_shift_factor=domain_shift_factor,
+        mmd_distance=mmd_distance,
+        coral_applied=coral_applied,
+    )
     evidence = build_evidence(
         source_file=perception.source_file,
         vehicle_id=perception.vehicle_id,
@@ -48,6 +55,8 @@ def _build_evidence_package(
     perception: PerceptionAgentOutput,
     *,
     domain_shift_factor: float = 1.0,
+    mmd_distance: float = 0.0,
+    coral_applied: bool = False,
 ) -> dict[str, object]:
     assessment_timestamp = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     protocol_binding = _build_protocol_binding(perception)
@@ -228,7 +237,11 @@ def _build_evidence_package(
         "future_band": future_band,
         "credibility_features": credibility_features,
         "quality_flags": perception.quality_flags,
-        "domain_shift": {"uncertainty_inflation": domain_shift_factor} if domain_shift_factor > 1.0 else None,
+        "domain_shift": {
+            "uncertainty_inflation": domain_shift_factor,
+            "mmd_distance": mmd_distance,
+            "coral_applied": coral_applied,
+        } if (domain_shift_factor > 1.0 or mmd_distance > 0.0) else None,
     }
 
 

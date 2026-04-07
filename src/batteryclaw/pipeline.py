@@ -31,6 +31,9 @@ class AuditRequest:
     path_a_input_mode: str = "saber_evidence"
     export_timestamp: str | None = None
     credibility_profile_path: Path | None = None
+    domain_shift_factor: float = 1.0
+    mmd_distance: float = 0.0
+    coral_applied: bool = False
 
 
 @dataclass(frozen=True)
@@ -69,6 +72,9 @@ def run_audit_pipeline(request: AuditRequest) -> AuditResult:
             path_a_input_mode=request.path_a_input_mode,
             export_timestamp=request.export_timestamp,
             credibility_profile_path=request.credibility_profile_path,
+            domain_shift_factor=request.domain_shift_factor,
+            mmd_distance=request.mmd_distance,
+            coral_applied=request.coral_applied,
         )
     )
     return _write_artifacts(

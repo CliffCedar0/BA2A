@@ -27,6 +27,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from tqdm import tqdm
 
 warnings.filterwarnings("ignore")
 
@@ -166,6 +167,18 @@ def _parse_optional_sample_limit(raw: str | None) -> int | None:
     if value <= 0:
         raise ValueError("sample limit must be a positive integer when set")
     return value
+
+
+# ── Ablation / env-var overrides ──────────────────────────────────────────────
+BATICM_MAX_SEGMENTS = _parse_optional_sample_limit(
+    os.environ.get("BATTERYCLAW_BATICM_MAX_SEGMENTS")
+)
+DISABLE_MMD = os.environ.get("BATTERYCLAW_DISABLE_MMD", "").strip().lower() in {
+    "1", "true", "yes", "on"
+}
+DISABLE_CORAL = os.environ.get("BATTERYCLAW_DISABLE_CORAL", "").strip().lower() in {
+    "1", "true", "yes", "on"
+}
 
 
 def load_lu_pkl(filepath):
@@ -494,13 +507,13 @@ def _train_source_models(sample_limit: int | None = None) -> tuple[dict[str, tup
     indices = choose_sample_indices(len(pkl_files), sample_limit, seed=42)
 
     mileages = []
-    for idx in indices:
+    for idx in tqdm(indices, desc="[source-train] scan mileage", unit="file", dynamic_ncols=True):
         _, meta = load_lu_pkl(str(pkl_files[idx]))
         mileages.append(float(meta.get("mileage", 0)))
     max_mileage = max(mileages) if mileages else 1.0
 
     all_records = []
-    for idx in indices:
+    for idx in tqdm(indices, desc="[source-train] load features", unit="file", dynamic_ncols=True):
         arr, meta = load_lu_pkl(str(pkl_files[idx]))
         feat = extract_lu_features(arr, meta, max_mileage)
         car = int(meta["car"])
@@ -865,7 +878,7 @@ def _train_source_models(sample_limit: int | None = None) -> tuple[dict[str, tup
 
     source_odometer_median_km = float(np.median(X_train[:, FEATURE_NAMES_BASE.index("odometer_end_km")]))
     print("[source-train] complete", flush=True)
-    return models, X_train, X_val, y_val, selected_mask, source_odometer_median_km
+    return models, X_train, y_train, X_val, y_val, selected_mask, source_odometer_median_km
 
 
 def _predict_transfer(models, X_target: np.ndarray) -> tuple[dict[str, dict[str, object]], dict[str, list[float]]]:
@@ -1028,7 +1041,13 @@ def run_baticm_audit_batch(
     *,
     output_dir: Path,
     credibility_profile_path: Path | None,
+    mmd_distance: float = 0.0,
+    coral_applied: bool = False,
+    domain_shift_factor: float = 1.0,
 ) -> tuple[dict[str, object], dict[str, object]]:
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from batteryclaw.runtime_config import get_audit_sample_workers
+
     input_dir = output_dir / "input_csv_segments"
     batch_dir = output_dir / "batch_run"
     summary_dir = output_dir / "summary"
@@ -1036,11 +1055,11 @@ def run_baticm_audit_batch(
     batch_dir.mkdir(parents=True, exist_ok=True)
     summary_dir.mkdir(parents=True, exist_ok=True)
 
+    n_total = len(selected_segments)
     started = time.time()
-    rows: list[dict[str, object]] = []
-    errors = 0
 
-    for idx, record in enumerate(selected_segments, start=1):
+    def _run_one(pos_record: tuple[int, dict[str, object]]) -> tuple[int, dict | None]:
+        pos, record = pos_record
         segment_id = str(record["segment_id"])
         liu_df = baticm_segment_to_liu_df(
             record["segment_df"],
@@ -1048,7 +1067,6 @@ def run_baticm_audit_batch(
         )
         csv_path = input_dir / f"{segment_id}.csv"
         liu_df.to_csv(csv_path, index=True, index_label="index")
-
         try:
             result = run_audit_pipeline(
                 AuditRequest(
@@ -1062,6 +1080,9 @@ def run_baticm_audit_batch(
                     output_dir=batch_dir / segment_id,
                     strict=True,
                     credibility_profile_path=credibility_profile_path,
+                    mmd_distance=mmd_distance,
+                    coral_applied=coral_applied,
+                    domain_shift_factor=domain_shift_factor,
                 )
             )
             admissibility, process = _extract_process_payload(result.evidence)
@@ -1069,29 +1090,42 @@ def run_baticm_audit_batch(
             perception = dict(process.get("perception", {}) or {})
             computation = dict(process.get("computation", {}) or {})
             audit = dict(process.get("audit", {}) or {})
-            rows.append(
-                {
-                    "vehicle_id": segment_id,
-                    "audit_admissibility_status": str(admissibility.get("status", "block")),
-                    "audit_admissibility_reasons": list(admissibility.get("reasons", []) or []),
-                    "evaluable": bool(summary.get("evaluable")),
-                    "overall_score": summary.get("overall_score"),
-                    "overall_level": summary.get("overall_level"),
-                    "bottleneck_stage": summary.get("bottleneck_stage"),
-                    "top_reasons": list(summary.get("top_reasons", []) or []),
-                    "perception_score": perception.get("score"),
-                    "computation_score": computation.get("score"),
-                    "audit_score": audit.get("score"),
-                }
-            )
+            return pos, {
+                "vehicle_id": segment_id,
+                "audit_admissibility_status": str(admissibility.get("status", "block")),
+                "audit_admissibility_reasons": list(admissibility.get("reasons", []) or []),
+                "evaluable": bool(summary.get("evaluable")),
+                "overall_score": summary.get("overall_score"),
+                "overall_level": summary.get("overall_level"),
+                "bottleneck_stage": summary.get("bottleneck_stage"),
+                "top_reasons": list(summary.get("top_reasons", []) or []),
+                "perception_score": perception.get("score"),
+                "computation_score": computation.get("score"),
+                "audit_score": audit.get("score"),
+            }
         except Exception:
-            errors += 1
-        if idx == 1 or idx % 100 == 0 or idx == len(selected_segments):
-            print(
-                f"[audit-batch] processed {idx}/{len(selected_segments)} segments "
-                f"(errors={errors})",
-                flush=True,
-            )
+            return pos, None
+
+    max_workers = get_audit_sample_workers()
+    print(f"[audit-batch] running {n_total} segments with {max_workers} workers...", flush=True)
+
+    ordered: dict[int, dict | None] = {}
+    errors = 0
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = {
+            pool.submit(_run_one, (i, rec)): i
+            for i, rec in enumerate(selected_segments)
+        }
+        with tqdm(total=n_total, desc="[audit-batch]", unit="seg", dynamic_ncols=True) as pbar:
+            for future in as_completed(futures):
+                pos, row = future.result()
+                ordered[pos] = row
+                if row is None:
+                    errors += 1
+                pbar.update(1)
+                pbar.set_postfix(errors=errors)
+
+    rows = [ordered[i] for i in range(n_total) if ordered.get(i) is not None]
 
     elapsed_seconds = time.time() - started
     admissibility_summary = summarize_audit_admissibility(
@@ -1153,6 +1187,10 @@ def main() -> None:
     parser.add_argument("--credibility-profile-path", type=Path, default=DEFAULT_CREDIBILITY_PROFILE)
     args = parser.parse_args()
 
+    # env-var fallback for segment cap
+    if args.max_segments is None:
+        args.max_segments = BATICM_MAX_SEGMENTS
+
     global LU_DATA_DIR, LU_LABEL_CSV
     if args.lu_data_dir is not None:
         LU_DATA_DIR = args.lu_data_dir.resolve()
@@ -1170,7 +1208,7 @@ def main() -> None:
     print("Cross-Dataset Evaluation: Train on Lu -> Test on BatICM", flush=True)
     print("=" * 90, flush=True)
     source_sample_limit = _parse_optional_sample_limit(os.environ.get("BATTERYCLAW_N_SAMPLES"))
-    models, X_source, X_val, y_val, selected_mask, source_odometer_median_km = _train_source_models(sample_limit=source_sample_limit)
+    models, X_source, y_source, X_val, y_val, selected_mask, source_odometer_median_km = _train_source_models(sample_limit=source_sample_limit)
 
     csv_files = sorted(args.baticm_csv_dir.glob("*.csv"))
     if not csv_files:
@@ -1227,54 +1265,61 @@ def main() -> None:
     print("[transfer] complete", flush=True)
 
     # ── Layer 3 C1: MMD domain shift analysis ──
-    print("[mmd] computing population-level MMD (Layer 3 C1)...", flush=True)
     mmd_dict = {}
     domain_shift_result = None
-    try:
-        from batteryclaw.generalization import analyze_domain_shift
-        src_mean = X_source.mean(axis=0)
-        src_std  = np.where(X_source.std(axis=0) < 1e-9, 1.0, X_source.std(axis=0))
-        S_std = (X_source - src_mean) / src_std
-        T_std = (X_target - src_mean) / src_std
-        domain_shift_result = analyze_domain_shift(S_std, T_std)
-        mmd_dict = domain_shift_result.to_dict()
-        mmd_dict["feature_names"] = list(ALL_FEATURES)
-        print(f"  MMD distance: {domain_shift_result.mmd_distance:.4f}  "
-              f"(alert: {domain_shift_result.alert_level})", flush=True)
-        print(f"  Epistemic inflation: {domain_shift_result.uncertainty_inflation:.4f}×", flush=True)
-    except Exception as _e:
-        print(f"  WARNING: MMD failed ({_e})", flush=True)
+    if not DISABLE_MMD:
+        print("[mmd] computing population-level MMD (Layer 3 C1)...", flush=True)
+        try:
+            from batteryclaw.generalization import analyze_domain_shift
+            src_mean = X_source.mean(axis=0)
+            src_std  = np.where(X_source.std(axis=0) < 1e-9, 1.0, X_source.std(axis=0))
+            S_std = (X_source - src_mean) / src_std
+            T_std = (X_target - src_mean) / src_std
+            domain_shift_result = analyze_domain_shift(S_std, T_std)
+            mmd_dict = domain_shift_result.to_dict()
+            mmd_dict["feature_names"] = list(ALL_FEATURES)
+            print(f"  MMD distance: {domain_shift_result.mmd_distance:.4f}  "
+                  f"(alert: {domain_shift_result.alert_level})", flush=True)
+            print(f"  Epistemic inflation: {domain_shift_result.uncertainty_inflation:.4f}×", flush=True)
+        except Exception as _e:
+            print(f"  WARNING: MMD failed ({_e})", flush=True)
+    else:
+        print("[mmd] skipped (BATTERYCLAW_DISABLE_MMD=1)", flush=True)
 
     # ── Layer 3 C2: CORAL alignment ──
-    print("[coral] applying CORAL domain alignment (Layer 3 C2)...", flush=True)
     coral_report = {}
     coral_results = {}
     coral_predictions = {}
     X_target_coral = None
-    try:
-        from batteryclaw.generalization import coral_align, coral_mmd_improvement
-        X_src_sel = X_source[:, selected_mask]
-        X_tgt_sel = X_target[:, selected_mask]
-        sel_mean = X_src_sel.mean(axis=0)
-        sel_std  = np.where(X_src_sel.std(axis=0) < 1e-9, 1.0, X_src_sel.std(axis=0))
-        S_sel_std = (X_src_sel - sel_mean) / sel_std
-        T_sel_std = (X_tgt_sel - sel_mean) / sel_std
-        T_coral_std = coral_align(S_sel_std, T_sel_std)
-        coral_report = coral_mmd_improvement(S_sel_std, T_sel_std, T_coral_std)
-        X_target_coral = X_target.copy()
-        X_target_coral[:, selected_mask] = T_coral_std * sel_std + sel_mean
-        coral_results_raw, coral_predictions = _predict_transfer(models, X_target_coral)
-        # Keep only SABER models in coral_results for table clarity
-        coral_results = {k: v for k, v in coral_results_raw.items() if "(SABER)" in k}
-        print(f"  MMD {coral_report['mmd_before']:.4f}({coral_report['alert_before']})"
-              f" → {coral_report['mmd_after']:.4f}({coral_report['alert_after']})"
-              f"  [{coral_report['reduction_pct']:.1f}% reduction]", flush=True)
-    except Exception as _e:
-        print(f"  WARNING: CORAL failed ({_e})", flush=True)
+    if not DISABLE_CORAL:
+        print("[coral] applying CORAL domain alignment (Layer 3 C2)...", flush=True)
+        try:
+            from batteryclaw.generalization import coral_align, coral_mmd_improvement
+            X_src_sel = X_source[:, selected_mask]
+            X_tgt_sel = X_target[:, selected_mask]
+            sel_mean = X_src_sel.mean(axis=0)
+            sel_std  = np.where(X_src_sel.std(axis=0) < 1e-9, 1.0, X_src_sel.std(axis=0))
+            S_sel_std = (X_src_sel - sel_mean) / sel_std
+            T_sel_std = (X_tgt_sel - sel_mean) / sel_std
+            T_coral_std = coral_align(S_sel_std, T_sel_std)
+            coral_report = coral_mmd_improvement(S_sel_std, T_sel_std, T_coral_std)
+            X_target_coral = X_target.copy()
+            X_target_coral[:, selected_mask] = T_coral_std * sel_std + sel_mean
+            coral_results_raw, coral_predictions = _predict_transfer(models, X_target_coral)
+            # Keep only SABER models in coral_results for table clarity
+            coral_results = {k: v for k, v in coral_results_raw.items() if "(SABER)" in k}
+            print(f"  MMD {coral_report['mmd_before']:.4f}({coral_report['alert_before']})"
+                  f" → {coral_report['mmd_after']:.4f}({coral_report['alert_after']})"
+                  f"  [{coral_report['reduction_pct']:.1f}% reduction]", flush=True)
+        except Exception as _e:
+            print(f"  WARNING: CORAL failed ({_e})", flush=True)
+    else:
+        print("[coral] skipped (BATTERYCLAW_DISABLE_CORAL=1)", flush=True)
 
     # ── Prediction calibration (temperature scaling on source validation) ──
     print("[calibration] fitting prediction interval calibration on source val set...", flush=True)
     cal_results = {}
+    cal_kfold = {}
     BASE_SIGMA = 0.015
     TARGET_COV  = 0.90
     try:
@@ -1305,11 +1350,76 @@ def main() -> None:
     except Exception as _e:
         print(f"  WARNING: Calibration failed ({_e})", flush=True)
 
+    # ── Calibration ground-truth validation: 5-fold CV on combined source data ──
+    # Uses the already-trained model (inference only, no retraining per fold).
+    # Each fold yields an independent calibration factor; mean±std shows stability.
+    print("[calibration-kfold] 5-fold CV calibration stability (source train+val)...", flush=True)
+    try:
+        from sklearn.model_selection import KFold
+        K = 5
+        X_src_all = np.vstack([X_source, X_val])
+        y_src_all = np.concatenate([y_source, y_val])
+        kf = KFold(n_splits=K, shuffle=True, random_state=42)
+        for name, (framework, model, scaler, feat_idx) in models.items():
+            if framework != "saber_skill":
+                continue
+            fold_factors: list[float] = []
+            fold_covs_base: list[float] = []
+            fold_covs_cal: list[float] = []
+            for _, test_idx in kf.split(X_src_all):
+                X_fold = X_src_all[test_idx]
+                y_fold = y_src_all[test_idx]
+                try:
+                    y_fold_pred, _, _ = model.predict(
+                        X_fold, X_fold[:, :15], X_fold[:, 15:]
+                    )
+                except Exception:
+                    break
+                res = np.abs(y_fold_pred - y_fold)
+                q = float(np.quantile(res, TARGET_COV))
+                f = max(q / BASE_SIGMA, 0.5)
+                fold_factors.append(round(f, 4))
+                fold_covs_base.append(round(float(np.mean(res <= BASE_SIGMA)), 4))
+                fold_covs_cal.append(round(float(np.mean(res <= BASE_SIGMA * f)), 4))
+            if len(fold_factors) == K:
+                cal_kfold[name] = {
+                    "k": K,
+                    "fold_factors":      fold_factors,
+                    "factor_mean":       round(float(np.mean(fold_factors)), 4),
+                    "factor_std":        round(float(np.std(fold_factors)), 4),
+                    "coverage_base_mean":  round(float(np.mean(fold_covs_base)), 4),
+                    "coverage_cal_mean":   round(float(np.mean(fold_covs_cal)), 4),
+                }
+        if cal_kfold:
+            print(f"  k-fold complete for {len(cal_kfold)} models", flush=True)
+    except Exception as _e:
+        print(f"  WARNING: k-fold calibration validation failed ({_e})", flush=True)
+
+    # ── Resolve final MMD/CORAL params for audit pipeline ──
+    # If CORAL was applied, use post-CORAL MMD; otherwise use original MMD.
+    audit_mmd_distance = 0.0
+    audit_domain_shift_factor = 1.0
+    audit_coral_applied = False
+    if coral_report and not DISABLE_CORAL:
+        audit_mmd_distance = float(coral_report.get("mmd_after", 0.0))
+        audit_coral_applied = True
+        try:
+            from batteryclaw.generalization import inflation_factor_from_mmd
+            audit_domain_shift_factor = inflation_factor_from_mmd(audit_mmd_distance)
+        except Exception:
+            pass
+    elif domain_shift_result is not None and not DISABLE_MMD:
+        audit_mmd_distance = float(domain_shift_result.mmd_distance)
+        audit_domain_shift_factor = float(domain_shift_result.uncertainty_inflation)
+
     print("[audit-batch] running no-LLM A2A audit on BatICM target segments...", flush=True)
     admissibility_summary, conditional_summary = run_baticm_audit_batch(
         selected_segments,
         output_dir=output_dir,
         credibility_profile_path=args.credibility_profile_path,
+        mmd_distance=audit_mmd_distance,
+        coral_applied=audit_coral_applied,
+        domain_shift_factor=audit_domain_shift_factor,
     )
     print("[audit-batch] complete", flush=True)
 
@@ -1350,6 +1460,28 @@ def main() -> None:
                   f"{c['calibrated_sigma']:>9.4f} {c['calibration_factor']:>11.4f} "
                   f"{c['coverage_original']:>10.1%} {c['coverage_calibrated']:>9.1%}", flush=True)
 
+    # ── TABLE 6: Calibration k-fold CV stability ──
+    if cal_kfold:
+        print("\n" + "=" * 90, flush=True)
+        print("TABLE 6: Calibration Factor Stability — 5-fold CV on Source Train+Val", flush=True)
+        print("=" * 90, flush=True)
+        print(f"{'Model':<26} {'Factor Mean':>12} {'Factor Std':>11} "
+              f"{'Cov(base)':>10} {'Cov(cal)':>9} {'Fold Factors'}", flush=True)
+        print("-" * 90, flush=True)
+        for name, kf in cal_kfold.items():
+            folds_str = "[" + ", ".join(f"{f:.3f}" for f in kf["fold_factors"]) + "]"
+            print(f"  {name:<24} {kf['factor_mean']:>12.4f} {kf['factor_std']:>11.4f} "
+                  f"{kf['coverage_base_mean']:>10.1%} {kf['coverage_cal_mean']:>9.1%} "
+                  f"{folds_str}", flush=True)
+
+    # ── Ablation flags summary ──
+    if DISABLE_MMD or DISABLE_CORAL:
+        print("\n[ablation] flags active:", flush=True)
+        if DISABLE_MMD:
+            print("  BATTERYCLAW_DISABLE_MMD=1  (MMD domain shift skipped)", flush=True)
+        if DISABLE_CORAL:
+            print("  BATTERYCLAW_DISABLE_CORAL=1  (CORAL alignment skipped)", flush=True)
+
     payload = {
         "experiment": "cross_dataset_lu_to_baticm",
         "train_dataset": f"Lu et al. (battery_dataset1, {len(X_source)} source segments)",
@@ -1362,10 +1494,12 @@ def main() -> None:
         "predictions": predictions,
         "target_segment_metadata": target_metas,
         "source_target_shift": shift_report,
+        "ablation_flags": {"disable_mmd": DISABLE_MMD, "disable_coral": DISABLE_CORAL},
         "mmd_domain_shift": mmd_dict if mmd_dict else None,
         "coral_alignment": coral_report if coral_report else None,
         "coral_results": coral_results if coral_results else None,
         "calibration": cal_results if cal_results else None,
+        "calibration_kfold": cal_kfold if cal_kfold else None,
         "comparison_policy": {
             "target_has_ground_truth": False,
             "allow_accuracy_claim": False,
