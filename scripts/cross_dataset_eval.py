@@ -803,6 +803,7 @@ def main(argv: list[str] | None = None):
 
     # ── FIX #4: Shift-aware diagnostics ──
     print("\n[4b/6] Source-target shift analysis...")
+
     source_means = X_train.mean(axis=0)
     source_stds = X_train.std(axis=0)
     source_stds = np.where(source_stds < 1e-9, 1.0, source_stds)
@@ -817,6 +818,31 @@ def main(argv: list[str] | None = None):
         flag = "SEVERE" if z > 3.0 else "MODERATE" if z > 1.5 else "OK"
         if z > 1.5:
             print(f"    {name}: z={z:.1f} ({flag}) src={source_means[i]:.2f} tgt={target_means[i]:.2f}")
+
+    # ── Layer 3: Population-level MMD domain shift ──
+    print("\n[4c/6] MMD domain shift analysis (Layer 3)...")
+    try:
+        from batteryclaw.generalization import analyze_domain_shift
+        # Standardize both domains using source statistics before MMD computation
+        S_std = (X_train - source_means) / source_stds
+        T_std = (X_liu - source_means) / source_stds
+        domain_shift_result = analyze_domain_shift(S_std, T_std)
+        print(f"  MMD distance:           {domain_shift_result.mmd_distance:.4f}  "
+              f"(alert: {domain_shift_result.alert_level})")
+        print(f"  MMD²:                   {domain_shift_result.mmd_squared:.6f}")
+        print(f"  RBF bandwidth σ:        {domain_shift_result.sigma:.4f}")
+        print(f"  Epistemic inflation:    {domain_shift_result.uncertainty_inflation:.4f}×")
+        print(f"  Source / target N:      {domain_shift_result.n_source} / {domain_shift_result.n_target}")
+        # Per-feature MMD shift
+        for name, shift in zip(ALL_FEATURES, domain_shift_result.per_feature_shift):
+            if shift > 1.0:
+                print(f"    {name}: feature shift = {shift:.2f}")
+        domain_shift_dict = domain_shift_result.to_dict()
+        domain_shift_dict["feature_names"] = list(ALL_FEATURES)
+    except Exception as _mmd_err:
+        print(f"  WARNING: MMD computation failed ({_mmd_err}); skipping domain alignment")
+        domain_shift_result = None
+        domain_shift_dict = {}
 
     # Apply shift gating to SABER selection
     shift_dropped = []
@@ -901,13 +927,15 @@ def main(argv: list[str] | None = None):
     # ── Build predictor_bundles for primary SABER transfer model ──
     predictor_bundles = []
     rf_saber_preds_arr = np.array(predictions.get(PRIMARY_SABER_TRANSFER_MODEL, []))
+    # Layer 3: use MMD-based inflation for epistemic uncertainty
+    _mmd_inflation = domain_shift_result.uncertainty_inflation if domain_shift_result is not None else 1.0
     for i in range(len(rf_saber_preds_arr)):
         shift_sev = float(per_segment_shift[i]) if i < len(per_segment_shift) else 0.0
         pred_val = float(rf_saber_preds_arr[i])
-        # Decompose uncertainty: aleatoric from residual noise, epistemic from shift
+        # Decompose uncertainty: aleatoric from residual noise, epistemic inflated by MMD
         base_unc = 0.015  # base uncertainty for cross-dataset
         aleatoric = base_unc * 0.4
-        epistemic = base_unc * 0.6 + shift_sev * 0.005  # shift increases epistemic
+        epistemic = (base_unc * 0.6 + shift_sev * 0.005) * _mmd_inflation
         collapse_flag = (pred_val <= 0.52)
 
         bundle = {
@@ -923,6 +951,7 @@ def main(argv: list[str] | None = None):
             "shift_severity": round(shift_sev, 4),
             "adapter_flags": adapter_flags,
             "attribution_source": "tabular",
+            "domain_shift": domain_shift_dict if domain_shift_dict else None,
         }
         predictor_bundles.append(bundle)
 
@@ -999,6 +1028,11 @@ def main(argv: list[str] | None = None):
                 "source_dataset": "Liu et al. (vin93)",
                 "training_dataset": "Lu et al. (battery_dataset1)",
                 "experiment_type": "cross-dataset transfer analysis (no target labels)",
+                "domain_shift": {
+                    "mmd_distance": domain_shift_dict.get("mmd_distance", 0.0),
+                    "alert_level": domain_shift_dict.get("alert_level", "unknown"),
+                    "uncertainty_inflation": domain_shift_dict.get("uncertainty_inflation", 1.0),
+                } if domain_shift_dict else None,
             }
 
             try:
@@ -1090,6 +1124,7 @@ def main(argv: list[str] | None = None):
             "selected_names": [ALL_FEATURES[i] for i in selected_idx],
         },
         "source_target_shift": shift_report,
+        "mmd_domain_shift": domain_shift_dict if domain_shift_dict else None,
         "proxy_formula_version": "v2_data_dependent_capacity",
         "comparison_policy": {
             "target_has_ground_truth": False,

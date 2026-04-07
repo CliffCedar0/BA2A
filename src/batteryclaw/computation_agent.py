@@ -20,8 +20,9 @@ def run_computation_agent(
     perception: PerceptionAgentOutput,
     *,
     ground_truth_soh: float | None = None,
+    domain_shift_factor: float = 1.0,
 ) -> ComputationAgentOutput:
-    evidence_package = _build_evidence_package(perception)
+    evidence_package = _build_evidence_package(perception, domain_shift_factor=domain_shift_factor)
     evidence = build_evidence(
         source_file=perception.source_file,
         vehicle_id=perception.vehicle_id,
@@ -43,7 +44,11 @@ def run_computation_agent(
     )
 
 
-def _build_evidence_package(perception: PerceptionAgentOutput) -> dict[str, object]:
+def _build_evidence_package(
+    perception: PerceptionAgentOutput,
+    *,
+    domain_shift_factor: float = 1.0,
+) -> dict[str, object]:
     assessment_timestamp = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     protocol_binding = _build_protocol_binding(perception)
     metadata_availability = {
@@ -135,6 +140,10 @@ def _build_evidence_package(perception: PerceptionAgentOutput) -> dict[str, obje
     # --- R7: Data-driven uncertainty decomposition ---
     aleatoric, epistemic = _decompose_uncertainty(model_output)
 
+    # --- Layer 3: Domain-shift epistemic inflation ---
+    if domain_shift_factor > 1.0:
+        epistemic = round(min(float(epistemic) * domain_shift_factor, 0.5), 4)
+
     # --- Data quality scoring ---
     data_quality_score = 1.0
     data_quality_score -= min(points["max_cell_imbalance_v"] * 4.0, 0.3)
@@ -219,6 +228,7 @@ def _build_evidence_package(perception: PerceptionAgentOutput) -> dict[str, obje
         "future_band": future_band,
         "credibility_features": credibility_features,
         "quality_flags": perception.quality_flags,
+        "domain_shift": {"uncertainty_inflation": domain_shift_factor} if domain_shift_factor > 1.0 else None,
     }
 
 

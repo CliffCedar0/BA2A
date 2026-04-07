@@ -197,6 +197,15 @@ def _perception_credibility(
         4,
     )
 
+    # --- Layer 3: Population-level MMD domain alignment ---
+    domain_shift = dict(evidence_package.get("domain_shift", {}) or {})
+    mmd_distance = float(domain_shift.get("mmd_distance", 0.0) or 0.0)
+    if mmd_distance > 0.0:
+        from .generalization import mmd_credibility_score
+        mmd_domain_alignment: float | None = mmd_credibility_score(mmd_distance)
+    else:
+        mmd_domain_alignment = None  # absent → do not include in score
+
     reasons: list[str] = []
     if distribution_diag.get("profile_missing"):
         reasons.append("credibility_profile_missing")
@@ -204,36 +213,48 @@ def _perception_credibility(
         reasons.append("applicability_support_limited")
     elif distribution_support < 0.80:
         reasons.append("distribution_shift_detected")
+    if mmd_domain_alignment is not None and mmd_domain_alignment < 0.50:
+        reasons.append("mmd_domain_shift_severe")
+    elif mmd_domain_alignment is not None and mmd_domain_alignment < 0.80:
+        if "distribution_shift_detected" not in reasons:
+            reasons.append("distribution_shift_detected")
 
-    score = _mean(
-        [
-            protocol_conformity,
-            sensor_consistency,
-            uncertainty_readiness,
-            distribution_support,
-        ]
-    )
+    score_values = [protocol_conformity, sensor_consistency, uncertainty_readiness, distribution_support]
+    if mmd_domain_alignment is not None:
+        score_values.append(mmd_domain_alignment)
+    score = _mean(score_values)
+
     status = "restricted" if score < 0.80 or distribution_support <= 0.20 else "pass"
+
+    subscores: dict[str, float] = {
+        "protocol_conformity": protocol_conformity,
+        "sensor_consistency": sensor_consistency,
+        "uncertainty_readiness": uncertainty_readiness,
+        "distribution_support": distribution_support,
+    }
+    if mmd_domain_alignment is not None:
+        subscores["mmd_domain_alignment"] = mmd_domain_alignment
+
+    diagnostics: dict[str, object] = {
+        "doo_value": distribution_diag.get("doo_value"),
+        "doo_support": distribution_diag.get("degree_of_outlier_support"),
+        "ommd_value": distribution_diag.get("ommd_value"),
+        "ommd_support": distribution_diag.get("distribution_match_support"),
+        "feature_outliers": distribution_diag.get("feature_outliers", []),
+        "profile_version": distribution_diag.get("profile_version"),
+    }
+    if mmd_domain_alignment is not None:
+        diagnostics["mmd_distance"] = mmd_distance
+        diagnostics["mmd_domain_alignment"] = mmd_domain_alignment
+
     return _stage_payload(
         score=score,
         level=credibility_level(score),
         status=status,
-        subscores={
-            "protocol_conformity": protocol_conformity,
-            "sensor_consistency": sensor_consistency,
-            "uncertainty_readiness": uncertainty_readiness,
-            "distribution_support": distribution_support,
-        },
+        subscores=subscores,
         reasons=reasons,
         evidence_refs=["protocol_binding", "quality_flags", "credibility_features"],
-        diagnostics={
-            "doo_value": distribution_diag.get("doo_value"),
-            "doo_support": distribution_diag.get("degree_of_outlier_support"),
-            "ommd_value": distribution_diag.get("ommd_value"),
-            "ommd_support": distribution_diag.get("distribution_match_support"),
-            "feature_outliers": distribution_diag.get("feature_outliers", []),
-            "profile_version": distribution_diag.get("profile_version"),
-        },
+        diagnostics=diagnostics,
     )
 
 
