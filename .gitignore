@@ -5,6 +5,45 @@ artifacts/
 *.pyc
 .claude/
 .DS_Store
+
+# ── Datasets (raw data, never upload) ──────────────────────────────────────
+datasets/baticm/
+datasets/liu/
+datasets/lu/
+datasets/*/battery_dataset1/
 datasets/archives/
-datasets/lu/battery_dataset1/.venv/
-datasets/lu/battery_dataset1/
+# Keep: datasets/README.md, datasets/policy_corpus
+
+# ── Large raw data files in data/ ──────────────────────────────────────────
+data/*.csv
+data/*.tar
+data/*.tar.gz
+data/*.zip
+data/*.pkl
+data/*.h5
+data/*.hdf5
+# Keep: data/policy_corpus/
+
+# ── Experiment results (large, regeneratable) ──────────────────────────────
+results/formal_runs/
+results/mmd_test/
+results/mmd_test_baticm/
+results/cross_dataset/
+results/cross_dataset_baticm/
+results/split_manifest.json
+# Keep: results/current_output/ (curated reference outputs)
+
+# ── Model checkpoints ──────────────────────────────────────────────────────
+*.pt
+*.pth
+*.ckpt
+*.pkl
+checkpoints/
+
+# ── Jupyter / notebook artefacts ──────────────────────────────────────────
+.ipynb_checkpoints/
+*.ipynb
+
+# ── OS / editor ────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
