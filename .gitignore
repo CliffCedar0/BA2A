@@ -49,3 +49,7 @@ checkpoints/
 # ── OS / editor ────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
+
+# ── Local utility scripts (not part of tracked pipeline) ──────────────────
+scripts/generate_display_results.py
+scripts/plot_ablation_v2.py
