@@ -1,0 +1,68 @@
+{
+  "project_root": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework",
+  "lu_data_dir": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/datasets/lu/battery_dataset1.tar/battery_dataset1/data",
+  "lu_label_csv": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/datasets/lu/battery_dataset1.tar/battery_dataset1/label/label.csv",
+  "liu_csv": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/data/vin93.csv",
+  "baticm_csv_dir": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/datasets/baticm",
+  "policy_corpus_dir": null,
+  "run_root": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2",
+  "logs_root": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/logs",
+  "formal_root": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results",
+  "current_output_root": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/current_output",
+  "formal_raw_root": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/raw",
+  "formal_summary_root": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/summary",
+  "formal_report_root": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/report",
+  "formal_logs_root": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/logs",
+  "source_results_dir": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/raw/source",
+  "cross_vin93_results_dir": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/raw/cross_vin93",
+  "cross_baticm_results_dir": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/raw/cross_baticm",
+  "robustness_results_dir": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/raw/robustness",
+  "timing_results_dir": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/raw/timing",
+  "sample_limit": 1000,
+  "llm_model": "qwen3.5:9b",
+  "ollama_base_url": "http://localhost:11434/v1",
+  "openai_api_key": "ollama",
+  "selected_groups": [
+    "formal",
+    "assemble"
+  ],
+  "skip_llm": true,
+  "print_plan": false,
+  "execution_plan": [
+    {
+      "group": "formal",
+      "label": "formal: source full benchmark + full source audit export",
+      "kind": "command"
+    },
+    {
+      "group": "formal",
+      "label": "formal: vin93 cross-dataset transfer + full audit export",
+      "kind": "command"
+    },
+    {
+      "group": "formal",
+      "label": "formal: BatICM cross-dataset transfer + full audit export",
+      "kind": "command"
+    },
+    {
+      "group": "formal",
+      "label": "formal: robustness full numeric + full audit export",
+      "kind": "command"
+    },
+    {
+      "group": "formal",
+      "label": "formal: per-model timing collection",
+      "kind": "command"
+    },
+    {
+      "group": "formal",
+      "label": "formal: report build",
+      "kind": "command"
+    },
+    {
+      "group": "assemble",
+      "label": "assemble: current_output packaging",
+      "kind": "internal"
+    }
+  ]
+}

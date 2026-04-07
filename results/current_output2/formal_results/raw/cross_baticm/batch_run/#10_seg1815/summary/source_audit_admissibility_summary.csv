@@ -1,0 +1,2 @@
+vehicle_id,audit_admissibility_status,audit_admissibility_reasons,gating_status,triage_score,triage_level
+#10_seg1815,pass,,restricted,1.0,HIGH

@@ -1,0 +1,2 @@
+vehicle_id,audit_admissibility_status,audit_admissibility_reasons,gating_status,triage_score,triage_level
+#6_seg1167,block,triage_block; voltage_window_missing; full_charge_missing,block,0.0,BLOCKED

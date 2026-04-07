@@ -1,0 +1,859 @@
+$ /opt/anaconda3/envs/BatteryA2A/bin/python scripts/cross_dataset_eval.py --lu-data-dir /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/datasets/lu/battery_dataset1.tar/battery_dataset1/data --lu-label-csv /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/datasets/lu/battery_dataset1.tar/battery_dataset1/label/label.csv --liu-csv /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/data/vin93.csv --output-dir /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/raw/cross_vin93
+
+==========================================================================================
+Cross-Dataset Evaluation: Train on Lu (1000 sampled source segments) → Test on Liu (vin93)
+==========================================================================================
+
+[1/6] Loading Lu dataset (1000 segments)...
+  Train max_mileage: 246754 km
+  Train max_mileage (vehicle-disjoint): 246754 km
+  Vehicle-disjoint: 121 train / 26 val vehicles
+  Segments: Train=744 Val=125
+
+[2/6] SABER hybrid feature selection (Raw+Mech, shift-aware)...
+  Importance-selected 13/21 features (threshold=0.005)
+  Dropped by importance: ['duration_seconds', 'mean_totalcurrent_a', 'mean_totalvoltage_v', 'max_totalvoltage_v', 'mean_cell_voltage_v', 'temp_span_c', 'charge_capacity_ah_proxy', 'charge_curve_slope']
+
+[3/6] Training models on Lu data...
+  SVR trained
+  Random Forest trained
+  GPR trained
+  Training CNN...
+  CNN trained
+  Training RNN...
+  RNN trained
+  Training LSTM...
+  LSTM trained
+  Training 3-Modal ResNet (Lu SOTA)...
+  3-Modal ResNet (Lu SOTA) trained
+  Training Multi-modal (Liu SOTA)...
+  Multi-modal (Liu SOTA) trained
+  SVR (SABER) trained (3-head Skill)
+  Random Forest (SABER) trained (3-head Skill)
+  GB (SABER) trained (3-head Skill)
+  GPR (SABER) trained (3-head Skill)
+  LSTM (SABER) trained (3-head Skill)
+  XGBoost trained
+  XGB (SABER) trained (3-head Skill)
+
+[4/6] Extracting Liu vin93 charging segments...
+  Loading Liu vin93.csv...
+  Total rows: 1203513
+  Charging rows: 119991
+  Extracted 324 charging segments (>=20 rows)
+  Valid Liu segments: 324
+
+[4a/6] Running transfer adapter on Liu segments...
+  Mean shift severity: 143.89 (range [10.94, 1128.22])
+  Adapter flags: {'odometer_unit_validated': True, 'voltage_normalized_to_cell': True, 'current_scale_checked': True, 'soc_relative_coordinates': True}
+
+[4b/6] Source-target shift analysis...
+    duration_seconds: z=2545.5 (SEVERE) src=1270.00 tgt=3815.54
+    soc_delta: z=7.8 (SEVERE) src=6.07 tgt=56.39
+    odometer_end_km: z=59.7 (SEVERE) src=110431.71 tgt=3091829.63
+    mean_totalcurrent_a: z=1.8 (MODERATE) src=23.12 tgt=68.38
+    max_totalcurrent_a: z=2.7 (MODERATE) src=26.41 tgt=113.70
+    mean_totalvoltage_v: z=81.1 (SEVERE) src=85.25 tgt=380.43
+    max_totalvoltage_v: z=82.9 (SEVERE) src=85.77 tgt=398.43
+    voltage_span_v: z=5.9 (SEVERE) src=0.08 tgt=0.49
+    temp_span_c: z=6.1 (SEVERE) src=3.30 tgt=16.60
+    max_cell_imbalance_v: z=2.1 (MODERATE) src=0.03 tgt=0.11
+    charge_capacity_ah_proxy: z=7.2 (SEVERE) src=8.16 tgt=70.82
+    charge_curve_slope: z=32.8 (SEVERE) src=0.00 tgt=0.10
+    voltage_trend_slope: z=6.9 (SEVERE) src=0.01 tgt=0.10
+    voltage_rolling_std: z=7.0 (SEVERE) src=0.01 tgt=0.12
+    ic_peak_height: z=2.2 (MODERATE) src=47522.35 tgt=121889.75
+
+[4c/6] MMD domain shift analysis (Layer 3)...
+  MMD distance:           0.9775  (alert: severe)
+  MMD²:                   0.955434
+  RBF bandwidth σ:        876.7086
+  Epistemic inflation:    2.4662×
+  Source / target N:      744 / 324
+    duration_seconds: feature shift = 2545.54
+    soc_start: feature shift = 1.32
+    soc_delta: feature shift = 7.79
+    odometer_end_km: feature shift = 59.70
+    mean_totalcurrent_a: feature shift = 1.83
+    max_totalcurrent_a: feature shift = 2.74
+    mean_totalvoltage_v: feature shift = 81.06
+    max_totalvoltage_v: feature shift = 82.91
+    voltage_span_v: feature shift = 5.90
+    temp_span_c: feature shift = 6.12
+    max_cell_imbalance_v: feature shift = 2.13
+    charge_capacity_ah_proxy: feature shift = 7.19
+    charge_curve_slope: feature shift = 32.82
+    voltage_trend_slope: feature shift = 6.94
+    voltage_rolling_std: feature shift = 6.97
+    ic_peak_height: feature shift = 2.18
+  Shift-gated: dropped ['soc_delta', 'odometer_end_km', 'voltage_span_v', 'voltage_trend_slope', 'voltage_rolling_std'] (z > 3.0)
+  Final SABER features: 8/13
+  SVR (SABER) trained (3-head Skill)
+  Random Forest (SABER) trained (3-head Skill)
+  GB (SABER) trained (3-head Skill)
+  GPR (SABER) trained (3-head Skill)
+  XGB (SABER) trained (3-head Skill)
+  LSTM (SABER) trained (3-head Skill)
+  Retrained SABER models with shift-gated features (3-head Skill)
+
+[4d/6] CORAL domain alignment (Contribution 2)...
+  MMD before CORAL: 0.7203  (severe)
+  MMD after  CORAL: 0.1431  (mild)
+  MMD reduction:    80.1%
+  CORAL-aligned features: 8 / 21
+
+[5/6] Predicting SOH on Liu segments...
+  SVR                  mean=0.8005 std=0.0000 range=[0.8005, 0.8005]
+  Random Forest        mean=0.7688 std=0.0772 range=[0.6442, 0.9214]
+  GPR                  mean=0.5000 std=0.0000 range=[0.5000, 0.5000]
+  CNN                  mean=0.5000 std=0.0000 range=[0.5000, 0.5000]
+  RNN                  mean=0.5875 std=0.1265 range=[0.5000, 0.8886]
+  LSTM                 mean=0.8057 std=0.0301 range=[0.7672, 0.8881]
+  3-Modal ResNet (Lu SOTA) mean=1.0000 std=0.0000 range=[1.0000, 1.0000]
+  Multi-modal (Liu SOTA) mean=1.0000 std=0.0000 range=[1.0000, 1.0000]
+  SVR (SABER)          mean=0.9340 std=0.1655 range=[0.5000, 1.0000]
+  Random Forest (SABER) mean=0.8082 std=0.0591 range=[0.6337, 0.9411]
+  GB (SABER)           mean=0.8181 std=0.0883 range=[0.5082, 0.9618]
+  GPR (SABER)          mean=0.9350 std=0.1658 range=[0.5000, 1.0000]
+  LSTM (SABER)         mean=0.9359 std=0.1661 range=[0.5000, 1.0000]
+  XGBoost              mean=0.8007 std=0.0499 range=[0.7088, 0.9164]
+  XGB (SABER)          mean=0.8323 std=0.0832 range=[0.5744, 0.9537]
+
+  --- CORAL-aligned predictions (SABER models) ---
+  SVR (SABER) (CORAL)          mean=0.9344 std=0.1656 range=[0.5000, 1.0000]
+  Random Forest (SABER) (CORAL) mean=0.9126 std=0.0538 range=[0.7035, 1.0000]
+  GB (SABER) (CORAL)           mean=0.9089 std=0.0899 range=[0.6215, 1.0000]
+  GPR (SABER) (CORAL)          mean=0.9356 std=0.1660 range=[0.5000, 1.0000]
+  LSTM (SABER) (CORAL)         mean=0.9094 std=0.1780 range=[0.5000, 1.0000]
+  XGB (SABER) (CORAL)          mean=0.9130 std=0.0827 range=[0.6433, 1.0000]
+
+[6/6] Running LLM audit on Liu segments (all target segments)...
+  LLM audit 1/324: segment 0 (SOH=0.9411)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 2/324: segment 1 (SOH=0.8104)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 3/324: segment 2 (SOH=0.9162)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 4/324: segment 3 (SOH=0.8125)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 5/324: segment 4 (SOH=0.9370)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 6/324: segment 5 (SOH=0.9396)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 7/324: segment 6 (SOH=0.9112)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 8/324: segment 7 (SOH=0.9069)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 9/324: segment 8 (SOH=0.8022)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 10/324: segment 9 (SOH=0.7648)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 11/324: segment 10 (SOH=0.7633)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 12/324: segment 11 (SOH=0.9037)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 13/324: segment 12 (SOH=0.9154)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 14/324: segment 13 (SOH=0.8909)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 15/324: segment 14 (SOH=0.9011)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 16/324: segment 15 (SOH=0.9025)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 17/324: segment 16 (SOH=0.7560)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 18/324: segment 17 (SOH=0.9133)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 19/324: segment 18 (SOH=0.9104)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 20/324: segment 19 (SOH=0.8045)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 21/324: segment 20 (SOH=0.7719)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 22/324: segment 21 (SOH=0.8431)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 23/324: segment 22 (SOH=0.8916)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 24/324: segment 23 (SOH=0.7475)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 25/324: segment 24 (SOH=0.8435)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 26/324: segment 25 (SOH=0.8464)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 27/324: segment 26 (SOH=0.8592)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 28/324: segment 27 (SOH=0.8580)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 29/324: segment 28 (SOH=0.8608)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 30/324: segment 29 (SOH=0.7580)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 31/324: segment 30 (SOH=0.8891)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 32/324: segment 31 (SOH=0.8558)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 33/324: segment 32 (SOH=0.8897)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 34/324: segment 33 (SOH=0.8866)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 35/324: segment 34 (SOH=0.7765)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 36/324: segment 35 (SOH=0.7767)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 37/324: segment 36 (SOH=0.8467)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 38/324: segment 37 (SOH=0.7648)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 39/324: segment 38 (SOH=0.8050)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 40/324: segment 39 (SOH=0.7315)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 41/324: segment 40 (SOH=0.7286)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 42/324: segment 41 (SOH=0.8345)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 43/324: segment 42 (SOH=0.7629)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 44/324: segment 43 (SOH=0.8271)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 45/324: segment 44 (SOH=0.7280)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 46/324: segment 45 (SOH=0.8179)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 47/324: segment 46 (SOH=0.8136)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 48/324: segment 47 (SOH=0.8242)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 49/324: segment 48 (SOH=0.8520)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 50/324: segment 49 (SOH=0.8234)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 51/324: segment 50 (SOH=0.8227)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 52/324: segment 51 (SOH=0.8533)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 53/324: segment 52 (SOH=0.8903)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 54/324: segment 53 (SOH=0.8453)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 55/324: segment 54 (SOH=0.7287)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 56/324: segment 55 (SOH=0.8493)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 57/324: segment 56 (SOH=0.7306)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 58/324: segment 57 (SOH=0.8823)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 59/324: segment 58 (SOH=0.7280)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 60/324: segment 59 (SOH=0.7317)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 61/324: segment 60 (SOH=0.8188)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 62/324: segment 61 (SOH=0.8010)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 63/324: segment 62 (SOH=0.8038)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 64/324: segment 63 (SOH=0.8408)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 65/324: segment 64 (SOH=0.8365)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 66/324: segment 65 (SOH=0.8780)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 67/324: segment 66 (SOH=0.8417)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 68/324: segment 67 (SOH=0.8162)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 69/324: segment 68 (SOH=0.8171)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 70/324: segment 69 (SOH=0.8180)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 71/324: segment 70 (SOH=0.8180)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 72/324: segment 71 (SOH=0.8206)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 73/324: segment 72 (SOH=0.8189)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 74/324: segment 73 (SOH=0.8175)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 75/324: segment 74 (SOH=0.8363)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 76/324: segment 75 (SOH=0.8180)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 77/324: segment 76 (SOH=0.8181)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 78/324: segment 77 (SOH=0.8208)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 79/324: segment 78 (SOH=0.8197)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 80/324: segment 79 (SOH=0.8184)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 81/324: segment 80 (SOH=0.8190)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 82/324: segment 81 (SOH=0.8180)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 83/324: segment 82 (SOH=0.8140)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 84/324: segment 83 (SOH=0.8166)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 85/324: segment 84 (SOH=0.8196)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 86/324: segment 85 (SOH=0.8233)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 87/324: segment 86 (SOH=0.8248)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 88/324: segment 87 (SOH=0.8185)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 89/324: segment 88 (SOH=0.7989)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 90/324: segment 89 (SOH=0.7692)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 91/324: segment 90 (SOH=0.8025)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 92/324: segment 91 (SOH=0.8146)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 93/324: segment 92 (SOH=0.8075)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 94/324: segment 93 (SOH=0.8120)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 95/324: segment 94 (SOH=0.8034)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 96/324: segment 95 (SOH=0.8044)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 97/324: segment 96 (SOH=0.8034)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 98/324: segment 97 (SOH=0.8119)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 99/324: segment 98 (SOH=0.8077)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 100/324: segment 99 (SOH=0.8091)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 101/324: segment 100 (SOH=0.8122)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 102/324: segment 101 (SOH=0.8089)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 103/324: segment 102 (SOH=0.8106)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 104/324: segment 103 (SOH=0.7907)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 105/324: segment 104 (SOH=0.7518)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 106/324: segment 105 (SOH=0.7278)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 107/324: segment 106 (SOH=0.7531)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 108/324: segment 107 (SOH=0.7503)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 109/324: segment 108 (SOH=0.7444)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 110/324: segment 109 (SOH=0.7458)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 111/324: segment 110 (SOH=0.7539)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 112/324: segment 111 (SOH=0.7546)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 113/324: segment 112 (SOH=0.7528)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 114/324: segment 113 (SOH=0.7547)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 115/324: segment 114 (SOH=0.7664)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 116/324: segment 115 (SOH=0.7543)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 117/324: segment 116 (SOH=0.7481)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 118/324: segment 117 (SOH=0.6978)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 119/324: segment 118 (SOH=0.7430)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 120/324: segment 119 (SOH=0.7474)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 121/324: segment 120 (SOH=0.7492)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 122/324: segment 121 (SOH=0.7501)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 123/324: segment 122 (SOH=0.7508)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 124/324: segment 123 (SOH=0.7462)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 125/324: segment 124 (SOH=0.7586)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 126/324: segment 125 (SOH=0.7508)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 127/324: segment 126 (SOH=0.8202)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 128/324: segment 127 (SOH=0.7490)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 129/324: segment 128 (SOH=0.7486)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 130/324: segment 129 (SOH=0.7436)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 131/324: segment 130 (SOH=0.7501)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 132/324: segment 131 (SOH=0.7517)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 133/324: segment 132 (SOH=0.7535)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 134/324: segment 133 (SOH=0.7515)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 135/324: segment 134 (SOH=0.7487)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 136/324: segment 135 (SOH=0.7562)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 137/324: segment 136 (SOH=0.7614)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 138/324: segment 137 (SOH=0.7549)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 139/324: segment 138 (SOH=0.7300)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 140/324: segment 139 (SOH=0.6939)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 141/324: segment 140 (SOH=0.7480)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 142/324: segment 141 (SOH=0.7462)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 143/324: segment 142 (SOH=0.7511)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 144/324: segment 143 (SOH=0.7510)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 145/324: segment 144 (SOH=0.6337)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 146/324: segment 145 (SOH=0.7484)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 147/324: segment 146 (SOH=0.7516)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 148/324: segment 147 (SOH=0.7485)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 149/324: segment 148 (SOH=0.7536)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 150/324: segment 149 (SOH=0.7541)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 151/324: segment 150 (SOH=0.7535)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 152/324: segment 151 (SOH=0.7558)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 153/324: segment 152 (SOH=0.7539)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 154/324: segment 153 (SOH=0.7520)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 155/324: segment 154 (SOH=0.7647)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 156/324: segment 155 (SOH=0.7554)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 157/324: segment 156 (SOH=0.7555)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 158/324: segment 157 (SOH=0.7351)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 159/324: segment 158 (SOH=0.7546)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 160/324: segment 159 (SOH=0.7453)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 161/324: segment 160 (SOH=0.7581)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 162/324: segment 161 (SOH=0.7551)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 163/324: segment 162 (SOH=0.7551)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 164/324: segment 163 (SOH=0.7509)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 165/324: segment 164 (SOH=0.7526)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 166/324: segment 165 (SOH=0.7531)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 167/324: segment 166 (SOH=0.7527)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 168/324: segment 167 (SOH=0.7293)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 169/324: segment 168 (SOH=0.7510)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 170/324: segment 169 (SOH=0.7547)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 171/324: segment 170 (SOH=0.7542)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 172/324: segment 171 (SOH=0.7553)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 173/324: segment 172 (SOH=0.7554)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 174/324: segment 173 (SOH=0.7559)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 175/324: segment 174 (SOH=0.7560)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 176/324: segment 175 (SOH=0.7531)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 177/324: segment 176 (SOH=0.7545)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 178/324: segment 177 (SOH=0.7559)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 179/324: segment 178 (SOH=0.7568)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 180/324: segment 179 (SOH=0.7528)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 181/324: segment 180 (SOH=0.7480)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 182/324: segment 181 (SOH=0.7504)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 183/324: segment 182 (SOH=0.7522)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 184/324: segment 183 (SOH=0.7530)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 185/324: segment 184 (SOH=0.7663)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 186/324: segment 185 (SOH=0.7516)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 187/324: segment 186 (SOH=0.7539)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 188/324: segment 187 (SOH=0.7509)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 189/324: segment 188 (SOH=0.6344)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 190/324: segment 189 (SOH=0.7512)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 191/324: segment 190 (SOH=0.7524)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 192/324: segment 191 (SOH=0.7536)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 193/324: segment 192 (SOH=0.7534)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 194/324: segment 193 (SOH=0.7547)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 195/324: segment 194 (SOH=0.7547)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 196/324: segment 195 (SOH=0.7498)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 197/324: segment 196 (SOH=0.7545)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 198/324: segment 197 (SOH=0.7524)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 199/324: segment 198 (SOH=0.7481)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 200/324: segment 199 (SOH=0.7483)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 201/324: segment 200 (SOH=0.7513)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 202/324: segment 201 (SOH=0.7549)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 203/324: segment 202 (SOH=0.7551)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 204/324: segment 203 (SOH=0.7512)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 205/324: segment 204 (SOH=0.7533)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 206/324: segment 205 (SOH=0.7478)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 207/324: segment 206 (SOH=0.7528)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 208/324: segment 207 (SOH=0.7464)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 209/324: segment 208 (SOH=0.7503)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 210/324: segment 209 (SOH=0.7507)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 211/324: segment 210 (SOH=0.7516)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 212/324: segment 211 (SOH=0.7449)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 213/324: segment 212 (SOH=0.7439)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 214/324: segment 213 (SOH=0.7513)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 215/324: segment 214 (SOH=0.7450)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 216/324: segment 215 (SOH=0.7514)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 217/324: segment 216 (SOH=0.7454)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 218/324: segment 217 (SOH=0.7469)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 219/324: segment 218 (SOH=0.8063)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 220/324: segment 219 (SOH=0.8039)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 221/324: segment 220 (SOH=0.8135)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 222/324: segment 221 (SOH=0.8058)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 223/324: segment 222 (SOH=0.8019)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 224/324: segment 223 (SOH=0.7217)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 225/324: segment 224 (SOH=0.7972)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 226/324: segment 225 (SOH=0.8041)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 227/324: segment 226 (SOH=0.7997)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 228/324: segment 227 (SOH=0.7535)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 229/324: segment 228 (SOH=0.8061)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 230/324: segment 229 (SOH=0.7431)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 231/324: segment 230 (SOH=0.8126)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 232/324: segment 231 (SOH=0.8711)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 233/324: segment 232 (SOH=0.8093)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 234/324: segment 233 (SOH=0.8265)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 235/324: segment 234 (SOH=0.8452)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 236/324: segment 235 (SOH=0.8286)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 237/324: segment 236 (SOH=0.8447)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 238/324: segment 237 (SOH=0.8417)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 239/324: segment 238 (SOH=0.7527)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 240/324: segment 239 (SOH=0.8431)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 241/324: segment 240 (SOH=0.8371)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 242/324: segment 241 (SOH=0.8087)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 243/324: segment 242 (SOH=0.8439)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 244/324: segment 243 (SOH=0.8380)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 245/324: segment 244 (SOH=0.7251)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 246/324: segment 245 (SOH=0.8445)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 247/324: segment 246 (SOH=0.8586)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 248/324: segment 247 (SOH=0.8398)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 249/324: segment 248 (SOH=0.8836)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 250/324: segment 249 (SOH=0.8728)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 251/324: segment 250 (SOH=0.8772)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 252/324: segment 251 (SOH=0.8696)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 253/324: segment 252 (SOH=0.8828)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 254/324: segment 253 (SOH=0.8812)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 255/324: segment 254 (SOH=0.8734)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 256/324: segment 255 (SOH=0.8698)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 257/324: segment 256 (SOH=0.8834)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 258/324: segment 257 (SOH=0.8738)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 259/324: segment 258 (SOH=0.8811)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 260/324: segment 259 (SOH=0.8785)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 261/324: segment 260 (SOH=0.8755)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 262/324: segment 261 (SOH=0.8804)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 263/324: segment 262 (SOH=0.8743)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 264/324: segment 263 (SOH=0.8803)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 265/324: segment 264 (SOH=0.8858)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 266/324: segment 265 (SOH=0.8870)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 267/324: segment 266 (SOH=0.8746)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 268/324: segment 267 (SOH=0.8879)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 269/324: segment 268 (SOH=0.8851)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 270/324: segment 269 (SOH=0.8872)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 271/324: segment 270 (SOH=0.8844)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 272/324: segment 271 (SOH=0.8859)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 273/324: segment 272 (SOH=0.8802)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 274/324: segment 273 (SOH=0.8815)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 275/324: segment 274 (SOH=0.8831)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 276/324: segment 275 (SOH=0.8799)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 277/324: segment 276 (SOH=0.8853)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 278/324: segment 277 (SOH=0.8876)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 279/324: segment 278 (SOH=0.8831)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 280/324: segment 279 (SOH=0.8813)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 281/324: segment 280 (SOH=0.8890)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 282/324: segment 281 (SOH=0.8824)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 283/324: segment 282 (SOH=0.8737)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 284/324: segment 283 (SOH=0.8745)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 285/324: segment 284 (SOH=0.8766)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 286/324: segment 285 (SOH=0.8740)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 287/324: segment 286 (SOH=0.8676)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 288/324: segment 287 (SOH=0.8773)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 289/324: segment 288 (SOH=0.8742)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 290/324: segment 289 (SOH=0.8602)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 291/324: segment 290 (SOH=0.8709)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 292/324: segment 291 (SOH=0.8705)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 293/324: segment 292 (SOH=0.8597)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 294/324: segment 293 (SOH=0.8744)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 295/324: segment 294 (SOH=0.8760)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 296/324: segment 295 (SOH=0.8751)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 297/324: segment 296 (SOH=0.8761)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 298/324: segment 297 (SOH=0.7524)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 299/324: segment 298 (SOH=0.8676)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 300/324: segment 299 (SOH=0.8781)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 301/324: segment 300 (SOH=0.8707)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 302/324: segment 301 (SOH=0.8682)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 303/324: segment 302 (SOH=0.8814)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 304/324: segment 303 (SOH=0.8782)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 305/324: segment 304 (SOH=0.8694)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 306/324: segment 305 (SOH=0.8768)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 307/324: segment 306 (SOH=0.8721)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 308/324: segment 307 (SOH=0.8793)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 309/324: segment 308 (SOH=0.8672)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 310/324: segment 309 (SOH=0.8748)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 311/324: segment 310 (SOH=0.8749)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 312/324: segment 311 (SOH=0.8717)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 313/324: segment 312 (SOH=0.8727)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 314/324: segment 313 (SOH=0.8796)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 315/324: segment 314 (SOH=0.7671)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 316/324: segment 315 (SOH=0.8834)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 317/324: segment 316 (SOH=0.8801)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 318/324: segment 317 (SOH=0.8807)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 319/324: segment 318 (SOH=0.8832)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 320/324: segment 319 (SOH=0.8736)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 321/324: segment 320 (SOH=0.8820)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 322/324: segment 321 (SOH=0.8755)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 323/324: segment 322 (SOH=0.8434)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+  LLM audit 324/324: segment 323 (SOH=0.7520)
+    LLM error: Error code: 404 - {'error': {'message': "model 'qwen3.5:9b' not found", 'type': 'api_error', 'param': None, 'code': None}}
+
+==========================================================================================
+TABLE 2: Cross-Dataset Evaluation Setup
+==========================================================================================
+  Source dataset:       Lu et al. (battery_dataset1)
+  Target dataset:       Liu et al. (vin93.csv)
+  Source vehicles:      121
+  Target vehicles:      1 (vin93)
+  Source train segs:    744
+  Target test segs:     324
+  Label type:           proxy (source) / none (target)
+  Protocol overlap:     partial (different cell count: 22 vs 96)
+  Result type:          TRANSFER ANALYSIS (no target labels)
+
+==========================================================================================
+TABLE 3: Cross-Dataset Transfer Summary (no ground-truth labels)
+==========================================================================================
+Model                Framework    N      SOH Mean   SOH Std    Spread     Q25      Q50      Q75     
+------------------------------------------------------------------------------------------
+SVR                  standalone   324    0.8005     0.0        0.0        0.8005   0.8005   0.8005  
+Random Forest        standalone   324    0.7688     0.0772     0.2772     0.669    0.7739   0.8461  
+GPR                  standalone   324    0.5        0.0        0.0        0.5      0.5      0.5     
+CNN                  standalone_dl 324    0.5        0.0        0.0        0.5      0.5      0.5     
+RNN                  standalone_dl 324    0.5875     0.1265     0.3886     0.5      0.5      0.6561  
+LSTM                 standalone_dl 324    0.8057     0.0301     0.1209     0.7842   0.795    0.8183  
+3-Modal ResNet (Lu SOTA) standalone_dl 324    1.0        0.0        0.0        1.0      1.0      1.0     
+Multi-modal (Liu SOTA) standalone_dl 324    1.0        0.0        0.0        1.0      1.0      1.0     
+XGBoost              standalone   324    0.8007     0.0499     0.2076     0.7686   0.7939   0.8548  
+SVR (SABER)          saber_skill  324    0.934      0.1655     0.5        0.9937   1.0      1.0     
+Random Forest (SABER) saber_skill  324    0.8082     0.0591     0.3074     0.7528   0.809    0.871   
+GB (SABER)           saber_skill  324    0.8181     0.0883     0.4536     0.7956   0.8435   0.8775  
+GPR (SABER)          saber_skill  324    0.935      0.1658     0.5        1.0      1.0      1.0     
+LSTM (SABER)         saber_skill  324    0.9359     0.1661     0.5        1.0      1.0      1.0     
+XGB (SABER)          saber_skill  324    0.8323     0.0832     0.3793     0.8114   0.8625   0.8859  
+  ⚠️  SVR: COLLAPSE DETECTED (std=0.0, spread=0.0)
+       → Do NOT interpret low std as stability. This is constant-output failure.
+  ⚠️  GPR: COLLAPSE DETECTED (std=0.0, spread=0.0)
+       → Do NOT interpret low std as stability. This is constant-output failure.
+  ⚠️  CNN: COLLAPSE DETECTED (std=0.0, spread=0.0)
+       → Do NOT interpret low std as stability. This is constant-output failure.
+  ⚠️  3-Modal ResNet (Lu SOTA): COLLAPSE DETECTED (std=0.0, spread=0.0)
+       → Do NOT interpret low std as stability. This is constant-output failure.
+  ⚠️  Multi-modal (Liu SOTA): COLLAPSE DETECTED (std=0.0, spread=0.0)
+       → Do NOT interpret low std as stability. This is constant-output failure.
+  ⚠️  LSTM (SABER): COLLAPSE DETECTED (std=0.1661, spread=0.5)
+       → Do NOT interpret low std as stability. This is constant-output failure.
+
+  IMPORTANT: This is a TRANSFER ANALYSIS, not a benchmark.
+  No ground-truth SOH labels exist for the Liu vin93 target vehicle.
+  SOH Mean cannot be interpreted as accuracy without ground truth.
+  Spread measures distributional variation — not quality alone:
+    • near-zero spread = OOD collapse (SVR, GPR, CNN, 3-Modal ResNet)
+    • very high spread may = over-sensitivity (SVR SABER: 0.440)
+    • moderate spread with reasonable mean = best transfer candidate
+  Random Forest (SABER) is the most balanced transfer candidate:
+    mean=0.78, spread=0.25, no collapse, shift-gated features
+
+==========================================================================================
+TABLE 4: CORAL Alignment — Before vs After (SABER models only)
+==========================================================================================
+Model                                  Before                     After (CORAL)         
+                               Mean      Std   Spread Collapse      Mean      Std   Spread Collapse
+------------------------------------------------------------------------------------------
+  SVR (SABER)                0.9340   0.1655   0.5000       no    0.9344   0.1656   0.5000       no
+  Random Forest (SABER)      0.8082   0.0591   0.3074       no    0.9126   0.0538   0.2965       no
+  GB (SABER)                 0.8181   0.0883   0.4536       no    0.9089   0.0899   0.3785       no
+  GPR (SABER)                0.9350   0.1658   0.5000       no    0.9356   0.1660   0.5000       no
+  LSTM (SABER)               0.9359   0.1661   0.5000      YES    0.9094   0.1780   0.5000       no
+  XGB (SABER)                0.8323   0.0832   0.3793       no    0.9130   0.0827   0.3567       no
+
+  MMD shift:  0.7203 (severe)  →  0.1431 (mild)  [80.1% reduction]
+
+Results saved: /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/raw/cross_vin93/cross_dataset_results.json
+
+Generating charts...
+  Saved: /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/raw/cross_vin93/fig_cross_dataset_boxplot.png
+  Saved: /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/raw/cross_vin93/fig_cross_dataset_spread.png
+  Saved: /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/raw/cross_vin93/fig_cross_dataset_timeline.png
+  Exported 0 audit reports
+
+Done!

@@ -1,0 +1,144 @@
+==========================================================================================
+Cross-Dataset Evaluation: Train on Lu -> Test on BatICM
+==========================================================================================
+[source-train] loading Lu source data (1000 sampled source segments)...
+[source-train] train/val records ready: train=744 val=125
+[source-train] fitting standalone sklearn models...
+  - SVR done
+  - Random Forest done
+  - GPR done
+[source-train] fitting standalone deep models...
+  - CNN done
+  - RNN done
+  - LSTM done
+  - 3-Modal ResNet (Lu SOTA) done
+  - Multi-modal (Liu SOTA) done
+[source-train] fitting SABER models...
+  - SVR (SABER) done
+  - Random Forest (SABER) done
+  - GB (SABER) done
+  - GPR (SABER) done
+  - LSTM (SABER) done
+  - XGBoost done
+  - XGB (SABER) done
+[source-train] complete
+[target] discovered 20 BatICM vehicle CSV files
+[target] #1: 2815 eligible charging segments
+[target] #10: 2432 eligible charging segments
+[target] #11: 2855 eligible charging segments
+[target] #12: 2728 eligible charging segments
+[target] #13: 2736 eligible charging segments
+[target] #14: 2724 eligible charging segments
+[target] #15: 2259 eligible charging segments
+[target] #16: 2820 eligible charging segments
+[target] #17: 2598 eligible charging segments
+[target] #18: 3069 eligible charging segments
+[target] #19: 2762 eligible charging segments
+[target] #2: 2850 eligible charging segments
+[target] #20: 2779 eligible charging segments
+[target] #3: 2696 eligible charging segments
+[target] #4: 2834 eligible charging segments
+[target] #5: 2843 eligible charging segments
+[target] #6: 2703 eligible charging segments
+[target] #7: 2813 eligible charging segments
+[target] #8: 2699 eligible charging segments
+[target] #9: 2890 eligible charging segments
+[target] selected 4000 segments across 20 vehicles
+[transfer] predicting target-side SOH distributions...
+[transfer] complete
+[mmd] computing population-level MMD (Layer 3 C1)...
+  MMD distance: 0.7190  (alert: severe)
+  Epistemic inflation: 2.0786×
+[coral] applying CORAL domain alignment (Layer 3 C2)...
+  MMD 0.7115(severe) → 0.1506(mild)  [78.8% reduction]
+[calibration] fitting prediction interval calibration on source val set...
+  Calibrated 6 SABER models
+[calibration-kfold] 5-fold CV calibration stability (source train+val)...
+  k-fold complete for 6 models
+[audit-batch] running no-LLM A2A audit on BatICM target segments...
+[audit-batch] running 4000 segments with 4 workers...
+[audit-batch] processed 1/4000 segments (errors=0)
+[audit-batch] processed 100/4000 segments (errors=0)
+[audit-batch] processed 200/4000 segments (errors=0)
+[audit-batch] processed 300/4000 segments (errors=0)
+[audit-batch] processed 400/4000 segments (errors=0)
+[audit-batch] processed 500/4000 segments (errors=0)
+[audit-batch] processed 600/4000 segments (errors=0)
+[audit-batch] processed 700/4000 segments (errors=0)
+[audit-batch] processed 800/4000 segments (errors=0)
+[audit-batch] processed 900/4000 segments (errors=0)
+[audit-batch] processed 1000/4000 segments (errors=0)
+[audit-batch] processed 1100/4000 segments (errors=0)
+[audit-batch] processed 1200/4000 segments (errors=0)
+[audit-batch] processed 1300/4000 segments (errors=0)
+[audit-batch] processed 1400/4000 segments (errors=0)
+[audit-batch] processed 1500/4000 segments (errors=0)
+[audit-batch] processed 1600/4000 segments (errors=0)
+[audit-batch] processed 1700/4000 segments (errors=0)
+[audit-batch] processed 1800/4000 segments (errors=0)
+[audit-batch] processed 1900/4000 segments (errors=0)
+[audit-batch] processed 2000/4000 segments (errors=0)
+[audit-batch] processed 2100/4000 segments (errors=0)
+[audit-batch] processed 2200/4000 segments (errors=0)
+[audit-batch] processed 2300/4000 segments (errors=0)
+[audit-batch] processed 2400/4000 segments (errors=0)
+[audit-batch] processed 2500/4000 segments (errors=0)
+[audit-batch] processed 2600/4000 segments (errors=0)
+[audit-batch] processed 2700/4000 segments (errors=0)
+[audit-batch] processed 2800/4000 segments (errors=0)
+[audit-batch] processed 2900/4000 segments (errors=0)
+[audit-batch] processed 3000/4000 segments (errors=0)
+[audit-batch] processed 3100/4000 segments (errors=0)
+[audit-batch] processed 3200/4000 segments (errors=0)
+[audit-batch] processed 3300/4000 segments (errors=0)
+[audit-batch] processed 3400/4000 segments (errors=0)
+[audit-batch] processed 3500/4000 segments (errors=0)
+[audit-batch] processed 3600/4000 segments (errors=0)
+[audit-batch] processed 3700/4000 segments (errors=0)
+[audit-batch] processed 3800/4000 segments (errors=0)
+[audit-batch] processed 3900/4000 segments (errors=0)
+[audit-batch] processed 4000/4000 segments (errors=0)
+[audit-batch] complete
+
+==========================================================================================
+TABLE 4: CORAL Alignment — Before vs After (SABER models, BatICM target)
+==========================================================================================
+Model                               ──── Before ────               ──── After (CORAL) ────      
+                               Mean      Std   Spread Collapse      Mean      Std   Spread Collapse
+------------------------------------------------------------------------------------------
+  SVR (SABER)                0.9156   0.1319   0.4684       no    0.9100   0.1303   0.5000       no
+  Random Forest (SABER)      0.9282   0.0259   0.1247       no    0.9178   0.0410   0.3196       no
+  GB (SABER)                 0.9152   0.0648   0.2829       no    0.9069   0.0641   0.3484       no
+  GPR (SABER)                0.8634   0.1005   0.4910       no    0.9276   0.0594   0.3638       no
+  LSTM (SABER)               0.9226   0.1716   0.5000       no    0.8851   0.1944   0.5000       no
+  XGB (SABER)                0.9260   0.0559   0.2395       no    0.9118   0.0580   0.3058       no
+
+  MMD: 0.7115(severe) → 0.1506(mild)  [78.8% reduction]
+
+==========================================================================================
+TABLE 5: Prediction Interval Calibration (source val, 90% coverage target)
+==========================================================================================
+Model                        Val MAE    Base σ     Cal σ  Cal Factor  Cov(base)  Cov(cal)
+------------------------------------------------------------------------------------------
+  SVR (SABER)                 0.0121    0.0150    0.0243      1.6205      76.8%     89.6%
+  Random Forest (SABER)       0.0075    0.0150    0.0155      1.0311      88.8%     89.6%
+  GB (SABER)                  0.0098    0.0150    0.0203      1.3526      82.4%     89.6%
+  GPR (SABER)                 0.0081    0.0150    0.0189      1.2616      84.0%     89.6%
+  LSTM (SABER)                0.0167    0.0150    0.0327      2.1799      56.8%     89.6%
+  XGB (SABER)                 0.0091    0.0150    0.0181      1.2068      88.0%     89.6%
+
+==========================================================================================
+TABLE 6: Calibration Factor Stability — 5-fold CV on Source Train+Val
+==========================================================================================
+Model                       Factor Mean  Factor Std  Cov(base)  Cov(cal) Fold Factors
+------------------------------------------------------------------------------------------
+  SVR (SABER)                    2.0666      0.2836      76.2%     89.6% [2.029, 2.413, 1.669, 2.354, 1.868]
+  Random Forest (SABER)          1.1495      0.3371      88.4%     89.6% [0.689, 1.468, 1.107, 1.586, 0.898]
+  GB (SABER)                     1.1692      0.1911      87.7%     89.6% [0.905, 1.437, 1.006, 1.277, 1.221]
+  GPR (SABER)                    1.7355      0.2121      83.0%     89.6% [1.510, 1.817, 1.456, 1.938, 1.956]
+  LSTM (SABER)                   3.1912      0.4089      54.2%     89.6% [2.941, 3.893, 2.880, 3.416, 2.826]
+  XGB (SABER)                    0.9970      0.2230      89.9%     89.6% [0.805, 1.360, 0.750, 1.125, 0.945]
+Selected BatICM target segments: 4000
+Transfer results: /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/raw/cross_baticm/baticm_cross_dataset_results.json
+Admissibility summary: /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/raw/cross_baticm/summary/baticm_audit_admissibility_summary.json
+Conditional process credibility summary: /Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/formal_results/raw/cross_baticm/summary/baticm_conditional_process_credibility_summary.json

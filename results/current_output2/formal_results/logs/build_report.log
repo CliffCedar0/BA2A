@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/scripts/build_experiment_report.py", line 8, in <module>
+    main()
+  File "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/scripts/build_1000_result_report.py", line 733, in main
+    source_parts, source_tables = build_source_tables(source)
+  File "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/scripts/build_1000_result_report.py", line 238, in build_source_tables
+    "Reports": rec["n"],
+TypeError: 'NoneType' object is not subscriptable

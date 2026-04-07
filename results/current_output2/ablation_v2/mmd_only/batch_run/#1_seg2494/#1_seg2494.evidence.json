@@ -1,0 +1,1027 @@
+{
+  "agent_chain": {
+    "audit_agent": {
+      "audit_admissibility": {
+        "evidence_refs": [
+          "triage_gate.details"
+        ],
+        "reasons": [],
+        "status": "pass"
+      },
+      "audit_manifest_row": {
+        "audit_mode": "path_b_full",
+        "path_a_file": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/ablation_v2/mmd_only/batch_run/#1_seg2494/audit_reports/path_a/#1_seg2494_sample0_PathA_20260408T005944.md",
+        "path_a_input_mode": "saber_evidence",
+        "path_b_file": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/ablation_v2/mmd_only/batch_run/#1_seg2494/audit_reports/path_b/#1_seg2494_sample0_PathB_20260408T005944.md",
+        "policy_mode": "jurisdiction_routed",
+        "sample_index": 0,
+        "status": "ok",
+        "vehicle_id": "#1_seg2494"
+      },
+      "audit_mode": "path_b_full",
+      "comparison": {
+        "hallucination_rate_delta": 0.75,
+        "meta_cognition_delta": 1.0,
+        "path_a_name": "unconstrained_llm",
+        "path_b_name": "constrained_llm",
+        "traceability_delta": 0.75
+      },
+      "constrained_assessment": {
+        "evidence_traceability": 1.0,
+        "hallucination_rate": 0.0,
+        "meta_cognitive_declaration_coverage": 1.0
+      },
+      "effective_evidence_package": {
+        "aleatoric_uncertainty": 0.036,
+        "algorithm_family": "heuristic_fallback",
+        "attribution_confidence": "LOW",
+        "attribution_rank_criteria": "Features are ranked by model sensitivity or feature importance; when the dominant driver cannot be robustly isolated, attribution is downgraded and marked as not robustly identifiable.",
+        "audit_admissibility": {
+          "evidence_refs": [
+            "triage_gate.details"
+          ],
+          "reasons": [],
+          "status": "pass"
+        },
+        "capacity_soh": 0.8638,
+        "compliance_gaps": [],
+        "credibility_features": {
+          "charge_capacity_ah_proxy": 70.894417,
+          "max_cell_imbalance_v": 0.045,
+          "max_totalcurrent_a": 70.2,
+          "mean_probe_temp_c": 41.431435,
+          "mean_totalcurrent_a": 67.545148,
+          "odometer_end_km": 115974.3024,
+          "soc_end": 97.6,
+          "soc_start": 37.2,
+          "temp_span_c": 7.0,
+          "voltage_span_v": 0.509
+        },
+        "data_quality_score": 0.72,
+        "domain_shift": {
+          "coral_applied": false,
+          "mmd_distance": 0.713724,
+          "uncertainty_inflation": 2.0706
+        },
+        "dominant_attributed_feature": {
+          "attribution_method": "feature_importance_translation",
+          "attribution_rank": 1,
+          "dominant_drivers": [
+            {
+              "description": "High-rate charging stress is present and may accelerate degradation.",
+              "feature": "max_totalcurrent_a",
+              "feature_type": "direct_measurement",
+              "proxy_class": "direct_measurement",
+              "rank": 1,
+              "sensitivity_effect_on_soh": null
+            },
+            {
+              "description": "Elevated average probe temperature suggests additional thermal burden.",
+              "feature": "mean_probe_temp_c",
+              "feature_type": "direct_measurement",
+              "proxy_class": "direct_measurement",
+              "rank": 2,
+              "sensitivity_effect_on_soh": null
+            }
+          ],
+          "estimated_capacity_soh_contribution": "-0.1271",
+          "second_feature_effect": null,
+          "second_feature_name": "mean_probe_temp_c",
+          "second_feature_type": "direct_measurement",
+          "sensitivity_contributions": [
+            {
+              "effect": null,
+              "feature": "max_totalcurrent_a",
+              "feature_type": "direct_measurement"
+            },
+            {
+              "effect": null,
+              "feature": "mean_probe_temp_c",
+              "feature_type": "direct_measurement"
+            }
+          ],
+          "time_end": "segment-0-473",
+          "time_start": "segment-0-473",
+          "top_feature_effect": null,
+          "top_feature_name": "max_totalcurrent_a",
+          "top_feature_type": "direct_measurement",
+          "window_confidence": 0.4,
+          "window_id": "segment-0-473"
+        },
+        "energy_soh": 0.9375,
+        "epistemic_uncertainty": 0.0911,
+        "future_band": {
+          "projected_soh_range": [
+            0.6732,
+            0.8003
+          ],
+          "projection_confidence": "LOW",
+          "projection_horizon": "next 10 charging events"
+        },
+        "health_grade": "B",
+        "input_segment_metadata": {
+          "assessment_timestamp": "2026-04-07T14:59:44+00:00",
+          "mileage_km": 115974.3024,
+          "protocol_id": "liu-bound-window-v1",
+          "segment_id": "segment-0-473",
+          "soc_range": "37.2-97.6%",
+          "temperature_c": 41.4314,
+          "vehicle_id": "#1_seg2494"
+        },
+        "mechanism_model_outputs": {
+          "capacity_fade_rate_pct_per_10kkm": 0.1174,
+          "energy_computed_wh": 24923.1716,
+          "energy_soh_ratio": 0.9375,
+          "internal_resistance_mohm": 7.2507
+        },
+        "metadata_availability": {
+          "balancing_state": "unavailable",
+          "bms_software_version": "unavailable"
+        },
+        "physical_attribution": [
+          {
+            "description": "High-rate charging stress is present and may accelerate degradation.",
+            "feature": "max_totalcurrent_a",
+            "feature_type": "direct_measurement",
+            "importance": null,
+            "proxy_class": "direct_measurement",
+            "rank": 1
+          },
+          {
+            "description": "Elevated average probe temperature suggests additional thermal burden.",
+            "feature": "mean_probe_temp_c",
+            "feature_type": "direct_measurement",
+            "importance": null,
+            "proxy_class": "direct_measurement",
+            "rank": 2
+          }
+        ],
+        "policy_context": {
+          "accessed_at": "2026-04-08",
+          "corpus_built_at": null,
+          "domains_queried": [],
+          "jurisdiction": "Australia",
+          "n_total_hits": 0,
+          "policy_index_version": null,
+          "policy_routing_mode": "jurisdiction_routed",
+          "queries": [],
+          "query_id": "policy_audit_Australia",
+          "retrieval_confidence": "unavailable",
+          "retrieval_failures": [
+            "no_corpus_provided"
+          ],
+          "retrieval_model_document": "perplexity-ai/pplx-embed-context-v1-0.6b",
+          "retrieval_model_query": "perplexity-ai/pplx-embed-context-v1-0.6b",
+          "retrieval_time_s": 0,
+          "retrieved_hits": [],
+          "top_policy_hit": null
+        },
+        "prediction_interval": [
+          0.7367,
+          0.9909
+        ],
+        "predictor_collapse_flag": false,
+        "predictor_head_agreement": null,
+        "present_state_confidence": "LOW",
+        "process_credibility": {
+          "audit": {
+            "evidence_refs": [
+              "claim_trace",
+              "policy_context",
+              "compliance_gaps"
+            ],
+            "level": "HIGH",
+            "reasons": [],
+            "score": 1.0,
+            "status": "pass",
+            "subscores": {
+              "boundary_consistency": 1.0,
+              "claim_grounding": 1.0,
+              "decision_use_consistency": 1.0,
+              "policy_consistency": 1.0
+            }
+          },
+          "computation": {
+            "evidence_refs": [
+              "prediction_interval",
+              "metadata_availability",
+              "quality_flags",
+              "dominant_attributed_feature"
+            ],
+            "level": "MEDIUM",
+            "reasons": [
+              "evidence_fields_incomplete",
+              "missing_key_metadata"
+            ],
+            "score": 0.7,
+            "status": "restricted",
+            "subscores": {
+              "attribution_reliability": 1.0,
+              "evidence_completeness": 0.6,
+              "metadata_coverage": 0.2,
+              "uncertainty_consistency": 1.0
+            }
+          },
+          "perception": {
+            "diagnostics": {
+              "doo_support": 0.6,
+              "doo_value": null,
+              "feature_outliers": [],
+              "mmd_distance": 0.713724,
+              "mmd_domain_alignment": 0.1078,
+              "ommd_support": 0.6,
+              "ommd_value": null,
+              "profile_version": null
+            },
+            "evidence_refs": [
+              "protocol_binding",
+              "quality_flags",
+              "credibility_features"
+            ],
+            "level": "MEDIUM",
+            "reasons": [
+              "credibility_profile_missing",
+              "distribution_shift_detected",
+              "mmd_domain_shift_severe"
+            ],
+            "score": 0.7416,
+            "status": "restricted",
+            "subscores": {
+              "distribution_support": 0.6,
+              "mmd_domain_alignment": 0.1078,
+              "protocol_conformity": 1.0,
+              "sensor_consistency": 1.0,
+              "uncertainty_readiness": 1.0
+            }
+          },
+          "summary": {
+            "bottleneck_stage": "computation",
+            "evaluable": true,
+            "gating_status": "restricted",
+            "overall_level": "MEDIUM",
+            "overall_score": 0.7,
+            "profile_version": null,
+            "top_reasons": [
+              "evidence_fields_incomplete",
+              "missing_key_metadata",
+              "computation_bottleneck"
+            ]
+          },
+          "triage": {
+            "evidence_refs": [
+              "triage_gate.details"
+            ],
+            "level": "HIGH",
+            "reasons": [],
+            "score": 1.0,
+            "status": "pass",
+            "subscores": {
+              "field_validity": 1.0,
+              "metadata_presence": 1.0,
+              "segment_admissibility": 1.0,
+              "sequence_integrity": 1.0
+            }
+          }
+        },
+        "prognosis_confidence": "LOW",
+        "protocol_binding": {
+          "applicability_status": "IN_PROTOCOL",
+          "crate_compensation": 23.6909,
+          "observed_peak_temperature": "41.4 C",
+          "protocol_id": "liu-bound-window-v1",
+          "reference_temperature_band": "[37.0, 44.0] C",
+          "soc_coverage_factor": [
+            37.2,
+            97.6
+          ],
+          "temp_compensation": true,
+          "voltage_window": "[3.91, 4.42] V"
+        },
+        "quality_flags": [],
+        "retrieval_context": {
+          "cross_vehicle_hits": 0,
+          "embed_model": "perplexity-ai/pplx-embed-context-v1-0.6b",
+          "embed_model_version": "v1-0.6b",
+          "query_id": "audit_#1_seg2494",
+          "query_text": "",
+          "retrieval_confidence": "unavailable",
+          "retrieval_enabled": false,
+          "retrieval_failures": [
+            "no_index_provided"
+          ],
+          "retrieval_notes": "Retrieval unavailable: no_index_provided",
+          "retrieved_items": [],
+          "same_vehicle_hits": 0,
+          "top_support_window": null
+        },
+        "risk_label": "MEDIUM",
+        "schema_version": "batteryclaw-evidence-v1",
+        "soh_change_event": {
+          "change_description": "SOH variation of +0.0300 observed relative to prior reference.",
+          "current_soh": 0.8638,
+          "delta_capacity_soh": 0.03,
+          "previous_soh": 0.8338,
+          "previous_timestamp": "2026-04-07T14:59:44+00:00"
+        },
+        "triggered_thresholds": []
+      },
+      "path_a_input_mode": "saber_evidence",
+      "path_a_report_path": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/ablation_v2/mmd_only/batch_run/#1_seg2494/audit_reports/path_a/#1_seg2494_sample0_PathA_20260408T005944.md",
+      "path_b_report_path": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/ablation_v2/mmd_only/batch_run/#1_seg2494/audit_reports/path_b/#1_seg2494_sample0_PathB_20260408T005944.md",
+      "policy_routing_mode": "jurisdiction_routed",
+      "process_credibility": {
+        "audit": {
+          "evidence_refs": [
+            "claim_trace",
+            "policy_context",
+            "compliance_gaps"
+          ],
+          "level": "HIGH",
+          "reasons": [],
+          "score": 1.0,
+          "status": "pass",
+          "subscores": {
+            "boundary_consistency": 1.0,
+            "claim_grounding": 1.0,
+            "decision_use_consistency": 1.0,
+            "policy_consistency": 1.0
+          }
+        },
+        "computation": {
+          "evidence_refs": [
+            "prediction_interval",
+            "metadata_availability",
+            "quality_flags",
+            "dominant_attributed_feature"
+          ],
+          "level": "MEDIUM",
+          "reasons": [
+            "evidence_fields_incomplete",
+            "missing_key_metadata"
+          ],
+          "score": 0.7,
+          "status": "restricted",
+          "subscores": {
+            "attribution_reliability": 1.0,
+            "evidence_completeness": 0.6,
+            "metadata_coverage": 0.2,
+            "uncertainty_consistency": 1.0
+          }
+        },
+        "perception": {
+          "diagnostics": {
+            "doo_support": 0.6,
+            "doo_value": null,
+            "feature_outliers": [],
+            "mmd_distance": 0.713724,
+            "mmd_domain_alignment": 0.1078,
+            "ommd_support": 0.6,
+            "ommd_value": null,
+            "profile_version": null
+          },
+          "evidence_refs": [
+            "protocol_binding",
+            "quality_flags",
+            "credibility_features"
+          ],
+          "level": "MEDIUM",
+          "reasons": [
+            "credibility_profile_missing",
+            "distribution_shift_detected",
+            "mmd_domain_shift_severe"
+          ],
+          "score": 0.7416,
+          "status": "restricted",
+          "subscores": {
+            "distribution_support": 0.6,
+            "mmd_domain_alignment": 0.1078,
+            "protocol_conformity": 1.0,
+            "sensor_consistency": 1.0,
+            "uncertainty_readiness": 1.0
+          }
+        },
+        "summary": {
+          "bottleneck_stage": "computation",
+          "evaluable": true,
+          "gating_status": "restricted",
+          "overall_level": "MEDIUM",
+          "overall_score": 0.7,
+          "profile_version": null,
+          "top_reasons": [
+            "evidence_fields_incomplete",
+            "missing_key_metadata",
+            "computation_bottleneck"
+          ]
+        },
+        "triage": {
+          "evidence_refs": [
+            "triage_gate.details"
+          ],
+          "level": "HIGH",
+          "reasons": [],
+          "score": 1.0,
+          "status": "pass",
+          "subscores": {
+            "field_validity": 1.0,
+            "metadata_presence": 1.0,
+            "segment_admissibility": 1.0,
+            "sequence_integrity": 1.0
+          }
+        }
+      },
+      "unconstrained_assessment": {
+        "evidence_traceability": 0.25,
+        "hallucination_rate": 0.75,
+        "meta_cognitive_declaration_coverage": 0.0
+      }
+    },
+    "computation_agent": {
+      "evidence_package": {
+        "aleatoric_uncertainty": 0.036,
+        "algorithm_family": "heuristic_fallback",
+        "attribution_confidence": "LOW",
+        "attribution_rank_criteria": "Features are ranked by model sensitivity or feature importance; when the dominant driver cannot be robustly isolated, attribution is downgraded and marked as not robustly identifiable.",
+        "audit_admissibility": {
+          "evidence_refs": [
+            "triage_gate.details"
+          ],
+          "reasons": [],
+          "status": "pass"
+        },
+        "capacity_soh": 0.8638,
+        "compliance_gaps": [],
+        "credibility_features": {
+          "charge_capacity_ah_proxy": 70.894417,
+          "max_cell_imbalance_v": 0.045,
+          "max_totalcurrent_a": 70.2,
+          "mean_probe_temp_c": 41.431435,
+          "mean_totalcurrent_a": 67.545148,
+          "odometer_end_km": 115974.3024,
+          "soc_end": 97.6,
+          "soc_start": 37.2,
+          "temp_span_c": 7.0,
+          "voltage_span_v": 0.509
+        },
+        "data_quality_score": 0.72,
+        "domain_shift": {
+          "coral_applied": false,
+          "mmd_distance": 0.713724,
+          "uncertainty_inflation": 2.0706
+        },
+        "dominant_attributed_feature": {
+          "attribution_method": "feature_importance_translation",
+          "attribution_rank": 1,
+          "dominant_drivers": [
+            {
+              "description": "High-rate charging stress is present and may accelerate degradation.",
+              "feature": "max_totalcurrent_a",
+              "feature_type": "direct_measurement",
+              "proxy_class": "direct_measurement",
+              "rank": 1,
+              "sensitivity_effect_on_soh": null
+            },
+            {
+              "description": "Elevated average probe temperature suggests additional thermal burden.",
+              "feature": "mean_probe_temp_c",
+              "feature_type": "direct_measurement",
+              "proxy_class": "direct_measurement",
+              "rank": 2,
+              "sensitivity_effect_on_soh": null
+            }
+          ],
+          "estimated_capacity_soh_contribution": "-0.1271",
+          "second_feature_effect": null,
+          "second_feature_name": "mean_probe_temp_c",
+          "second_feature_type": "direct_measurement",
+          "sensitivity_contributions": [
+            {
+              "effect": null,
+              "feature": "max_totalcurrent_a",
+              "feature_type": "direct_measurement"
+            },
+            {
+              "effect": null,
+              "feature": "mean_probe_temp_c",
+              "feature_type": "direct_measurement"
+            }
+          ],
+          "time_end": "segment-0-473",
+          "time_start": "segment-0-473",
+          "top_feature_effect": null,
+          "top_feature_name": "max_totalcurrent_a",
+          "top_feature_type": "direct_measurement",
+          "window_confidence": 0.4,
+          "window_id": "segment-0-473"
+        },
+        "energy_soh": 0.9375,
+        "epistemic_uncertainty": 0.0911,
+        "future_band": {
+          "projected_soh_range": [
+            0.6732,
+            0.8003
+          ],
+          "projection_confidence": "LOW",
+          "projection_horizon": "next 10 charging events"
+        },
+        "health_grade": "B",
+        "input_segment_metadata": {
+          "assessment_timestamp": "2026-04-07T14:59:44+00:00",
+          "mileage_km": 115974.3024,
+          "protocol_id": "liu-bound-window-v1",
+          "segment_id": "segment-0-473",
+          "soc_range": "37.2-97.6%",
+          "temperature_c": 41.4314,
+          "vehicle_id": "#1_seg2494"
+        },
+        "mechanism_model_outputs": {
+          "capacity_fade_rate_pct_per_10kkm": 0.1174,
+          "energy_computed_wh": 24923.1716,
+          "energy_soh_ratio": 0.9375,
+          "internal_resistance_mohm": 7.2507
+        },
+        "metadata_availability": {
+          "balancing_state": "unavailable",
+          "bms_software_version": "unavailable"
+        },
+        "physical_attribution": [
+          {
+            "description": "High-rate charging stress is present and may accelerate degradation.",
+            "feature": "max_totalcurrent_a",
+            "feature_type": "direct_measurement",
+            "importance": null,
+            "proxy_class": "direct_measurement",
+            "rank": 1
+          },
+          {
+            "description": "Elevated average probe temperature suggests additional thermal burden.",
+            "feature": "mean_probe_temp_c",
+            "feature_type": "direct_measurement",
+            "importance": null,
+            "proxy_class": "direct_measurement",
+            "rank": 2
+          }
+        ],
+        "policy_context": {
+          "accessed_at": "2026-04-08",
+          "corpus_built_at": null,
+          "domains_queried": [],
+          "jurisdiction": "Australia",
+          "n_total_hits": 0,
+          "policy_index_version": null,
+          "policy_routing_mode": "jurisdiction_routed",
+          "queries": [],
+          "query_id": "policy_audit_Australia",
+          "retrieval_confidence": "unavailable",
+          "retrieval_failures": [
+            "no_corpus_provided"
+          ],
+          "retrieval_model_document": "perplexity-ai/pplx-embed-context-v1-0.6b",
+          "retrieval_model_query": "perplexity-ai/pplx-embed-context-v1-0.6b",
+          "retrieval_time_s": 0,
+          "retrieved_hits": [],
+          "top_policy_hit": null
+        },
+        "prediction_interval": [
+          0.7367,
+          0.9909
+        ],
+        "predictor_collapse_flag": false,
+        "predictor_head_agreement": null,
+        "present_state_confidence": "LOW",
+        "process_credibility": {
+          "audit": {
+            "evidence_refs": [
+              "claim_trace",
+              "policy_context",
+              "compliance_gaps"
+            ],
+            "level": "HIGH",
+            "reasons": [],
+            "score": 1.0,
+            "status": "pass",
+            "subscores": {
+              "boundary_consistency": 1.0,
+              "claim_grounding": 1.0,
+              "decision_use_consistency": 1.0,
+              "policy_consistency": 1.0
+            }
+          },
+          "computation": {
+            "evidence_refs": [
+              "prediction_interval",
+              "metadata_availability",
+              "quality_flags",
+              "dominant_attributed_feature"
+            ],
+            "level": "MEDIUM",
+            "reasons": [
+              "evidence_fields_incomplete",
+              "missing_key_metadata"
+            ],
+            "score": 0.7,
+            "status": "restricted",
+            "subscores": {
+              "attribution_reliability": 1.0,
+              "evidence_completeness": 0.6,
+              "metadata_coverage": 0.2,
+              "uncertainty_consistency": 1.0
+            }
+          },
+          "perception": {
+            "diagnostics": {
+              "doo_support": 0.6,
+              "doo_value": null,
+              "feature_outliers": [],
+              "mmd_distance": 0.713724,
+              "mmd_domain_alignment": 0.1078,
+              "ommd_support": 0.6,
+              "ommd_value": null,
+              "profile_version": null
+            },
+            "evidence_refs": [
+              "protocol_binding",
+              "quality_flags",
+              "credibility_features"
+            ],
+            "level": "MEDIUM",
+            "reasons": [
+              "credibility_profile_missing",
+              "distribution_shift_detected",
+              "mmd_domain_shift_severe"
+            ],
+            "score": 0.7416,
+            "status": "restricted",
+            "subscores": {
+              "distribution_support": 0.6,
+              "mmd_domain_alignment": 0.1078,
+              "protocol_conformity": 1.0,
+              "sensor_consistency": 1.0,
+              "uncertainty_readiness": 1.0
+            }
+          },
+          "summary": {
+            "bottleneck_stage": "computation",
+            "evaluable": true,
+            "gating_status": "restricted",
+            "overall_level": "MEDIUM",
+            "overall_score": 0.7,
+            "profile_version": null,
+            "top_reasons": [
+              "evidence_fields_incomplete",
+              "missing_key_metadata",
+              "computation_bottleneck"
+            ]
+          },
+          "triage": {
+            "evidence_refs": [
+              "triage_gate.details"
+            ],
+            "level": "HIGH",
+            "reasons": [],
+            "score": 1.0,
+            "status": "pass",
+            "subscores": {
+              "field_validity": 1.0,
+              "metadata_presence": 1.0,
+              "segment_admissibility": 1.0,
+              "sequence_integrity": 1.0
+            }
+          }
+        },
+        "prognosis_confidence": "LOW",
+        "protocol_binding": {
+          "applicability_status": "IN_PROTOCOL",
+          "crate_compensation": 23.6909,
+          "observed_peak_temperature": "41.4 C",
+          "protocol_id": "liu-bound-window-v1",
+          "reference_temperature_band": "[37.0, 44.0] C",
+          "soc_coverage_factor": [
+            37.2,
+            97.6
+          ],
+          "temp_compensation": true,
+          "voltage_window": "[3.91, 4.42] V"
+        },
+        "quality_flags": [],
+        "retrieval_context": {
+          "cross_vehicle_hits": 0,
+          "embed_model": "perplexity-ai/pplx-embed-context-v1-0.6b",
+          "embed_model_version": "v1-0.6b",
+          "query_id": "audit_#1_seg2494",
+          "query_text": "",
+          "retrieval_confidence": "unavailable",
+          "retrieval_enabled": false,
+          "retrieval_failures": [
+            "no_index_provided"
+          ],
+          "retrieval_notes": "Retrieval unavailable: no_index_provided",
+          "retrieved_items": [],
+          "same_vehicle_hits": 0,
+          "top_support_window": null
+        },
+        "risk_label": "MEDIUM",
+        "schema_version": "batteryclaw-evidence-v1",
+        "soh_change_event": {
+          "change_description": "SOH variation of +0.0300 observed relative to prior reference.",
+          "current_soh": 0.8638,
+          "delta_capacity_soh": 0.03,
+          "previous_soh": 0.8338,
+          "previous_timestamp": "2026-04-07T14:59:44+00:00"
+        },
+        "triggered_thresholds": []
+      },
+      "process_credibility": {
+        "evidence_refs": [
+          "prediction_interval",
+          "metadata_availability",
+          "quality_flags",
+          "dominant_attributed_feature"
+        ],
+        "level": "MEDIUM",
+        "reasons": [
+          "evidence_fields_incomplete",
+          "missing_key_metadata"
+        ],
+        "score": 0.7,
+        "status": "restricted",
+        "subscores": {
+          "attribution_reliability": 1.0,
+          "evidence_completeness": 0.6,
+          "metadata_coverage": 0.2,
+          "uncertainty_consistency": 1.0
+        }
+      }
+    },
+    "perception_agent": {
+      "experiments": {
+        "multi_dimensional_representation": {
+          "capacity_energy_gap": -0.0737,
+          "capacity_soh": 0.8638,
+          "energy_soh": 0.9375,
+          "hidden_risk_flag": false
+        },
+        "protocol_binding": {
+          "binding_applied": true,
+          "bounded_variability_proxy": 0.509,
+          "power_band_kw": 23.6909,
+          "protocol_id": "liu-bound-window-v1",
+          "quality_flags": [],
+          "soc_window": [
+            37.2,
+            97.6
+          ],
+          "temperature_band_c": [
+            37.0,
+            44.0
+          ]
+        },
+        "uncertainty_quantification": {
+          "confidence_interval": [
+            0.7838,
+            0.9438
+          ],
+          "predictive_mean": 0.8638
+        }
+      },
+      "process_credibility": {
+        "diagnostics": {
+          "doo_support": 0.6,
+          "doo_value": null,
+          "feature_outliers": [],
+          "mmd_distance": 0.713724,
+          "mmd_domain_alignment": 0.1078,
+          "ommd_support": 0.6,
+          "ommd_value": null,
+          "profile_version": null
+        },
+        "evidence_refs": [
+          "protocol_binding",
+          "quality_flags",
+          "credibility_features"
+        ],
+        "level": "MEDIUM",
+        "reasons": [
+          "credibility_profile_missing",
+          "distribution_shift_detected",
+          "mmd_domain_shift_severe"
+        ],
+        "score": 0.7416,
+        "status": "restricted",
+        "subscores": {
+          "distribution_support": 0.6,
+          "mmd_domain_alignment": 0.1078,
+          "protocol_conformity": 1.0,
+          "sensor_consistency": 1.0,
+          "uncertainty_readiness": 1.0
+        }
+      },
+      "standardized_soh": {
+        "capacity_soh": 0.8638,
+        "energy_soh": 0.9375,
+        "protocol_id": "liu-bound-window-v1"
+      }
+    },
+    "triage_gate": {
+      "blocked": false,
+      "decision_status": "pass",
+      "details": {
+        "candidate_segment_count": 1,
+        "charging_row_count": 474,
+        "consistency_flags": [],
+        "failure_flags": [],
+        "quality_flags": [],
+        "recommended_next_step": "run_liu_soh_evaluation",
+        "required_columns": [
+          "terminaltime",
+          "soc",
+          "speed",
+          "totalodometer",
+          "chargestatus",
+          "totalvoltage",
+          "totalcurrent",
+          "minvoltagebattery",
+          "maxvoltagebattery",
+          "mintemperaturevalue",
+          "maxtemperaturevalue",
+          "batteryvoltage",
+          "probetemperatures"
+        ],
+        "row_count": 474,
+        "triage_decision": "pass",
+        "vehicle_file": "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/ablation_v2/mmd_only/input_csv_segments/#1_seg2494.csv"
+      },
+      "passed": true,
+      "process_credibility": {
+        "evidence_refs": [
+          "triage_gate.details"
+        ],
+        "level": "HIGH",
+        "reasons": [],
+        "score": 1.0,
+        "status": "pass",
+        "subscores": {
+          "field_validity": 1.0,
+          "metadata_presence": 1.0,
+          "segment_admissibility": 1.0,
+          "sequence_integrity": 1.0
+        }
+      },
+      "restricted": false
+    }
+  },
+  "applicability_boundary": {
+    "notes": [
+      "OCV lookup table is unavailable; BMS-SOC fallback reduces comparability to the original Lu labeling workflow."
+    ]
+  },
+  "artifact_hashes": {
+    "evidence_sha256": "49d7d01be10c64d8ac3dab16349048039f707569797ce4ec759edbdcc23407f3",
+    "report_sha256": "b40a0b74c8ca1593f603a3e1f949723b87b42d95f7efa0273e68d412569d1454",
+    "source_sha256": "939196fc3285b3ff19fbb588119218873fc761cbe5dc715547e960259ef4e0c8"
+  },
+  "capacity_soh": 0.8638,
+  "claim_trace": [
+    {
+      "claim_id": "source-vehicle",
+      "confidence_label": "high",
+      "evidence_refs": [
+        "source_files[0]"
+      ],
+      "provenance_chain": [
+        {
+          "agent": "perception",
+          "artifact": "source_file",
+          "field": "vehicle_id"
+        },
+        {
+          "agent": "triage",
+          "field": "source_files[0]",
+          "source": "#1_seg2494"
+        }
+      ],
+      "text": "Vehicle identifier resolved to #1_seg2494."
+    },
+    {
+      "claim_id": "ocv-status",
+      "confidence_label": "high",
+      "evidence_refs": [
+        "ocv_status"
+      ],
+      "provenance_chain": [
+        {
+          "agent": "computation",
+          "artifact": "evidence_package",
+          "field": "ocv_status"
+        },
+        {
+          "agent": "perception",
+          "artifact": "model_output",
+          "field": "ocv_status"
+        }
+      ],
+      "text": "OCV handling mode is fallback_bms_soc."
+    },
+    {
+      "claim_id": "soh-estimate",
+      "confidence_label": "guarded",
+      "evidence_refs": [
+        "soh_estimate.value",
+        "uncertainty.absolute"
+      ],
+      "provenance_chain": [
+        {
+          "agent": "audit",
+          "artifact": "constrained_report",
+          "field": "soh_assessment"
+        },
+        {
+          "agent": "computation",
+          "artifact": "evidence_package",
+          "field": "capacity_soh"
+        },
+        {
+          "agent": "perception",
+          "artifact": "standardized_soh",
+          "field": "capacity_soh"
+        },
+        {
+          "agent": "perception",
+          "model_mode": "heuristic_fallback",
+          "source": "model.evaluate_soh"
+        }
+      ],
+      "text": "SOH estimate is 0.8638 with uncertainty 0.0800."
+    }
+  ],
+  "energy_soh": 0.9375,
+  "evaluation_metrics": {
+    "calibration_proxy": {
+      "method": "uncertainty_coverage_proxy",
+      "value": 0.92
+    },
+    "error_metrics": {
+      "mae": null,
+      "mape": null,
+      "max_ae": null,
+      "rmse": null
+    },
+    "reliability_proxy": {
+      "label": "guarded",
+      "value": 0.67
+    },
+    "repeatability_proxy": {
+      "method": "single_segment_consistency",
+      "value": 0.55
+    }
+  },
+  "feature_summary": {
+    "point_features": {
+      "charge_capacity_ah_proxy": 70.894417,
+      "duration_seconds": 3779.0,
+      "max_cell_imbalance_v": 0.04500000000000037,
+      "max_totalcurrent_a": 70.2,
+      "max_totalvoltage_v": 374.3,
+      "mean_cell_voltage_v": 3.906388713080176,
+      "mean_probe_temp_c": 41.43143459915612,
+      "mean_totalcurrent_a": 67.5451476793249,
+      "mean_totalvoltage_v": 351.55337552742617,
+      "odometer_end_km": 115974.30240000002,
+      "soc_delta": 60.39999999999999,
+      "soc_end": 97.6,
+      "soc_start": 37.2,
+      "temp_span_c": 7.0,
+      "voltage_span_v": 0.5089999999999999
+    }
+  },
+  "insufficiency_reasons": [],
+  "label_method": "bms_soc_fallback",
+  "modalities_present": {
+    "feature_map_2d": true,
+    "point_feature_count": 15,
+    "sequence_count": 2
+  },
+  "ocv_status": "fallback_bms_soc",
+  "quality_flags": [],
+  "segment_id": "segment-0-473",
+  "soh_estimate": {
+    "model_mode": "heuristic_fallback",
+    "unit": "fraction",
+    "value": 0.8638
+  },
+  "source_files": [
+    "/Users/cliffcedar/Desktop/code/Battery_A2A_Framework/results/current_output2/ablation_v2/mmd_only/input_csv_segments/#1_seg2494.csv"
+  ],
+  "status": "ok",
+  "uncertainty": {
+    "absolute": 0.08,
+    "confidence_label": "guarded",
+    "downgraded": true
+  },
+  "vehicle_id": "#1_seg2494",
+  "voltage_window": {
+    "end_v": 4.05,
+    "observed_max_v": 4.172,
+    "observed_min_v": 3.663,
+    "start_v": 3.9
+  }
+}

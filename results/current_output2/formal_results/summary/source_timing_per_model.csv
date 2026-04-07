@@ -1,0 +1,15 @@
+Model,Framework,Training(s),Validation(s),Audit/report(s),Total(s)
+SVR,Standalone,0.291,0.0029,N/A,0.2939
+Random Forest,Standalone,1.545,0.015,N/A,1.56
+GPR,Standalone,1.938,0.0021,N/A,1.9401
+CNN,Standalone,28.857,0.0244,N/A,28.8814
+RNN,Standalone,8.85,0.0065,N/A,8.8565
+LSTM,Standalone,23.294,0.0189,N/A,23.3129
+3-Modal ResNet,Standalone,2.039,0.0013,N/A,2.0403
+Multi-modal (Liu),Standalone,0.985,0.0006,N/A,0.9856
+SVR (SABER),SABER (ours),10.76,0.0107,28.42,39.1907
+RF (SABER),SABER (ours),11.442,0.0434,25.71,37.1954
+GB (SABER),SABER (ours),11.102,0.009,27.1,38.211
+GPR (SABER),SABER (ours),12.875,0.0116,31.16,44.0466
+XGBoost,Standalone,0.344,0.0022,N/A,0.3462
+XGB (SABER),SABER (ours),10.502,0.0094,20.26,30.7714
