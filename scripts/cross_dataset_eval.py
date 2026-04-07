@@ -797,12 +797,7 @@ def main(argv: list[str] | None = None):
     source_stats = {"mean": X_train.mean(axis=0), "std": X_train.std(axis=0)}
     source_stats["std"] = np.where(source_stats["std"] < 1e-9, 1.0, source_stats["std"])
 
-    per_segment_shift = []
-    for i in range(len(X_liu)):
-        z_per_feat = np.abs((X_liu[i] - source_stats["mean"]) / source_stats["std"])
-        severity = float(np.mean(z_per_feat))  # average z-score across all features
-        per_segment_shift.append(severity)
-    per_segment_shift = np.array(per_segment_shift)
+    per_segment_shift = np.mean(np.abs((X_liu - source_stats["mean"]) / source_stats["std"]), axis=1)
     print(f"  Mean shift severity: {per_segment_shift.mean():.2f} (range [{per_segment_shift.min():.2f}, {per_segment_shift.max():.2f}])")
     print(f"  Adapter flags: {adapter_flags}")
 

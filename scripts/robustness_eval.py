@@ -51,6 +51,7 @@ sys.path.insert(0, str(PROJ_ROOT / "src"))
 from batteryclaw.runtime_config import (
     apply_numeric_thread_env_defaults,
     configure_torch_cpu_threads,
+    get_audit_export_workers,
     get_rf_n_jobs,
     get_xgb_n_jobs,
 )
@@ -773,14 +774,16 @@ def main():
 
                     audit_case_limit = len(test) if LLM_AUDIT_N_VEHICLES is None else min(LLM_AUDIT_N_VEHICLES, len(test))
                     # Build evidence packages for the requested robustness audit scope
-                    evidence_pkgs = []
-                    for i in range(audit_case_limit):
-                        ep = build_evidence_package(
-                            test[i], y_pred_audit[i], y_std_audit[i],
-                            saber_model_name.replace("(SABER)", "").lower().strip(),
-                            rf_imp, rf_model=m_tab, rf_scaler=s_tab,
-                            selected_mask=selected_mask, fleet_records=records)
-                        evidence_pkgs.append(ep)
+                    from concurrent.futures import ThreadPoolExecutor as _TPE
+                    _model_name = saber_model_name.replace("(SABER)", "").lower().strip()
+                    with _TPE(max_workers=get_audit_export_workers()) as _pool:
+                        evidence_pkgs = list(_pool.map(
+                            lambda i: build_evidence_package(
+                                test[i], y_pred_audit[i], y_std_audit[i],
+                                _model_name, rf_imp, rf_model=m_tab, rf_scaler=s_tab,
+                                selected_mask=selected_mask, fleet_records=records),
+                            range(audit_case_limit),
+                        ))
 
                     # Run LLM audit
                     audit_res = run_llm_audit(

@@ -717,39 +717,36 @@ def counterfactual_sensitivity_analysis(feat_dict, y_pred, y_std, importance, re
     # Get feature names for selected features
     sel_names = [FEATURE_NAMES_SABER[i] for i in range(len(FEATURE_NAMES_SABER)) if i < len(selected_mask) and selected_mask[i]]
 
-    # Compute counterfactual SOH for each feature
+    # Scale once, predict actual once
+    scaled_actual = rf_scaler.transform(feat_vec)
+    y_from_actual = float(rf_model.predict(scaled_actual).clip(0.5, 1.0)[0])
+
+    # Batch all counterfactual predictions in one call (n_features rows)
+    n_features = feat_vec.shape[1]
+    cf_batch = np.tile(scaled_actual, (n_features, 1))
+    for j in range(n_features):
+        cf_batch[j, j] = 0.0
+    y_cf_batch = rf_model.predict(cf_batch).clip(0.5, 1.0)
+
     sensitivity_contributions = {}
-    for j in range(feat_vec.shape[1]):
-        # Create counterfactual: replace feature j with 0 (= population mean after scaling)
-        cf_vec = feat_vec.copy()
-        cf_vec[0, j] = 0.0  # after StandardScaler, 0 = mean
-        y_cf = float(rf_model.predict(rf_scaler.transform(cf_vec) if hasattr(rf_scaler, 'mean_') else cf_vec).clip(0.5, 1.0)[0])
-
-        # But we need to use the already-scaled input for the actual model
-        scaled_actual = rf_scaler.transform(feat_vec)
-        scaled_cf = scaled_actual.copy()
-        scaled_cf[0, j] = 0.0  # set to population mean in scaled space
-        y_cf = float(rf_model.predict(scaled_cf).clip(0.5, 1.0)[0])
-        y_from_actual = float(rf_model.predict(scaled_actual).clip(0.5, 1.0)[0])
-
-        sensitivity_effect = y_from_actual - y_cf  # positive = feature increases SOH
+    for j in range(n_features):
+        sensitivity_effect = y_from_actual - float(y_cf_batch[j])
         fname = sel_names[j] if j < len(sel_names) else f"feature_{j}"
         sensitivity_contributions[fname] = round(float(sensitivity_effect), 6)
 
     # Rank by absolute sensitivity contribution
     ranked = sorted(sensitivity_contributions.items(), key=lambda x: abs(x[1]), reverse=True)
 
-    # Compute confidence via perturbation robustness
-    # Perturb the top feature by +/- 0.5 std and check if direction is consistent
+    # Batch all perturbation predictions in one call
     top_feat_name, top_effect = ranked[0] if ranked else ("unknown", 0.0)
     top_j = sel_names.index(top_feat_name) if top_feat_name in sel_names else 0
 
-    perturbation_effects = []
-    for delta in [-0.5, -0.25, 0.25, 0.5]:
-        scaled_pert = scaled_actual.copy()
-        scaled_pert[0, top_j] = delta
-        y_pert = float(rf_model.predict(scaled_pert).clip(0.5, 1.0)[0])
-        perturbation_effects.append(y_from_actual - y_pert)
+    deltas = [-0.5, -0.25, 0.25, 0.5]
+    pert_batch = np.tile(scaled_actual, (len(deltas), 1))
+    for k, delta in enumerate(deltas):
+        pert_batch[k, top_j] = delta
+    y_pert_batch = rf_model.predict(pert_batch).clip(0.5, 1.0)
+    perturbation_effects = [y_from_actual - float(y_pert_batch[k]) for k in range(len(deltas))]
 
     # Confidence = fraction of perturbations with same sign as top effect
     if abs(top_effect) > 1e-8:
@@ -2056,31 +2053,22 @@ def main():
 
     # ── Build evidence packages ──
     print("\n[5/7] Building evidence packages (Computation Agent)...")
-    evidence_svr = [build_evidence_package(test[i], blended_outputs["SVR (SABER)"]["test_pred"][i], y_std_svr_saber[i], "svr",
-                                            fleet_records=records,
-                                            predictor_bundle=blended_outputs["SVR (SABER)"]["predictor_bundles"][i])
-                    for i in range(len(test))]
-    evidence_rf = [build_evidence_package(test[i], blended_outputs["Random Forest (SABER)"]["test_pred"][i], y_std_rf_saber[i], "random_forest",
-                                           rf_importance, rf_model=m_rf_sel, rf_scaler=s_rf_sel,
-                                           selected_mask=selected_mask, fleet_records=records,
-                                           predictor_bundle=predictor_bundles[i])
-                   for i in range(len(test))]
-    evidence_gb = [build_evidence_package(test[i], blended_outputs["GB (SABER)"]["test_pred"][i], y_std_gb_saber[i], "gradient_boosting",
-                                           fleet_records=records,
-                                           predictor_bundle=blended_outputs["GB (SABER)"]["predictor_bundles"][i])
-                   for i in range(len(test))]
-    evidence_gpr = [build_evidence_package(test[i], blended_outputs["GPR (SABER)"]["test_pred"][i], y_std_gpr_saber[i], "gpr",
-                                            fleet_records=records,
-                                            predictor_bundle=blended_outputs["GPR (SABER)"]["predictor_bundles"][i])
-                    for i in range(len(test))]
-    evidence_lstm = [build_evidence_package(test[i], blended_outputs["LSTM (SABER)"]["test_pred"][i], y_std_lstm_saber[i], "lstm",
-                                             fleet_records=records,
-                                             predictor_bundle=blended_outputs["LSTM (SABER)"]["predictor_bundles"][i])
-                     for i in range(len(test))]
-    evidence_xgb = [build_evidence_package(test[i], blended_outputs["XGB (SABER)"]["test_pred"][i], y_std_xgb_saber[i], "xgboost",
-                                            fleet_records=records,
-                                            predictor_bundle=blended_outputs["XGB (SABER)"]["predictor_bundles"][i])
-                    for i in range(len(test))]
+    from concurrent.futures import ThreadPoolExecutor as _TPE
+    _ep_workers = get_audit_export_workers()
+    _n = len(test)
+    with _TPE(max_workers=_ep_workers) as _pool:
+        _futs_svr  = [_pool.submit(build_evidence_package, test[i], blended_outputs["SVR (SABER)"]["test_pred"][i],  y_std_svr_saber[i],  "svr",             fleet_records=records, predictor_bundle=blended_outputs["SVR (SABER)"]["predictor_bundles"][i])  for i in range(_n)]
+        _futs_rf   = [_pool.submit(build_evidence_package, test[i], blended_outputs["Random Forest (SABER)"]["test_pred"][i], y_std_rf_saber[i], "random_forest", rf_importance, rf_model=m_rf_sel, rf_scaler=s_rf_sel, selected_mask=selected_mask, fleet_records=records, predictor_bundle=predictor_bundles[i]) for i in range(_n)]
+        _futs_gb   = [_pool.submit(build_evidence_package, test[i], blended_outputs["GB (SABER)"]["test_pred"][i],   y_std_gb_saber[i],   "gradient_boosting", fleet_records=records, predictor_bundle=blended_outputs["GB (SABER)"]["predictor_bundles"][i])   for i in range(_n)]
+        _futs_gpr  = [_pool.submit(build_evidence_package, test[i], blended_outputs["GPR (SABER)"]["test_pred"][i],  y_std_gpr_saber[i],  "gpr",              fleet_records=records, predictor_bundle=blended_outputs["GPR (SABER)"]["predictor_bundles"][i])  for i in range(_n)]
+        _futs_lstm = [_pool.submit(build_evidence_package, test[i], blended_outputs["LSTM (SABER)"]["test_pred"][i], y_std_lstm_saber[i], "lstm",             fleet_records=records, predictor_bundle=blended_outputs["LSTM (SABER)"]["predictor_bundles"][i]) for i in range(_n)]
+        _futs_xgb  = [_pool.submit(build_evidence_package, test[i], blended_outputs["XGB (SABER)"]["test_pred"][i],  y_std_xgb_saber[i],  "xgboost",          fleet_records=records, predictor_bundle=blended_outputs["XGB (SABER)"]["predictor_bundles"][i])  for i in range(_n)]
+        evidence_svr  = [f.result() for f in _futs_svr]
+        evidence_rf   = [f.result() for f in _futs_rf]
+        evidence_gb   = [f.result() for f in _futs_gb]
+        evidence_gpr  = [f.result() for f in _futs_gpr]
+        evidence_lstm = [f.result() for f in _futs_lstm]
+        evidence_xgb  = [f.result() for f in _futs_xgb]
 
     # ── Load policy corpus (setup only — per-package injection handled by run_audit_agent) ──
     force_au_only_policy = os.environ.get("BATTERYCLAW_FORCE_AU_ONLY_POLICY", "0") == "1"
@@ -2179,21 +2167,17 @@ def main():
                 )
             )
 
-        evidence_rf_all = [
-            build_evidence_package(
-                records[i],
-                y_pred_rf_all[i],
-                y_std_rf_all[i],
-                "random_forest",
-                rf_importance,
-                rf_model=m_rf_sel,
-                rf_scaler=s_rf_sel,
-                selected_mask=selected_mask,
-                fleet_records=records,
-                predictor_bundle=predictor_bundles_all[i],
-            )
-            for i in range(len(records))
-        ]
+        from concurrent.futures import ThreadPoolExecutor as _TPE2
+        with _TPE2(max_workers=get_audit_export_workers()) as _pool2:
+            evidence_rf_all = list(_pool2.map(
+                lambda i: build_evidence_package(
+                    records[i], y_pred_rf_all[i], y_std_rf_all[i], "random_forest",
+                    rf_importance, rf_model=m_rf_sel, rf_scaler=s_rf_sel,
+                    selected_mask=selected_mask, fleet_records=records,
+                    predictor_bundle=predictor_bundles_all[i],
+                ),
+                range(len(records)),
+            ))
 
         export_root = PROJECT_RESULTS_DIR / "audit_reports"
         policy_corpus_export = build_australian_corpus()
