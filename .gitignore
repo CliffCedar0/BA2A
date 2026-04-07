@@ -30,6 +30,8 @@ results/mmd_test/
 results/mmd_test_baticm/
 results/cross_dataset/
 results/cross_dataset_baticm/
+results/current_output2/
+results/display/
 results/split_manifest.json
 # Keep: results/current_output/ (curated reference outputs)
 
