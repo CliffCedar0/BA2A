@@ -2,3 +2,4 @@ datasets/lu/battery_dataset1.tar.gz filter=lfs diff=lfs merge=lfs -text
 datasets/lu/battery_dataset1/data/** filter=lfs diff=lfs merge=lfs -text
 datasets/liu/vin93.csv filter=lfs diff=lfs merge=lfs -text
 datasets/baticm/*.csv filter=lfs diff=lfs merge=lfs -text
+datasets/NASA/*.mat filter=lfs diff=lfs merge=lfs -text

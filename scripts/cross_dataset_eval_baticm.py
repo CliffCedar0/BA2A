@@ -176,9 +176,11 @@ BATICM_MAX_SEGMENTS = _parse_optional_sample_limit(
 DISABLE_MMD = os.environ.get("BATTERYCLAW_DISABLE_MMD", "").strip().lower() in {
     "1", "true", "yes", "on"
 }
-DISABLE_CORAL = os.environ.get("BATTERYCLAW_DISABLE_CORAL", "").strip().lower() in {
+DISABLE_OT = os.environ.get("BATTERYCLAW_DISABLE_OT", "").strip().lower() in {
     "1", "true", "yes", "on"
 }
+# backwards compat alias
+DISABLE_CORAL = DISABLE_OT
 
 
 def load_lu_pkl(filepath):
@@ -1286,35 +1288,35 @@ def main() -> None:
     else:
         print("[mmd] skipped (BATTERYCLAW_DISABLE_MMD=1)", flush=True)
 
-    # ── Layer 3 C2: CORAL alignment ──
+    # ── Layer 3 C2: Optimal Transport alignment ──
     coral_report = {}
     coral_results = {}
     coral_predictions = {}
     X_target_coral = None
-    if not DISABLE_CORAL:
-        print("[coral] applying CORAL domain alignment (Layer 3 C2)...", flush=True)
+    if not DISABLE_OT:
+        print("[ot] applying Optimal Transport domain alignment (Layer 3 C2 — DAEI)...", flush=True)
         try:
-            from batteryclaw.generalization import coral_align, coral_mmd_improvement
+            from batteryclaw.generalization import ot_align, ot_mmd_improvement
             X_src_sel = X_source[:, selected_mask]
             X_tgt_sel = X_target[:, selected_mask]
             sel_mean = X_src_sel.mean(axis=0)
             sel_std  = np.where(X_src_sel.std(axis=0) < 1e-9, 1.0, X_src_sel.std(axis=0))
             S_sel_std = (X_src_sel - sel_mean) / sel_std
             T_sel_std = (X_tgt_sel - sel_mean) / sel_std
-            T_coral_std = coral_align(S_sel_std, T_sel_std)
-            coral_report = coral_mmd_improvement(S_sel_std, T_sel_std, T_coral_std)
+            T_ot_std = ot_align(S_sel_std, T_sel_std)
+            coral_report = ot_mmd_improvement(S_sel_std, T_sel_std, T_ot_std)
             X_target_coral = X_target.copy()
-            X_target_coral[:, selected_mask] = T_coral_std * sel_std + sel_mean
+            X_target_coral[:, selected_mask] = T_ot_std * sel_std + sel_mean
             coral_results_raw, coral_predictions = _predict_transfer(models, X_target_coral)
-            # Keep only SABER models in coral_results for table clarity
+            # Keep only SABER models in ot_results for table clarity
             coral_results = {k: v for k, v in coral_results_raw.items() if "(SABER)" in k}
             print(f"  MMD {coral_report['mmd_before']:.4f}({coral_report['alert_before']})"
                   f" → {coral_report['mmd_after']:.4f}({coral_report['alert_after']})"
                   f"  [{coral_report['reduction_pct']:.1f}% reduction]", flush=True)
         except Exception as _e:
-            print(f"  WARNING: CORAL failed ({_e})", flush=True)
+            print(f"  WARNING: OT alignment failed ({_e})", flush=True)
     else:
-        print("[coral] skipped (BATTERYCLAW_DISABLE_CORAL=1)", flush=True)
+        print("[ot] skipped (BATTERYCLAW_DISABLE_OT=1)", flush=True)
 
     # ── Prediction calibration (temperature scaling on source validation) ──
     print("[calibration] fitting prediction interval calibration on source val set...", flush=True)
@@ -1400,7 +1402,7 @@ def main() -> None:
     audit_mmd_distance = 0.0
     audit_domain_shift_factor = 1.0
     audit_coral_applied = False
-    if coral_report and not DISABLE_CORAL:
+    if coral_report and not DISABLE_OT:
         audit_mmd_distance = float(coral_report.get("mmd_after", 0.0))
         audit_coral_applied = True
         try:
@@ -1475,12 +1477,12 @@ def main() -> None:
                   f"{folds_str}", flush=True)
 
     # ── Ablation flags summary ──
-    if DISABLE_MMD or DISABLE_CORAL:
+    if DISABLE_MMD or DISABLE_OT:
         print("\n[ablation] flags active:", flush=True)
         if DISABLE_MMD:
             print("  BATTERYCLAW_DISABLE_MMD=1  (MMD domain shift skipped)", flush=True)
-        if DISABLE_CORAL:
-            print("  BATTERYCLAW_DISABLE_CORAL=1  (CORAL alignment skipped)", flush=True)
+        if DISABLE_OT:
+            print("  BATTERYCLAW_DISABLE_OT=1  (OT alignment skipped)", flush=True)
 
     payload = {
         "experiment": "cross_dataset_lu_to_baticm",
@@ -1494,7 +1496,7 @@ def main() -> None:
         "predictions": predictions,
         "target_segment_metadata": target_metas,
         "source_target_shift": shift_report,
-        "ablation_flags": {"disable_mmd": DISABLE_MMD, "disable_coral": DISABLE_CORAL},
+        "ablation_flags": {"disable_mmd": DISABLE_MMD, "disable_ot": DISABLE_OT},
         "mmd_domain_shift": mmd_dict if mmd_dict else None,
         "coral_alignment": coral_report if coral_report else None,
         "coral_results": coral_results if coral_results else None,

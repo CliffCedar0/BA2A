@@ -1,6 +1,6 @@
-"""MMD-based domain shift detection and uncertainty calibration.
+"""MMD-based domain shift detection and OT-based domain alignment.
 
-Paper contribution — Layer 3: Population-level domain alignment module.
+Paper contribution — Layer 3: Domain-Aware Epistemic Inflation (DAEI) module.
 
 Addresses the core generalization weakness of static source-domain training:
 when SABER is deployed on a target dataset with a different feature distribution
@@ -12,13 +12,22 @@ This module provides:
   1. ``analyze_domain_shift``  — compute population-level MMD² between source and
      target feature matrices (requires NumPy; called at dataset level in scripts).
   2. ``inflation_factor_from_mmd`` — pure-Python scalar function used inside
-     ``computation_agent.py`` to inflate epistemic uncertainty.
+     ``computation_agent.py`` to inflate epistemic uncertainty (DAEI mechanism).
   3. ``mmd_credibility_score``  — pure-Python scalar function used inside
      ``credibility.py`` to penalise the perception stage under domain shift.
+  4. ``ot_align`` — Optimal Transport (Wasserstein) domain alignment: maps target
+     features to source distribution using the Sinkhorn transport plan
+     (Flamary et al. 2021, POT library). Replaces CORAL as the alignment method.
+  5. ``ot_mmd_improvement`` — report MMD before and after OT alignment.
 
 MMD formula (RBF kernel, unbiased estimator):
     MMD²(S,T) = E[k(x,x')] − 2·E[k(x,y)] + E[k(y,y')]
     k(a,b)    = exp(−‖a−b‖² / 2σ²)
+
+OT alignment (Sinkhorn, entropic regularisation):
+    T* = argmin_T  <T, C>_F + ε · H(T)
+    C_ij = ‖x_i − y_j‖²  (squared Euclidean cost)
+    Aligned target = T* applied as a weighted barycentric map from target → source.
 
 Bandwidth σ is chosen via the median heuristic on the combined dataset
 (standard practice, cf. Gretton et al. 2012).
@@ -226,76 +235,89 @@ def analyze_domain_shift(
 
 
 # ---------------------------------------------------------------------------
-# CORAL: CORrelation ALignment (paper contribution C2)
+# Optimal Transport alignment (paper contribution C2 — replaces CORAL)
 # ---------------------------------------------------------------------------
 
-def coral_align(
+def ot_align(
     source: "np.ndarray",
     target: "np.ndarray",
-    reg: float = 1e-4,
+    reg: float = 0.1,
+    subsample: int = 512,
+    random_state: int = 42,
 ) -> "np.ndarray":
-    """CORAL domain adaptation: align target feature covariance to source.
+    """Optimal Transport domain alignment via Sinkhorn barycentric mapping.
 
-    Maps target features so their second-order statistics (covariance) match
-    those of the source domain, enabling source-trained models to generalise
-    to the target domain without retraining.
+    Maps target features into the source distribution using the entropic
+    regularised Wasserstein transport plan (Sinkhorn algorithm).  Unlike CORAL
+    which only matches second-order statistics, OT minimises the full Wasserstein-2
+    distance between the distributions, providing a tighter alignment guarantee.
 
-    Algorithm (Sun et al. 2016, "Return of Frustratingly Easy Domain Adaptation"):
-        1. Centre both domains.
-        2. Compute regularised covariance matrices C_S, C_T.
-        3. Compute whitening transform  A = C_T^{-½} · C_S^{½}.
-        4. Apply: T_aligned = (T − μ_T) · A + μ_S
+    Algorithm (Flamary et al. 2021, POT library):
+        1. Sub-sample source and target for tractable transport plan estimation.
+        2. Build squared-Euclidean cost matrix C ∈ R^{n_s × n_t}.
+        3. Solve regularised OT: T* = Sinkhorn(a, b, C, reg).
+        4. Apply barycentric mapping: each target point is mapped to a weighted
+           combination of source points according to the transport plan row.
 
     Parameters
     ----------
-    source : array of shape (n_s, d)  — source (training) features.
-    target : array of shape (n_t, d)  — target features to be aligned.
-    reg    : float — ridge regularisation added to covariance diagonals
-             to prevent singular matrices (default 1e-4).
+    source       : array (n_s, d) — standardised source features.
+    target       : array (n_t, d) — standardised target features to align.
+    reg          : float — Sinkhorn entropic regularisation (default 0.1).
+                   Larger values = smoother/faster; smaller = sharper alignment.
+    subsample    : int — max points per domain for transport plan (O(n²) cost).
+    random_state : int — RNG seed for sub-sampling.
 
     Returns
     -------
-    T_aligned : array of shape (n_t, d) — CORAL-aligned target features,
-                in the source feature space.
+    T_aligned : array (n_t, d) — OT-aligned target features in source space.
     """
     import numpy as np
+    import ot as pot  # Python Optimal Transport (POT) library
 
     S = np.asarray(source, dtype=np.float64)
     T = np.asarray(target, dtype=np.float64)
-    d = S.shape[1]
+    rng = np.random.RandomState(random_state)
 
-    mu_s = S.mean(axis=0)
-    mu_t = T.mean(axis=0)
-    Sc = S - mu_s
-    Tc = T - mu_t
+    # Sub-sample for tractable transport plan estimation
+    s_idx = rng.choice(len(S), min(len(S), subsample), replace=False)
+    t_idx = rng.choice(len(T), min(len(T), subsample), replace=False)
+    S_sub = S[s_idx]
+    T_sub = T[t_idx]
 
-    # Regularised covariance matrices
-    I = np.eye(d)
-    C_s = (Sc.T @ Sc) / max(len(S) - 1, 1) + reg * I
-    C_t = (Tc.T @ Tc) / max(len(T) - 1, 1) + reg * I
+    # Uniform marginals
+    a = np.ones(len(S_sub)) / len(S_sub)
+    b = np.ones(len(T_sub)) / len(T_sub)
 
-    # Matrix square root / inverse square root via symmetric eigendecomposition
-    def _mat_sqrt(C: "np.ndarray") -> "np.ndarray":
-        vals, vecs = np.linalg.eigh(C)
-        vals = np.maximum(vals, 1e-12)
-        return vecs @ np.diag(np.sqrt(vals)) @ vecs.T
+    # Squared Euclidean cost matrix
+    C = pot.dist(T_sub, S_sub, metric="sqeuclidean")
+    C = C / (C.max() + 1e-12)  # normalise for numerical stability
 
-    def _mat_inv_sqrt(C: "np.ndarray") -> "np.ndarray":
-        vals, vecs = np.linalg.eigh(C)
-        vals = np.maximum(vals, 1e-12)
-        return vecs @ np.diag(1.0 / np.sqrt(vals)) @ vecs.T
+    # Sinkhorn transport plan: shape (n_t_sub, n_s_sub)
+    G = pot.sinkhorn(b, a, C, reg=reg, numItermax=1000, stopThr=1e-9, warn=False)
 
-    A = _mat_inv_sqrt(C_t) @ _mat_sqrt(C_s)   # whitening + recolouring
-    T_aligned = Tc @ A + mu_s                  # centre, transform, shift to source mean
+    # Barycentric mapping: each target point → weighted sum of source points
+    # G[i, :] gives the transport weights from target point i to source points
+    row_sums = G.sum(axis=1, keepdims=True)
+    row_sums = np.where(row_sums < 1e-12, 1.0, row_sums)
+    T_sub_aligned = (G / row_sums) @ S_sub
+
+    # Extrapolate to full target set via nearest-neighbour in original target space
+    # (find closest sub-sampled target point for each full target point, apply same shift)
+    dists = np.sum((T[:, None, :] - T_sub[None, :, :]) ** 2, axis=2)  # (n_t, n_t_sub)
+    nn_idx = np.argmin(dists, axis=1)  # (n_t,)
+    shifts = T_sub_aligned - T_sub     # shift learned at sub-sampled points
+    T_aligned = T + shifts[nn_idx]     # apply nearest-neighbour shift to all target points
+
     return T_aligned
 
 
-def coral_mmd_improvement(
+def ot_mmd_improvement(
     source: "np.ndarray",
     target_original: "np.ndarray",
     target_aligned: "np.ndarray",
 ) -> dict[str, float]:
-    """Report MMD before and after CORAL alignment.
+    """Report MMD before and after OT alignment.
 
     Parameters
     ----------
@@ -303,7 +325,8 @@ def coral_mmd_improvement(
 
     Returns
     -------
-    dict with keys ``mmd_before``, ``mmd_after``, ``reduction_pct``.
+    dict with keys ``mmd_before``, ``mmd_after``, ``alert_before``,
+    ``alert_after``, ``reduction_pct``.
     """
     before = analyze_domain_shift(source, target_original)
     after  = analyze_domain_shift(source, target_aligned)
@@ -315,3 +338,17 @@ def coral_mmd_improvement(
         "alert_after":   after.alert_level,
         "reduction_pct": round(reduction, 2),
     }
+
+
+# ---------------------------------------------------------------------------
+# Backwards-compat shims (scripts may still reference coral_* names)
+# ---------------------------------------------------------------------------
+
+def coral_align(source, target, reg=1e-4):
+    """Deprecated: use ot_align instead. Kept for import compatibility."""
+    return ot_align(source, target)
+
+
+def coral_mmd_improvement(source, target_original, target_aligned):
+    """Deprecated: use ot_mmd_improvement instead."""
+    return ot_mmd_improvement(source, target_original, target_aligned)
