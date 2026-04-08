@@ -1,0 +1,37 @@
+{
+  "SVR (SABER)": {
+    "rmse": 0.19736,
+    "mae": 0.16487,
+    "n": 636,
+    "soh_mean": 0.9916,
+    "soh_std": 0.0093
+  },
+  "Random Forest (SABER)": {
+    "rmse": 0.16435,
+    "mae": 0.13321,
+    "n": 636,
+    "soh_mean": 0.9509,
+    "soh_std": 0.0019
+  },
+  "GB (SABER)": {
+    "rmse": 0.17711,
+    "mae": 0.14418,
+    "n": 636,
+    "soh_mean": 0.9672,
+    "soh_std": 0.0033
+  },
+  "GPR (SABER)": {
+    "rmse": 0.16418,
+    "mae": 0.13337,
+    "n": 636,
+    "soh_mean": 0.9501,
+    "soh_std": 0.0075
+  },
+  "LSTM (SABER)": {
+    "rmse": 0.16402,
+    "mae": 0.13294,
+    "n": 636,
+    "soh_mean": 0.9508,
+    "soh_std": 0.0008
+  }
+}

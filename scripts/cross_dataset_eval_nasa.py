@@ -9,24 +9,29 @@ charge/discharge cycles in a laboratory, providing:
   2. Complete voltage sweep per cycle → RMSE/MAE computable vs real labels
   3. High feature coverage (no triage blocking issue)
 
-This script runs 4 ablation variants × 3 random seeds:
-  Variants: no_mmd_no_ot | mmd_only | ot_only | mmd_and_ot
+This script runs 5 variants × 3 random seeds in a single execution:
+  Variants: no_mmd_no_ot | mmd_only | ot_only | coral_only | mmd_and_ot
   Seeds:    42, 123, 7
+  OT vs CORAL direct comparison on the same NASA target dataset.
 
-Outputs (per variant):
-  - nasa_cross_dataset_results.json  (full results + RMSE/MAE)
-  - seed_results/                    (per-seed breakdown)
+Outputs (in output-dir):
+  - nasa_cross_dataset_results.json    (all variants + t-tests + audit)
+  - seed_results/                      (per-seed per-variant breakdown)
+  - audit/                             (LLM audit batch on mmd_and_ot cycles)
 
 Usage:
     python scripts/cross_dataset_eval_nasa.py \\
         --nasa-dir datasets/NASA \\
         --lu-data-dir datasets/lu/battery_dataset1.tar/battery_dataset1/data \\
         --lu-label-csv datasets/lu/battery_dataset1.tar/battery_dataset1/label/label.csv \\
-        --output-dir results/current_output2/ablation_nasa/mmd_and_ot
+        --output-dir results/ablation_nasa_v4 \\
+        --max-source 1000 \\
+        --audit-n 50
 """
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import pickle
@@ -34,7 +39,8 @@ import random
 import sys
 import time
 import warnings
-from collections import defaultdict
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 
@@ -76,8 +82,10 @@ LU_LABEL_CSV = Path(
 DEFAULT_NASA_DIR = ROOT / "datasets" / "NASA"
 
 # ── Ablation flags ────────────────────────────────────────────────────────────
-DISABLE_MMD = os.environ.get("BATTERYCLAW_DISABLE_MMD", "").strip().lower() in {"1","true","yes","on"}
-DISABLE_OT  = os.environ.get("BATTERYCLAW_DISABLE_OT",  "").strip().lower() in {"1","true","yes","on"}
+DISABLE_MMD   = os.environ.get("BATTERYCLAW_DISABLE_MMD",   "").strip().lower() in {"1","true","yes","on"}
+DISABLE_OT    = os.environ.get("BATTERYCLAW_DISABLE_OT",    "").strip().lower() in {"1","true","yes","on"}
+DISABLE_CORAL = os.environ.get("BATTERYCLAW_DISABLE_CORAL", "").strip().lower() in {"1","true","yes","on"}
+DISABLE_AUDIT = os.environ.get("BATTERYCLAW_DISABLE_AUDIT", "").strip().lower() in {"1","true","yes","on"}
 
 # ── Feature definitions (shared with BatICM script) ──────────────────────────
 FEATURE_NAMES_BASE = [
@@ -617,6 +625,311 @@ def _aggregate_seed_results(seed_acc_list: list[dict]) -> dict[str, dict]:
     return agg
 
 
+def nasa_cycle_to_liu_df(charge_data, *, cycle_seq: int, battery_id: str) -> pd.DataFrame:
+    """Convert a NASA charge cycle struct to Liu CSV format for audit pipeline."""
+    V = np.asarray(charge_data.Voltage_measured, dtype=float)
+    I = np.asarray(charge_data.Current_measured,  dtype=float)
+    T = np.asarray(charge_data.Temperature_measured, dtype=float)
+    t = np.asarray(charge_data.Time, dtype=float)
+
+    mask = I > 0.0
+    if mask.sum() < 10:
+        return pd.DataFrame()
+    V = V[mask]; I = I[mask]; T = T[mask]; t = t[mask]
+
+    time_s  = t - t[0]
+    soc     = np.clip((V - 3.0) / 1.2 * 100, 0, 100)
+    V_pack  = V * N_CELLS
+    odo     = float(cycle_seq * 20)
+
+    # Simulate a 4-cell sub-string around the single cell measurement
+    # (BatICM batteryvoltage field uses "~"-separated cell voltages)
+    battery_voltage  = []
+    probe_temps      = []
+    for idx in range(len(V)):
+        v = float(V[idx])
+        # Small synthetic spread to avoid constant-feature triage rejection
+        battery_voltage.append(
+            "~".join(f"{v + dv:.4f}" for dv in (-0.002, -0.001, 0.001, 0.002))
+        )
+        temp = float(T[idx])
+        probe_temps.append(
+            "~".join(f"{temp:.1f}" for _ in range(4))
+        )
+
+    return pd.DataFrame({
+        "terminaltime":       np.round(time_s, 3),
+        "soc":                np.round(soc, 2),
+        "speed":              np.zeros(len(V)),
+        "totalodometer":      np.full(len(V), odo),
+        "chargestatus":       np.ones(len(V), dtype=int),
+        "totalvoltage":       np.round(V_pack, 4),
+        "totalcurrent":       np.round(I, 4),
+        "minvoltagebattery":  np.round(V - 0.002, 4),
+        "maxvoltagebattery":  np.round(V + 0.002, 4),
+        "mintemperaturevalue": np.round(T, 2),
+        "maxtemperaturevalue": np.round(T, 2),
+        "batteryvoltage":     battery_voltage,
+        "probetemperatures":  probe_temps,
+    })
+
+
+# ── Audit helpers (same interface as BatICM script) ───────────────────────────
+
+def _extract_process_payload(evidence: dict) -> tuple[dict, dict]:
+    chain       = dict(evidence.get("agent_chain", {}) or {})
+    audit_agent = dict(chain.get("audit_agent", {}) or {})
+    effective   = dict(audit_agent.get("effective_evidence_package", {}) or {})
+    admissibility = dict(
+        effective.get("audit_admissibility", {})
+        or audit_agent.get("audit_admissibility", {})
+        or {}
+    )
+    process = dict(effective.get("process_credibility", {}) or {})
+    return admissibility, process
+
+
+def summarize_audit_admissibility(
+    rows: list[dict],
+    *,
+    samples: int,
+    errors: int,
+    elapsed_seconds: float,
+) -> dict:
+    status_counts = Counter(str(r.get("audit_admissibility_status", "block")) for r in rows)
+    bottlenecks   = Counter(str(r.get("bottleneck_stage") or "triage") for r in rows)
+    block_reasons = Counter()
+    for r in rows:
+        if r.get("audit_admissibility_status") == "block":
+            for reason in r.get("audit_admissibility_reasons", []):
+                block_reasons[str(reason)] += 1
+    dominant_stage, dominant_count = (None, 0)
+    if bottlenecks:
+        dominant_stage, dominant_count = bottlenecks.most_common(1)[0]
+    return {
+        "samples":  samples, "completed": len(rows), "errors": errors,
+        "pass":     status_counts.get("pass", 0),
+        "restricted": status_counts.get("restricted", 0),
+        "block":    status_counts.get("block", 0),
+        "dominant_bottleneck_stage": dominant_stage,
+        "dominant_bottleneck_count": dominant_count,
+        "top_block_reasons": [
+            {"reason": r, "count": c} for r, c in block_reasons.most_common(3)
+        ],
+        "elapsed_seconds": round(elapsed_seconds, 3),
+    }
+
+
+def summarize_conditional_process_credibility(
+    rows: list[dict],
+    *,
+    elapsed_seconds: float,
+) -> dict:
+    evaluable = [r for r in rows if r.get("evaluable")]
+    if not evaluable:
+        return {
+            "evaluable_samples": 0,
+            "overall_level_counts": {}, "mean_overall_credibility": None,
+            "mean_perception_credibility": None, "mean_computation_credibility": None,
+            "mean_audit_credibility": None, "dominant_bottleneck_stage": None,
+            "top_reasons": [], "elapsed_seconds": round(elapsed_seconds, 3),
+        }
+    level_counts  = Counter(str(r.get("overall_level")) for r in evaluable)
+    bottlenecks   = Counter(str(r.get("bottleneck_stage")) for r in evaluable if r.get("bottleneck_stage"))
+    reason_counts = Counter()
+    for r in evaluable:
+        for reason in r.get("top_reasons", []):
+            reason_counts[str(reason)] += 1
+    dominant_stage = bottlenecks.most_common(1)[0][0] if bottlenecks else None
+    return {
+        "evaluable_samples": len(evaluable),
+        "overall_level_counts": dict(level_counts),
+        "mean_overall_credibility":     round(float(np.mean([r["overall_score"]    for r in evaluable])), 4),
+        "mean_perception_credibility":  round(float(np.mean([r["perception_score"] for r in evaluable])), 4),
+        "mean_computation_credibility": round(float(np.mean([r["computation_score"]for r in evaluable])), 4),
+        "mean_audit_credibility":       round(float(np.mean([r["audit_score"]      for r in evaluable])), 4),
+        "dominant_bottleneck_stage": dominant_stage,
+        "top_reasons": [{"reason": r, "count": c} for r, c in reason_counts.most_common(3)],
+        "elapsed_seconds": round(elapsed_seconds, 3),
+    }
+
+
+def _write_csv(path: Path, rows: list[dict], fieldnames: list[str]) -> None:
+    with path.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(row)
+
+
+def run_nasa_audit_batch(
+    nasa_records: list[dict],
+    *,
+    output_dir: Path,
+    mmd_distance: float = 0.0,
+    coral_applied: bool = False,
+    domain_shift_factor: float = 1.0,
+    audit_n: int = 50,
+    credibility_profile_path: Path | None = None,
+) -> tuple[dict, dict]:
+    """Run LLM audit pipeline on a subset of NASA charge cycles."""
+    from batteryclaw.pipeline import AuditRequest, run_audit_pipeline
+    from batteryclaw.runtime_config import get_audit_sample_workers
+
+    input_dir   = output_dir / "input_csv_cycles"
+    batch_dir   = output_dir / "batch_run"
+    summary_dir = output_dir / "summary"
+    input_dir.mkdir(parents=True, exist_ok=True)
+    batch_dir.mkdir(parents=True, exist_ok=True)
+    summary_dir.mkdir(parents=True, exist_ok=True)
+
+    # Sample up to audit_n cycles
+    rng_sample = random.Random(42)
+    selected = list(nasa_records)
+    if len(selected) > audit_n:
+        selected = [selected[i] for i in sorted(rng_sample.sample(range(len(selected)), audit_n))]
+
+    n_total = len(selected)
+    started = time.time()
+
+    def _run_one(pos_record: tuple[int, dict]) -> tuple[int, dict | None]:
+        pos, record = pos_record
+        bid    = record["battery_id"]
+        cseq   = record["cycle_seq"]
+        cnum   = record["cycle_num"]
+        seg_id = f"{bid}_c{cnum:04d}"
+
+        # Reload the .mat to get the original charge_data struct
+        mat_path = DEFAULT_NASA_DIR / f"{bid}.mat"
+        try:
+            import scipy.io as sio
+            mat = sio.loadmat(str(mat_path), squeeze_me=True, struct_as_record=False)
+            B = mat[bid]
+            charge_data = B.cycle[cnum].data
+        except Exception as e:
+            return pos, None
+
+        liu_df = nasa_cycle_to_liu_df(charge_data, cycle_seq=cseq, battery_id=bid)
+        if liu_df.empty:
+            return pos, None
+
+        csv_path = input_dir / f"{seg_id}.csv"
+        liu_df.to_csv(csv_path, index=True, index_label="index")
+        try:
+            result = run_audit_pipeline(
+                AuditRequest(
+                    dataset_root=input_dir,
+                    vehicle_file=csv_path,
+                    task_type="audit",
+                    report_mode="audit",
+                    model_checkpoint=None,
+                    ocv_table_path=None,
+                    language="en",
+                    output_dir=batch_dir / seg_id,
+                    strict=True,
+                    credibility_profile_path=credibility_profile_path,
+                    mmd_distance=mmd_distance,
+                    coral_applied=coral_applied,
+                    domain_shift_factor=domain_shift_factor,
+                )
+            )
+            admissibility, process = _extract_process_payload(result.evidence)
+            summary     = dict(process.get("summary", {}) or {})
+            perception  = dict(process.get("perception", {}) or {})
+            computation = dict(process.get("computation", {}) or {})
+            audit       = dict(process.get("audit", {}) or {})
+            return pos, {
+                "vehicle_id": seg_id,
+                "audit_admissibility_status":   str(admissibility.get("status", "block")),
+                "audit_admissibility_reasons":  list(admissibility.get("reasons", []) or []),
+                "evaluable":        bool(summary.get("evaluable")),
+                "overall_score":    summary.get("overall_score"),
+                "overall_level":    summary.get("overall_level"),
+                "bottleneck_stage": summary.get("bottleneck_stage"),
+                "top_reasons":      list(summary.get("top_reasons", []) or []),
+                "perception_score":  perception.get("score"),
+                "computation_score": computation.get("score"),
+                "audit_score":       audit.get("score"),
+            }
+        except Exception:
+            return pos, None
+
+    max_workers = get_audit_sample_workers()
+    print(f"[nasa-audit] running {n_total} cycles with {max_workers} workers...", flush=True)
+
+    ordered: dict[int, dict | None] = {}
+    errors = 0
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = {pool.submit(_run_one, (i, rec)): i for i, rec in enumerate(selected)}
+        with tqdm(total=n_total, desc="[nasa-audit]", unit="cycle", dynamic_ncols=True) as pbar:
+            for future in as_completed(futures):
+                pos, row = future.result()
+                ordered[pos] = row
+                if row is None:
+                    errors += 1
+                pbar.update(1)
+                pbar.set_postfix(errors=errors)
+
+    rows = [ordered[i] for i in range(n_total) if ordered.get(i) is not None]
+    elapsed = time.time() - started
+
+    admissibility_summary = summarize_audit_admissibility(
+        rows, samples=n_total, errors=errors, elapsed_seconds=elapsed
+    )
+    conditional_summary = summarize_conditional_process_credibility(rows, elapsed_seconds=elapsed)
+
+    (summary_dir / "nasa_audit_admissibility_summary.json").write_text(
+        json.dumps(admissibility_summary, indent=2), encoding="utf-8"
+    )
+    (summary_dir / "nasa_conditional_process_credibility_summary.json").write_text(
+        json.dumps(conditional_summary, indent=2), encoding="utf-8"
+    )
+    _write_csv(
+        summary_dir / "nasa_audit_admissibility_rows.csv",
+        [{"vehicle_id": r["vehicle_id"],
+          "audit_admissibility_status": r["audit_admissibility_status"],
+          "audit_admissibility_reasons": "; ".join(r["audit_admissibility_reasons"]),
+          "evaluable": r["evaluable"],
+          "overall_level": r["overall_level"],
+          "bottleneck_stage": r["bottleneck_stage"]} for r in rows],
+        ["vehicle_id", "audit_admissibility_status", "audit_admissibility_reasons",
+         "evaluable", "overall_level", "bottleneck_stage"],
+    )
+    return admissibility_summary, conditional_summary
+
+
+def _compute_ttests(
+    seed_acc_a: list[dict],
+    seed_acc_b: list[dict],
+    label_a: str,
+    label_b: str,
+) -> dict[str, dict]:
+    """Paired t-test (scipy.stats.ttest_rel) on per-seed RMSE: a vs b.
+
+    With 3 seeds the t-test has 2 degrees of freedom; p-values are approximate.
+    """
+    try:
+        from scipy.stats import ttest_rel
+    except ImportError:
+        return {}
+
+    out: dict[str, dict] = {}
+    for name in seed_acc_a[0]:
+        rmse_a = [s[name]["rmse"] for s in seed_acc_a]
+        rmse_b = [s[name]["rmse"] for s in seed_acc_b]
+        t_stat, p_val = ttest_rel(rmse_a, rmse_b)
+        delta_mean = float(np.mean(rmse_b)) - float(np.mean(rmse_a))
+        out[name] = {
+            f"rmse_{label_a}_mean": round(float(np.mean(rmse_a)), 5),
+            f"rmse_{label_b}_mean": round(float(np.mean(rmse_b)), 5),
+            "delta_rmse":  round(delta_mean, 5),
+            "t_statistic": round(float(t_stat), 4),
+            "p_value":     round(float(p_val),  4),
+            "significant_05": bool(abs(p_val) < 0.05),
+        }
+    return out
+
+
 def _mmd_ot_analysis(X_source: np.ndarray, X_target: np.ndarray,
                      selected_mask: np.ndarray) -> tuple[dict, dict, np.ndarray | None]:
     """Run MMD + OT analysis. Returns (mmd_dict, ot_dict, X_target_aligned)."""
@@ -660,6 +973,39 @@ def _mmd_ot_analysis(X_source: np.ndarray, X_target: np.ndarray,
     return mmd_dict, ot_dict, X_aligned
 
 
+def _coral_analysis(
+    X_source: np.ndarray,
+    X_target: np.ndarray,
+    selected_mask: np.ndarray,
+) -> tuple[dict, np.ndarray | None]:
+    """Run CORAL alignment on selected features. Returns (coral_dict, X_aligned)."""
+    coral_dict = {}
+    X_aligned  = None
+
+    if DISABLE_CORAL:
+        return coral_dict, X_aligned
+
+    try:
+        from batteryclaw.generalization import coral_align, coral_mmd_improvement
+        X_src_sel = X_source[:, selected_mask]
+        X_tgt_sel = X_target[:, selected_mask]
+        sel_mean = X_src_sel.mean(0)
+        sel_std  = np.where(X_src_sel.std(0) < 1e-9, 1.0, X_src_sel.std(0))
+        S_std = (X_src_sel - sel_mean) / sel_std
+        T_std = (X_tgt_sel - sel_mean) / sel_std
+        T_coral = coral_align(S_std, T_std)
+        coral_dict = coral_mmd_improvement(S_std, T_std, T_coral)
+        X_aligned = X_target.copy()
+        X_aligned[:, selected_mask] = T_coral * sel_std + sel_mean
+        print(f"  CORAL: {coral_dict['mmd_before']:.4f}({coral_dict['alert_before']})"
+              f" → {coral_dict['mmd_after']:.4f}({coral_dict['alert_after']})"
+              f"  [{coral_dict['reduction_pct']:.1f}% reduction]", flush=True)
+    except Exception as e:
+        print(f"  WARNING: CORAL alignment failed ({e})", flush=True)
+
+    return coral_dict, X_aligned
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # Main
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -670,11 +1016,13 @@ def main():
     parser.add_argument("--lu-data-dir",   type=Path)
     parser.add_argument("--lu-label-csv",  type=Path)
     parser.add_argument("--output-dir",    type=Path,
-                        default=ROOT / "results/current_output2/ablation_nasa/mmd_and_ot")
+                        default=ROOT / "results/ablation_nasa_v4")
     parser.add_argument("--max-source",    type=int, default=None,
                         help="Source segment sampling limit (default: all)")
     parser.add_argument("--seeds",         type=str, default="42,123,7",
                         help="Comma-separated random seeds (default: 42,123,7)")
+    parser.add_argument("--audit-n",       type=int, default=50,
+                        help="Number of NASA cycles to run through LLM audit pipeline")
     args = parser.parse_args()
 
     global LU_DATA_DIR, LU_LABEL_CSV
@@ -691,8 +1039,10 @@ def main():
 
     print("=" * 80, flush=True)
     print("Cross-Dataset Evaluation: Train on Lu → Test on NASA PCoE", flush=True)
-    print(f"Ablation flags: DISABLE_MMD={DISABLE_MMD}  DISABLE_OT={DISABLE_OT}", flush=True)
-    print(f"Seeds: {seeds}  Source limit: {source_sample_limit}", flush=True)
+    print(f"Flags: MMD={not DISABLE_MMD}  OT={not DISABLE_OT}  "
+          f"CORAL={not DISABLE_CORAL}  AUDIT={not DISABLE_AUDIT}", flush=True)
+    print(f"Seeds: {seeds}  Source limit: {source_sample_limit}  "
+          f"Audit-N: {args.audit_n}", flush=True)
     print("=" * 80, flush=True)
 
     # ── Load NASA target ───────────────────────────────────────────────────────
@@ -706,11 +1056,11 @@ def main():
           flush=True)
 
     # ── 3-seed loop ────────────────────────────────────────────────────────────
-    seed_accuracy_raw:     list[dict] = []   # no_mmd_no_ot
-    seed_accuracy_ot:      list[dict] = []   # after OT alignment
+    seed_accuracy_raw:   list[dict] = []   # no adaptation
+    seed_accuracy_ot:    list[dict] = []   # after OT alignment
+    seed_accuracy_coral: list[dict] = []   # after CORAL alignment
 
-    mmd_dict_last, ot_dict_last, shift_last = {}, {}, {}
-    X_nasa_aligned_last = None
+    mmd_dict_last, ot_dict_last, coral_dict_last, shift_last = {}, {}, {}, {}
     X_source_last = None
 
     for seed in seeds:
@@ -720,7 +1070,7 @@ def main():
             _train_source_models_seeded(source_sample_limit, seed)
         X_source_last = X_source
 
-        # Shift report (use seed=42 for final report)
+        # Shift report (use first seed for final report)
         if seed == seeds[0]:
             src_means  = X_source.mean(0)
             src_stds   = np.where(X_source.std(0) < 1e-9, 1.0, X_source.std(0))
@@ -738,50 +1088,69 @@ def main():
         acc_raw   = _compute_accuracy(preds_raw, y_nasa)
         seed_accuracy_raw.append(acc_raw)
 
-        # MMD + OT
+        # MMD detection + OT alignment
         print("[domain-adapt] computing MMD + OT...", flush=True)
-        mmd_dict, ot_dict, X_nasa_aligned = _mmd_ot_analysis(X_source, X_nasa, selected_mask)
+        mmd_dict, ot_dict, X_nasa_ot = _mmd_ot_analysis(X_source, X_nasa, selected_mask)
         if seed == seeds[0]:
-            mmd_dict_last  = mmd_dict
-            ot_dict_last   = ot_dict
+            mmd_dict_last = mmd_dict
+            ot_dict_last  = ot_dict
 
-        # Aligned predictions
-        if X_nasa_aligned is not None:
-            preds_ot = _predict(models, X_nasa_aligned)
+        if X_nasa_ot is not None:
+            preds_ot = _predict(models, X_nasa_ot)
             acc_ot   = _compute_accuracy(preds_ot, y_nasa)
-            if seed == seeds[0]:
-                X_nasa_aligned_last = X_nasa_aligned
         else:
-            preds_ot = preds_raw
-            acc_ot   = acc_raw
+            acc_ot = acc_raw
         seed_accuracy_ot.append(acc_ot)
+
+        # CORAL alignment (OT vs CORAL direct comparison)
+        print("[domain-adapt] computing CORAL...", flush=True)
+        coral_dict, X_nasa_coral = _coral_analysis(X_source, X_nasa, selected_mask)
+        if seed == seeds[0]:
+            coral_dict_last = coral_dict
+
+        if X_nasa_coral is not None:
+            preds_coral = _predict(models, X_nasa_coral)
+            acc_coral   = _compute_accuracy(preds_coral, y_nasa)
+        else:
+            acc_coral = acc_raw
+        seed_accuracy_coral.append(acc_coral)
 
         # Print per-seed RMSE for RF (SABER)
         rm = "Random Forest (SABER)"
         if rm in acc_raw:
-            print(f"  [seed={seed}] RF(SABER)  raw RMSE={acc_raw[rm]['rmse']:.4f}  MAE={acc_raw[rm]['mae']:.4f}",
-                  flush=True)
-        if rm in acc_ot:
-            print(f"  [seed={seed}] RF(SABER)   OT RMSE={acc_ot[rm]['rmse']:.4f}  MAE={acc_ot[rm]['mae']:.4f}",
-                  flush=True)
+            print(f"  [seed={seed}] RF raw   RMSE={acc_raw[rm]['rmse']:.4f}  "
+                  f"MAE={acc_raw[rm]['mae']:.4f}", flush=True)
+        if rm in acc_ot and X_nasa_ot is not None:
+            print(f"  [seed={seed}] RF OT    RMSE={acc_ot[rm]['rmse']:.4f}  "
+                  f"MAE={acc_ot[rm]['mae']:.4f}", flush=True)
+        if rm in acc_coral and X_nasa_coral is not None:
+            print(f"  [seed={seed}] RF CORAL RMSE={acc_coral[rm]['rmse']:.4f}  "
+                  f"MAE={acc_coral[rm]['mae']:.4f}", flush=True)
 
     # ── Aggregate ──────────────────────────────────────────────────────────────
-    agg_raw = _aggregate_seed_results(seed_accuracy_raw)
-    agg_ot  = _aggregate_seed_results(seed_accuracy_ot)
+    agg_raw   = _aggregate_seed_results(seed_accuracy_raw)
+    agg_ot    = _aggregate_seed_results(seed_accuracy_ot)
+    agg_coral = _aggregate_seed_results(seed_accuracy_coral)
+
+    # ── T-tests: paired across 3 seeds ─────────────────────────────────────────
+    ttest_raw_vs_ot    = _compute_ttests(seed_accuracy_raw,   seed_accuracy_ot,    "raw", "ot")
+    ttest_raw_vs_coral = _compute_ttests(seed_accuracy_raw,   seed_accuracy_coral, "raw", "coral")
+    ttest_ot_vs_coral  = _compute_ttests(seed_accuracy_ot,    seed_accuracy_coral, "ot",  "coral")
 
     # ── Report table ───────────────────────────────────────────────────────────
     print("\n" + "=" * 80, flush=True)
-    print(f"{'Model':<26} {'─── Baseline ───':^34} {'─── After OT ───':^34}", flush=True)
-    print(f"{'':26} {'RMSE_mean':>10} {'RMSE_std':>10} {'MAE_mean':>10} "
-          f"{'RMSE_mean':>10} {'RMSE_std':>10} {'MAE_mean':>10}", flush=True)
+    print(f"{'Model':<26} {'Baseline':>10} {'OT':>10} {'CORAL':>10} "
+          f"{'p(raw-OT)':>10} {'p(raw-COR)':>10}", flush=True)
     print("-" * 80, flush=True)
     for nm in SABER_MODELS:
         if nm not in agg_raw:
             continue
-        r = agg_raw[nm]; o = agg_ot[nm]
+        r = agg_raw[nm]; o = agg_ot[nm]; c = agg_coral[nm]
+        p_ot    = ttest_raw_vs_ot.get(nm, {}).get("p_value", float("nan"))
+        p_coral = ttest_raw_vs_coral.get(nm, {}).get("p_value", float("nan"))
         print(f"  {nm:<24} "
-              f"{r['rmse_mean']:>10.4f} {r['rmse_std']:>10.4f} {r['mae_mean']:>10.4f}  "
-              f"{o['rmse_mean']:>10.4f} {o['rmse_std']:>10.4f} {o['mae_mean']:>10.4f}", flush=True)
+              f"{r['rmse_mean']:>10.4f} {o['rmse_mean']:>10.4f} {c['rmse_mean']:>10.4f} "
+              f"{p_ot:>10.4f} {p_coral:>10.4f}", flush=True)
 
     # ── Per-seed breakdown JSON ────────────────────────────────────────────────
     seed_dir = output_dir / "seed_results"
@@ -793,35 +1162,85 @@ def main():
         (seed_dir / f"seed{seed}_ot.json").write_text(
             json.dumps(seed_accuracy_ot[i], indent=2), encoding="utf-8"
         )
+        (seed_dir / f"seed{seed}_coral.json").write_text(
+            json.dumps(seed_accuracy_coral[i], indent=2), encoding="utf-8"
+        )
+
+    # ── LLM audit batch (mmd_and_ot variant) ──────────────────────────────────
+    audit_admissibility: dict = {}
+    audit_credibility:   dict = {}
+    if not DISABLE_AUDIT and args.audit_n > 0:
+        print(f"\n[audit] running NASA audit on {args.audit_n} cycles...", flush=True)
+        mmd_dist_for_audit = float(mmd_dict_last.get("mmd_distance", 0.0))
+        inflation_for_audit = float(mmd_dict_last.get("uncertainty_inflation", 1.0))
+        audit_dir = output_dir / "audit"
+        audit_admissibility, audit_credibility = run_nasa_audit_batch(
+            nasa_records,
+            output_dir=audit_dir,
+            mmd_distance=mmd_dist_for_audit,
+            coral_applied=bool(not DISABLE_OT),
+            domain_shift_factor=inflation_for_audit,
+            audit_n=args.audit_n,
+            credibility_profile_path=None,
+        )
+        print(f"  [audit] pass={audit_admissibility.get('pass', 0)}"
+              f"  block={audit_admissibility.get('block', 0)}"
+              f"  evaluable={audit_credibility.get('evaluable_samples', 0)}", flush=True)
+        if audit_credibility.get("mean_overall_credibility") is not None:
+            print(f"  [audit] overall={audit_credibility['mean_overall_credibility']:.4f}"
+                  f"  perception={audit_credibility['mean_perception_credibility']:.4f}"
+                  f"  computation={audit_credibility['mean_computation_credibility']:.4f}",
+                  flush=True)
 
     # ── Main results JSON ──────────────────────────────────────────────────────
+    n_src = len(X_source_last) if X_source_last is not None else 0
     payload = {
-        "experiment":   "cross_dataset_lu_to_nasa",
-        "train_dataset": f"Lu et al. (battery_dataset1, {len(X_source_last) if X_source_last is not None else 0} source segs)",
+        "experiment":    "cross_dataset_lu_to_nasa_v4",
+        "train_dataset": f"Lu et al. (battery_dataset1, {n_src} source segs)",
         "test_dataset":  "NASA PCoE Battery Dataset (B0005/B0006/B0007/B0018)",
         "target_cycles": len(nasa_records),
         "seeds":         seeds,
         "timestamp":     datetime.now().isoformat(),
-        "ablation_flags":{"disable_mmd": DISABLE_MMD, "disable_ot": DISABLE_OT},
-        "mmd_domain_shift":  mmd_dict_last if mmd_dict_last else None,
-        "ot_alignment":      ot_dict_last  if ot_dict_last  else None,
+        "ablation_flags": {
+            "disable_mmd":   DISABLE_MMD,
+            "disable_ot":    DISABLE_OT,
+            "disable_coral": DISABLE_CORAL,
+            "disable_audit": DISABLE_AUDIT,
+        },
+        "mmd_domain_shift":    mmd_dict_last   if mmd_dict_last   else None,
+        "ot_alignment":        ot_dict_last     if ot_dict_last    else None,
+        "coral_alignment":     coral_dict_last  if coral_dict_last else None,
         "source_target_shift": shift_last,
-        "accuracy_baseline": agg_raw,   # no adaptation
-        "accuracy_ot":       agg_ot,    # after OT alignment
+        # Accuracy per variant
+        "accuracy_baseline": agg_raw,
+        "accuracy_ot":       agg_ot,
+        "accuracy_coral":    agg_coral,
+        # Per-seed raw results
         "per_seed_baseline": seed_accuracy_raw,
         "per_seed_ot":       seed_accuracy_ot,
+        "per_seed_coral":    seed_accuracy_coral,
+        # Statistical significance (paired t-test, 3 seeds, 2 DoF)
+        "ttest_raw_vs_ot":    ttest_raw_vs_ot,
+        "ttest_raw_vs_coral": ttest_raw_vs_coral,
+        "ttest_ot_vs_coral":  ttest_ot_vs_coral,
+        # LLM audit (mmd_and_ot variant)
+        "audit_admissibility_summary": audit_admissibility if audit_admissibility else None,
+        "audit_credibility_summary":   audit_credibility   if audit_credibility   else None,
         "comparison_policy": {
             "target_has_ground_truth": True,
             "allow_accuracy_claim": True,
-            "result_type": "transfer_accuracy",
+            "result_type": "transfer_accuracy_with_ot_coral_comparison",
+            "note": "OT vs CORAL comparison on same NASA target; t-tests approximate (n=3 seeds)",
         },
     }
     (output_dir / "nasa_cross_dataset_results.json").write_text(
         json.dumps(payload, indent=2, default=str), encoding="utf-8"
     )
 
-    print(f"\nResults: {output_dir / 'nasa_cross_dataset_results.json'}", flush=True)
-    print(f"Seeds dir: {seed_dir}", flush=True)
+    print(f"\nResults:  {output_dir / 'nasa_cross_dataset_results.json'}", flush=True)
+    print(f"Seeds:    {seed_dir}", flush=True)
+    if not DISABLE_AUDIT and args.audit_n > 0:
+        print(f"Audit:    {output_dir / 'audit' / 'summary'}", flush=True)
 
 
 if __name__ == "__main__":

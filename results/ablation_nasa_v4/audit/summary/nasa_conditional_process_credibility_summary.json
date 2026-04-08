@@ -1,0 +1,26 @@
+{
+  "evaluable_samples": 49,
+  "overall_level_counts": {
+    "MEDIUM": 49
+  },
+  "mean_overall_credibility": 0.6847,
+  "mean_perception_credibility": 0.72,
+  "mean_computation_credibility": 0.6847,
+  "mean_audit_credibility": 1.0,
+  "dominant_bottleneck_stage": "computation",
+  "top_reasons": [
+    {
+      "reason": "evidence_fields_incomplete",
+      "count": 49
+    },
+    {
+      "reason": "missing_key_metadata",
+      "count": 49
+    },
+    {
+      "reason": "computation_bottleneck",
+      "count": 49
+    }
+  ],
+  "elapsed_seconds": 6.308
+}

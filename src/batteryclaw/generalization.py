@@ -341,14 +341,63 @@ def ot_mmd_improvement(
 
 
 # ---------------------------------------------------------------------------
-# Backwards-compat shims (scripts may still reference coral_* names)
+# CORAL: Correlation Alignment (Sun & Saenko 2016)
 # ---------------------------------------------------------------------------
 
-def coral_align(source, target, reg=1e-4):
-    """Deprecated: use ot_align instead. Kept for import compatibility."""
-    return ot_align(source, target)
+def coral_align(
+    source: "np.ndarray",
+    target: "np.ndarray",
+    reg: float = 1e-4,
+) -> "np.ndarray":
+    """CORAL: Correlation Alignment domain adaptation.
+
+    Aligns second-order statistics (covariance) of target to match source.
+    Simpler and faster than OT: only matches first and second moments.
+    Used here as SOTA comparison baseline against OT (Contribution C2).
+
+    Algorithm (Sun & Saenko 2016, adapted for tabular features):
+        1. Compute source covariance C_S and target covariance C_T.
+        2. Whiten target via C_T^{-1/2}, then recolor via C_S^{1/2}.
+        3. Shift aligned features to source mean.
+
+    Parameters
+    ----------
+    source : array (n_s, d) — standardised source features.
+    target : array (n_t, d) — standardised target features to align.
+    reg    : float — regularisation on diagonal of covariance (numerical stability).
+
+    Returns
+    -------
+    T_aligned : array (n_t, d) — CORAL-aligned target features in source space.
+    """
+    import numpy as np
+
+    S = np.asarray(source, dtype=np.float64)
+    T = np.asarray(target, dtype=np.float64)
+    d = S.shape[1]
+
+    C_s = np.cov(S, rowvar=False) + reg * np.eye(d)
+    C_t = np.cov(T, rowvar=False) + reg * np.eye(d)
+
+    # C_T^{-1/2} via eigendecomposition
+    e_t, v_t = np.linalg.eigh(C_t)
+    e_t = np.maximum(e_t, 1e-12)
+    C_t_inv_sqrt = v_t @ np.diag(1.0 / np.sqrt(e_t)) @ v_t.T
+
+    # C_S^{1/2} via eigendecomposition
+    e_s, v_s = np.linalg.eigh(C_s)
+    e_s = np.maximum(e_s, 0.0)
+    C_s_sqrt = v_s @ np.diag(np.sqrt(e_s)) @ v_s.T
+
+    A = C_t_inv_sqrt @ C_s_sqrt
+    T_aligned = (T - T.mean(axis=0)) @ A.T + S.mean(axis=0)
+    return T_aligned
 
 
-def coral_mmd_improvement(source, target_original, target_aligned):
-    """Deprecated: use ot_mmd_improvement instead."""
+def coral_mmd_improvement(
+    source: "np.ndarray",
+    target_original: "np.ndarray",
+    target_aligned: "np.ndarray",
+) -> dict[str, float]:
+    """Report MMD before and after CORAL alignment (same interface as ot_mmd_improvement)."""
     return ot_mmd_improvement(source, target_original, target_aligned)
