@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
@@ -93,22 +94,32 @@ def run_comparison_arm(
     progress_label: str,
     retrieval_index=None,
     policy_corpus=None,
+    max_workers: int = 4,
 ) -> tuple[list[dict], list[dict], list[dict]]:
-    from batteryclaw.audit_agent import run_audit_agent
+    """Run a comparison arm using the full runtime pipeline.
+
+    For all arms (including path_b_only), uses ``run_audit_agent_runtime``
+    which runs the complete pipeline:
+      1. Generate Path A (LLM) and Path B (template) reports
+      2. Evaluate process credibility using both paths
+      3. Re-generate Path B with credibility context injected
+    This ensures Path B benefits from LLM-informed credibility evaluation.
+    """
+    from batteryclaw.audit_agent import run_audit_agent_runtime
     from batteryclaw.audit_validation import compute_battery_audit_metrics
 
     export_dir.mkdir(parents=True, exist_ok=True)
-    rows: list[dict] = []
-    manifest_rows: list[dict] = []
-    metric_rows: list[dict] = []
-    progress = tqdm(range(len(evidence_packages)), total=len(evidence_packages), desc=progress_label, leave=False)
-    for idx in progress:
-        ep = evidence_packages[idx]
+    n_total = len(evidence_packages)
+
+    def _run_one(idx_ep: tuple[int, dict]) -> tuple[int, dict, dict, dict]:
+        idx, ep = idx_ep
         meta = ep.get("input_segment_metadata", {}) or {}
         vid = meta.get("vehicle_id", f"sample_{idx}")
-        result = run_audit_agent(
+
+        # Use the full runtime pipeline (with credibility + Path B re-generation)
+        runtime_result = run_audit_agent_runtime(
             ep,
-            vid,
+            vehicle_id=vid,
             status="ok",
             retrieval_index=retrieval_index,
             policy_corpus=policy_corpus,
@@ -117,17 +128,19 @@ def run_comparison_arm(
             audit_mode=audit_mode,
             policy_routing_mode="jurisdiction_routed" if policy_mode == "AU-only routed" else "jurisdiction_routed",
             path_a_input_mode=path_a_input_mode,
-            report_kind=report_kind,
         )
 
-        report_text = result["constrained_report"] if report_kind == "path_b_only" else result["unconstrained_report"]
-        scores = result["path_b"] if report_kind == "path_b_only" else result["path_a"]
-        effective_ep = result.get("effective_evidence_package", ep)
+        # Select report text and scores based on the arm's report_kind
+        if report_kind == "path_b_only":
+            report_text = runtime_result.constrained_report
+            scores = runtime_result.constrained_assessment
+        else:
+            report_text = runtime_result.unconstrained_report
+            scores = runtime_result.unconstrained_assessment
+
+        effective_ep = runtime_result.effective_evidence_package or ep
         report_path = export_dir / f"{vid}_sample{idx}_{arm}_{timestamp}.md"
         report_path.write_text(report_text, encoding="utf-8")
-
-        if hasattr(progress, "set_postfix_str"):
-            progress.set_postfix_str(f"{vid} sample={idx} arm={arm}")
 
         row = {
             "arm": arm,
@@ -150,8 +163,6 @@ def run_comparison_arm(
             "report_file": str(report_path),
             "status": "ok",
         }
-        rows.append(row)
-        manifest_rows.append(manifest_row)
 
         validation_metrics = compute_battery_audit_metrics(
             report=report_text,
@@ -167,9 +178,35 @@ def run_comparison_arm(
                 "report_file": str(report_path),
             }
         )
-        metric_rows.append(validation_metrics)
+        return idx, row, manifest_row, validation_metrics
 
-    progress.close()
+    ordered: dict[int, tuple[dict, dict, dict]] = {}
+    errors = 0
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = {pool.submit(_run_one, (i, ep)): i for i, ep in enumerate(evidence_packages)}
+        with tqdm(total=n_total, desc=progress_label, unit="sample", dynamic_ncols=True, leave=False) as pbar:
+            for future in as_completed(futures):
+                try:
+                    idx, row, manifest, metric = future.result()
+                    ordered[idx] = (row, manifest, metric)
+                except Exception as exc:
+                    errors += 1
+                    print(f"  [warn] {arm} sample failed: {exc}", flush=True)
+                pbar.update(1)
+                pbar.set_postfix(done=len(ordered), errors=errors)
+
+    rows = []
+    manifest_rows = []
+    metric_rows = []
+    for i in range(n_total):
+        if i in ordered:
+            row, manifest, metric = ordered[i]
+            rows.append(row)
+            manifest_rows.append(manifest)
+            metric_rows.append(metric)
+
+    if errors:
+        print(f"  [{arm}] {errors}/{n_total} samples failed", flush=True)
     return rows, manifest_rows, metric_rows
 
 
@@ -214,8 +251,12 @@ def align_path_rows(rf_rows: list[dict], saber_path_a_rows: list[dict], saber_pa
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--n", type=int, default=1000)
+    parser.add_argument("--workers", type=int, default=None, help="Max concurrent workers per arm (default: BATTERYCLAW_AUDIT_SAMPLE_WORKERS or 4)")
     parser.add_argument("--result-dir", type=Path, default=None)
     args = parser.parse_args()
+
+    if args.workers is not None:
+        os.environ["BATTERYCLAW_AUDIT_SAMPLE_WORKERS"] = str(args.workers)
 
     timestamp = time.strftime("%Y%m%d_%H%M%S")
     result_dir = args.result_dir or (RESULTS_ROOT / f"{timestamp}_source1000_rf_vs_rf_saber_llm_compare")
@@ -363,9 +404,51 @@ def main() -> None:
         for i in range(len(records))
     ]
 
+    # ── DAEI: Domain-Aware Epistemic Inflation (C2) ──
+    # Compute MMD domain shift between train/test splits and inject into
+    # evidence packages so the audit pipeline (C1) reflects domain awareness.
+    from batteryclaw.generalization import analyze_domain_shift, inflation_factor_from_mmd
+    try:
+        src_std = np.where(X_raw_train.std(0) < 1e-9, 1.0, X_raw_train.std(0))
+        S_normed = (X_raw_train - X_raw_train.mean(0)) / src_std
+        T_normed = (X_raw_test  - X_raw_train.mean(0)) / src_std
+        domain_result = analyze_domain_shift(S_normed, T_normed)
+        mmd_distance = domain_result.mmd_distance
+        inflation_factor = domain_result.uncertainty_inflation
+        print(f"[DAEI] MMD distance={mmd_distance:.4f}  alert={domain_result.alert_level}  "
+              f"inflation={inflation_factor:.4f}×", flush=True)
+    except Exception as e:
+        print(f"[DAEI] domain shift analysis failed: {e}", flush=True)
+        mmd_distance = 0.0
+        inflation_factor = 1.0
+
+    # Inject DAEI domain awareness into SABER evidence packages
+    for ep in evidence_rf_saber_all:
+        # Apply epistemic inflation if domain shift detected
+        if inflation_factor > 1.0 and ep.get("epistemic_uncertainty") is not None:
+            ep["epistemic_uncertainty"] = round(
+                min(float(ep["epistemic_uncertainty"]) * inflation_factor, 0.5), 4
+            )
+        # Add domain_awareness metadata for audit reports
+        ep["domain_awareness"] = {
+            "uncertainty_inflation": inflation_factor,
+            "mmd_distance": mmd_distance,
+            "coral_applied": False,
+        }
+
     retrieval_index = build_evidence_index(records, vehicle_id_field="car")
     policy_corpus = build_australian_corpus()
     export_timestamp = time.strftime("%Y%m%dT%H%M%S")
+
+    from batteryclaw.runtime_config import get_audit_sample_workers
+    max_workers = get_audit_sample_workers()
+
+    llm_backend = os.environ.get("BATTERYCLAW_LLM_BACKEND", "")
+    if llm_backend:
+        print(f"[config] LLM backend={llm_backend}, workers={max_workers}, n={args.n}", flush=True)
+    else:
+        print(f"[warn] BATTERYCLAW_LLM_BACKEND not set — Path A arms will fail if LLM is required", flush=True)
+        print(f"[config] workers={max_workers}, n={args.n}", flush=True)
 
     t_rf_path_a = time.time()
     rf_path_a_rows, rf_path_a_manifest, rf_path_a_metric_rows = run_comparison_arm(
@@ -380,8 +463,10 @@ def main() -> None:
         progress_label=f"RF PathA ({len(raw_benchmark_inputs)})",
         retrieval_index=None,
         policy_corpus=None,
+        max_workers=max_workers,
     )
     rf_path_a_time = time.time() - t_rf_path_a
+    print(f"  [rf_path_a] {len(rf_path_a_rows)} reports in {rf_path_a_time:.1f}s", flush=True)
 
     t_rf_saber_path_a = time.time()
     rf_saber_path_a_rows, rf_saber_path_a_manifest, rf_saber_path_a_metric_rows = run_comparison_arm(
@@ -396,8 +481,10 @@ def main() -> None:
         progress_label=f"RF(SABER) PathA ({len(evidence_rf_saber_all)})",
         retrieval_index=retrieval_index,
         policy_corpus=policy_corpus,
+        max_workers=max_workers,
     )
     rf_saber_path_a_time = time.time() - t_rf_saber_path_a
+    print(f"  [rf_saber_path_a] {len(rf_saber_path_a_rows)} reports in {rf_saber_path_a_time:.1f}s", flush=True)
 
     t_rf_saber_path_b = time.time()
     rf_saber_path_b_rows, rf_saber_path_b_manifest, rf_saber_path_b_metric_rows = run_comparison_arm(
@@ -412,8 +499,10 @@ def main() -> None:
         progress_label=f"RF(SABER) PathB ({len(evidence_rf_saber_all)})",
         retrieval_index=retrieval_index,
         policy_corpus=policy_corpus,
+        max_workers=max_workers,
     )
     rf_saber_path_b_time = time.time() - t_rf_saber_path_b
+    print(f"  [rf_saber_path_b] {len(rf_saber_path_b_rows)} reports in {rf_saber_path_b_time:.1f}s", flush=True)
 
     manifest_rows = rf_path_a_manifest + rf_saber_path_a_manifest + rf_saber_path_b_manifest
     manifest_path = audit_root / "audit_manifest.json"
@@ -466,6 +555,11 @@ def main() -> None:
         "battery_audit_metric_rows_path": str(battery_audit_metric_rows_path),
         "audit_report_paths": audit_report_paths,
         "audit_manifest_path": str(manifest_path),
+        "daei_domain_shift": {
+            "mmd_distance": mmd_distance,
+            "inflation_factor": inflation_factor,
+            "alert_level": domain_result.alert_level if 'domain_result' in dir() else "unknown",
+        },
         "timing_summary": {
             "total_time_s": round(time.time() - t_total, 4),
         },

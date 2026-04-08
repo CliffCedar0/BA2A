@@ -486,21 +486,22 @@ def _get_llm_client():
 def _llm_generate(system_prompt: str, user_prompt: str) -> str:
     backend, client = _get_llm_client()
     model = os.environ.get("BATTERYCLAW_LLM_MODEL", "claude-sonnet-4-20250514")
+    max_tokens = int(os.environ.get("BATTERYCLAW_LLM_MAX_TOKENS", "8192"))
     if backend == "anthropic":
         response = client.messages.create(
-            model=model, max_tokens=2048, system=system_prompt,
+            model=model, max_tokens=max_tokens, system=system_prompt,
             messages=[{"role": "user", "content": user_prompt}],
         )
         return response.content[0].text
     else:
         response = client.chat.completions.create(
-            model=model, max_tokens=2048,
+            model=model, max_tokens=max_tokens,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
         )
-        return response.choices[0].message.content
+        return response.choices[0].message.content or ""
 
 
 def _format_algorithm_label(raw: str | None) -> str:

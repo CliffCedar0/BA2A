@@ -1,0 +1,4 @@
+Arm,Model,Explicit Evidence Ref Resolution Rate,Explicit Claim-to-Evidence Completeness,Implicit Evidence Mapping Rate,Traceability
+rf_path_a,Random Forest,0.0,0.0,0.0,0.1669
+rf_saber_path_a,Random Forest (SABER),0.0,0.0,0.1727,0.151
+rf_saber_path_b,Random Forest (SABER),0.963,1.0,0.8182,1.0
