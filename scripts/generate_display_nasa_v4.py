@@ -113,45 +113,54 @@ print("fig1 saved")
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# FIG 2 — RMSE with error bars (3 seeds) + t-test significance markers
+# FIG 2 — RMSE + MAE with error bars (3 seeds) + t-test significance markers
 # ═══════════════════════════════════════════════════════════════════════════════
-fig, ax = plt.subplots(figsize=(13, 6))
-fig.patch.set_facecolor("#f8f9fa"); ax.set_facecolor("white")
-ax.spines[["top","right"]].set_visible(False); ax.grid(axis="y", alpha=0.3)
+fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+fig.patch.set_facecolor("#f8f9fa")
 fig.suptitle(
-    "3-Seed RMSE ± std: Baseline vs OT vs CORAL (N=1000 source segs, Lu→NASA)",
+    "3-Seed RMSE & MAE ± std: Baseline vs OT vs CORAL (N=1000 source segs, Lu→NASA)",
     fontsize=12, fontweight="bold"
 )
 
 x = np.arange(len(SABER_MODELS)); w = 0.27
-rmse_raw_std   = [agg_raw[m]["rmse_std"]   for m in SABER_MODELS]
-rmse_ot_std    = [agg_ot[m]["rmse_std"]    for m in SABER_MODELS]
-rmse_coral_std = [agg_coral[m]["rmse_std"] for m in SABER_MODELS]
 
-ax.bar(x - w, rmse_raw, w, label="Baseline", color="#cccccc",
-       yerr=rmse_raw_std, capsize=4, alpha=0.9, edgecolor="white")
-ax.bar(x, rmse_ot, w, label="OT (Sinkhorn)", color="#2ca02c",
-       yerr=rmse_ot_std, capsize=4, alpha=0.9, edgecolor="white")
-ax.bar(x + w, rmse_coral, w, label="CORAL (2nd-order)", color="#9467bd",
-       yerr=rmse_coral_std, capsize=4, alpha=0.9, edgecolor="white")
+for ax_i, (metric, label_y) in enumerate([("rmse", "RMSE"), ("mae", "MAE")]):
+    ax = axes[ax_i]
+    ax.set_facecolor("white"); ax.spines[["top","right"]].set_visible(False)
+    ax.grid(axis="y", alpha=0.3)
 
-# Annotate t-test p-values (raw vs OT)
-for i, m in enumerate(SABER_MODELS):
-    p_ot    = ttest_ot.get(m, {}).get("p_value", 1.0)
-    p_coral = ttest_coral.get(m, {}).get("p_value", 1.0)
-    max_h = max(rmse_raw[i] + rmse_raw_std[i], rmse_ot[i] + rmse_ot_std[i],
-                rmse_coral[i] + rmse_coral_std[i]) + 0.005
-    marker = "(*)" if p_ot < 0.05 else f"p={p_ot:.2f}"
-    ax.text(i, max_h + 0.002, f"OT:{marker}", ha="center", fontsize=7.5, color="#2ca02c")
+    vals_raw   = [agg_raw[m][f"{metric}_mean"]   for m in SABER_MODELS]
+    vals_ot    = [agg_ot[m][f"{metric}_mean"]    for m in SABER_MODELS]
+    vals_coral = [agg_coral[m][f"{metric}_mean"] for m in SABER_MODELS]
+    stds_raw   = [agg_raw[m][f"{metric}_std"]    for m in SABER_MODELS]
+    stds_ot    = [agg_ot[m][f"{metric}_std"]     for m in SABER_MODELS]
+    stds_coral = [agg_coral[m][f"{metric}_std"]  for m in SABER_MODELS]
 
-ax.set_xticks(x); ax.set_xticklabels(SHORT, fontsize=11)
-ax.set_ylabel("RMSE (vs ground-truth SOH)", fontsize=11)
-ax.legend(fontsize=10)
+    ax.bar(x - w, vals_raw,   w, label="Baseline",        color="#cccccc",
+           yerr=stds_raw,   capsize=4, alpha=0.9, edgecolor="white")
+    ax.bar(x,     vals_ot,    w, label="OT (Sinkhorn)",   color="#2ca02c",
+           yerr=stds_ot,    capsize=4, alpha=0.9, edgecolor="white")
+    ax.bar(x + w, vals_coral, w, label="CORAL (2nd-order)", color="#9467bd",
+           yerr=stds_coral, capsize=4, alpha=0.9, edgecolor="white")
+
+    # Annotate t-test p-values (raw vs OT) above each group
+    for i, m in enumerate(SABER_MODELS):
+        p_ot = ttest_ot.get(m, {}).get("p_value", 1.0)
+        max_h = max(vals_raw[i] + stds_raw[i], vals_ot[i] + stds_ot[i],
+                    vals_coral[i] + stds_coral[i]) + 0.004
+        marker = "(*)" if p_ot < 0.05 else f"p={p_ot:.2f}"
+        ax.text(i, max_h + 0.002, f"OT:{marker}", ha="center",
+                fontsize=7.5, color="#2ca02c")
+
+    ax.set_xticks(x); ax.set_xticklabels(SHORT, fontsize=11)
+    ax.set_ylabel(f"{label_y} (vs ground-truth SOH)", fontsize=11)
+    ax.set_title(f"{label_y} Comparison", fontsize=11)
+    ax.legend(fontsize=9)
+
 note = "(t-test: paired, 3 seeds, 2 DoF — p-values are approximate)"
-ax.text(0.99, 0.02, note, transform=ax.transAxes, fontsize=8,
-        ha="right", va="bottom", color="grey")
+fig.text(0.99, 0.01, note, fontsize=8, ha="right", va="bottom", color="grey")
 plt.tight_layout()
-fig.savefig(str(FIG / "fig2_rmse_comparison.png"), dpi=150, bbox_inches="tight")
+fig.savefig(str(FIG / "fig2_rmse_mae_comparison.png"), dpi=150, bbox_inches="tight")
 plt.close()
 print("fig2 saved")
 
@@ -267,12 +276,18 @@ print("table1 saved")
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# TABLE 2 — RMSE/MAE with t-test p-values
+# TABLE 2 — RMSE + MAE with t-test p-values
 # ═══════════════════════════════════════════════════════════════════════════════
-csv2 = TAB / "table2_rmse_ttest.csv"
-md2  = TAB / "table2_rmse_ttest.md"
-header2 = ["Model", "RMSE_base±std", "RMSE_OT±std", "RMSE_CORAL±std",
-           "p(base-OT)", "p(base-CORAL)", "p(OT-CORAL)", "OT_better"]
+csv2 = TAB / "table2_rmse_mae_ttest.csv"
+md2  = TAB / "table2_rmse_mae_ttest.md"
+header2 = [
+    "Model",
+    "RMSE_base±std", "MAE_base±std",
+    "RMSE_OT±std",   "MAE_OT±std",
+    "RMSE_CORAL±std","MAE_CORAL±std",
+    "p(RMSE base-OT)", "p(RMSE base-CORAL)", "p(RMSE OT-CORAL)",
+    "OT_better_RMSE",
+]
 
 def _fmt(mean, std): return f"{mean:.4f}±{std:.4f}"
 
@@ -286,8 +301,11 @@ for m in SABER_MODELS:
     rows2.append([
         m,
         _fmt(r["rmse_mean"], r["rmse_std"]),
+        _fmt(r["mae_mean"],  r["mae_std"]),
         _fmt(o["rmse_mean"], o["rmse_std"]),
+        _fmt(o["mae_mean"],  o["mae_std"]),
         _fmt(c["rmse_mean"], c["rmse_std"]),
+        _fmt(c["mae_mean"],  c["mae_std"]),
         f"{p_ot:.4f}",
         f"{p_coral:.4f}",
         f"{p_oc:.4f}",
@@ -361,6 +379,7 @@ with open(merged, "w") as f:
     f.write("> Paired t-test (2 DoF, n=3 seeds). p < 0.05 = significant.  \n")
     f.write("> OT achieves lower RMSE than CORAL on 5/5 SABER models.  \n")
     f.write("> Note: With 3 seeds, t-tests have limited statistical power.\n\n")
+    md2 = TAB / "table2_rmse_mae_ttest.md"
     f.write(open(md2).read() + "\n\n")
     f.write("## Table 3: LLM Audit Credibility (NASA, MMD+OT Variant)\n\n")
     f.write("> NASA lab cycles pass triage at 98% rate (full charge cycles, vs BatICM 14.6%).  \n")
