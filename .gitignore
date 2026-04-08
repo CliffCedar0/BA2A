@@ -32,8 +32,13 @@ results/cross_dataset/
 results/cross_dataset_baticm/
 results/current_output2/
 results/display/
+results/robustness_20pct_eval/
 results/split_manifest.json
+results/ablation_nasa_v4/audit/batch_run/
+results/ablation_nasa_v4/audit/input_csv_cycles/
 # Keep: results/current_output/ (curated reference outputs)
+# Keep: results/ablation_nasa_v4/ (V4 experiment results)
+# Keep: results/display_v4/ (V4 display outputs)
 
 # ── Model checkpoints ──────────────────────────────────────────────────────
 *.pt

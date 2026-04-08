@@ -17,8 +17,10 @@ This module provides:
      ``credibility.py`` to penalise the perception stage under domain shift.
   4. ``ot_align`` — Optimal Transport (Wasserstein) domain alignment: maps target
      features to source distribution using the Sinkhorn transport plan
-     (Flamary et al. 2021, POT library). Replaces CORAL as the alignment method.
+     (Flamary et al. 2021, POT library). Primary alignment method.
   5. ``ot_mmd_improvement`` — report MMD before and after OT alignment.
+  6. ``coral_align`` — CORAL (Correlation Alignment, Sun & Saenko 2016)
+     domain alignment as comparison baseline against OT.
 
 MMD formula (RBF kernel, unbiased estimator):
     MMD²(S,T) = E[k(x,x')] − 2·E[k(x,y)] + E[k(y,y')]
