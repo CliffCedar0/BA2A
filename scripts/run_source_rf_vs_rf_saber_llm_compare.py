@@ -18,7 +18,7 @@ except Exception:  # pragma: no cover
         return iterable
 
 
-ROOT = Path("/Users/cliffcedar/Desktop/code/Battery_A2A_Framework")
+ROOT = Path(__file__).resolve().parent.parent
 RESULTS_ROOT = ROOT / "results"
 SOURCE_SCRIPT = ROOT / "scripts" / "a2a_vs_standalone.py"
 REPORT_SCRIPT = ROOT / "scripts" / "build_source_rf_vs_rf_saber_llm_compare_report.py"

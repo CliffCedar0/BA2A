@@ -85,7 +85,7 @@ def test_run_audit_pipeline_writes_evidence_and_report(tmp_path: Path):
     report = result.report_path.read_text(encoding="utf-8")
     assert "# Traceable Battery Health Audit Report" in report
     assert "## 1. Vehicle and Scope" in report
-    assert "## 9. Detailed Claim Trace" in report
+    assert "## 10. Detailed Claim Trace" in report
     assert "### Audit Admissibility" in report
     assert "### Process Credibility Summary" in report
     assert "Overall Process Credibility" in report

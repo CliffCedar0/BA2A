@@ -7,7 +7,7 @@ Canonical experimental story:
 - Input: Lu-style EV fleet data
 - Scale context: roughly 300 vehicles and large raw telemetry volume
 - Chain rule: output of agent N becomes input of agent N+1
-- Goal: replace a single opaque SOH number with an auditable multi-stage evidence flow
+- Goal: replace a single opaque SOH number with a qualification-centered, action-oriented audit flow
 
 ## Preflight
 
@@ -48,15 +48,17 @@ Canonical experimental story:
 ## Agent 3: Audit Decision Agent
 
 - Research target: RQ3
-- Purpose: generate constrained, evidence-traceable reports and compare them against an unconstrained path
+- Purpose: generate constrained, evidence-traceable qualification reports and compare them against an unconstrained path
 - Representative experiments:
   - unconstrained LLM vs constrained LLM report generation
   - hallucination-rate comparison
   - evidence-traceability comparison
   - meta-cognitive declaration coverage
+  - qualification completeness and actionability
 - Output contract:
-  - constrained report
+  - constrained qualification report
   - unconstrained report
   - hallucination proxy
   - evidence traceability
   - meta-cognitive declaration coverage
+  - qualification decision / recommended pathway / required additional tests

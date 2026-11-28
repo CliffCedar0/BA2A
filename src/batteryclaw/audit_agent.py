@@ -118,6 +118,29 @@ def run_audit_agent(
     path_a_scores = _assess_report(unconstrained_report, ep, constrained=False) if unconstrained_report else None
     path_b_scores = _assess_report(constrained_report, ep, constrained=True) if constrained_report else None
 
+    # ── 5. Attach governance summary and re-render constrained report ──
+    process_credibility = None
+    audit_admissibility = None
+    if constrained_report:
+        expected_decision_use = _derive_decision_use(
+            ep,
+            list(ep.get("compliance_gaps", []) or []),
+        )
+        process_credibility = evaluate_process_credibility(
+            report=constrained_report,
+            evidence_package=ep,
+            assessment=path_b_scores or {},
+            triage_decision="pass",
+            triage_details=None,
+            expected_decision_use=expected_decision_use,
+            credibility_profile=None,
+        )
+        audit_admissibility = dict(process_credibility.pop("audit_admissibility", {}) or {})
+        ep["audit_admissibility"] = audit_admissibility
+        ep["process_credibility"] = process_credibility
+        constrained_report = _llm_constrained_report(ep, status)
+        path_b_scores = _assess_report(constrained_report, ep, constrained=True)
+
     algo = ep.get("algorithm_family", "unknown")
 
     return {
@@ -133,6 +156,8 @@ def run_audit_agent(
         "constrained_report": constrained_report,
         "path_a": path_a_scores,
         "path_b": path_b_scores,
+        "audit_admissibility": audit_admissibility,
+        "process_credibility": process_credibility,
         "policy_eval_gold": _build_policy_eval_gold(ep, jurisdiction, policy_routing_mode),
     }
 
@@ -147,16 +172,16 @@ def _derive_decision_use(evidence_package: dict[str, object], compliance_gaps: l
     gaps = compliance_gaps if compliance_gaps is not None else list(evidence_package.get("compliance_gaps", []) or [])
     proxy_guard = _has_proxy_feature_caution(evidence_package)
 
-    has_warranty_blocking_gaps = any(
-        "warranty" in str(g.get("blocks_decision_type", "")).lower()
+    has_deployment_blocking_gaps = any(
+        any(token in str(g.get("blocks_decision_type", "")).lower() for token in ("warranty", "deployment", "liability"))
         for g in gaps
     )
-    if proxy_guard and (bms_ver == "unavailable" or bal_state == "unavailable" or has_warranty_blocking_gaps):
-        return "not suitable for warranty decision"
+    if proxy_guard and (bms_ver == "unavailable" or bal_state == "unavailable" or has_deployment_blocking_gaps):
+        return "not suitable for deployment decision"
     if bms_ver == "unavailable" or bal_state == "unavailable":
-        return "not suitable for warranty decision"
-    if has_warranty_blocking_gaps:
-        return "not suitable for warranty decision"
+        return "not suitable for deployment decision"
+    if has_deployment_blocking_gaps:
+        return "not suitable for deployment decision"
     if applicability not in ("IN_PROTOCOL", "In Protocol") or psc != "HIGH":
         return "advisory only"
     return "operational"
@@ -171,6 +196,477 @@ def _apply_process_credibility_decision_use(
     if float(computation.get("score", 1.0) or 1.0) < 0.50 and decision_use == "operational":
         return "advisory only"
     return decision_use
+
+
+_CRITICAL_SAFETY_FLAGS = {
+    "thermal_runaway",
+    "thermal runaway",
+    "runaway",
+    "overcharge",
+    "over_charge",
+    "overvoltage",
+    "over_voltage",
+}
+
+_INTERCEPT_SAFETY_FLAGS = {
+    "overheat",
+    "over_heat",
+    "high_temperature",
+    "thermal_overload",
+    "overcurrent",
+    "over_current",
+    "high_current",
+}
+
+ROUTING_HIGH_CONFIDENCE_REUSE = "high-confidence reuse"
+ROUTING_CONDITIONAL_REUSE = "conditional reuse"
+ROUTING_FURTHER_TEST = "further test"
+ROUTING_RECYCLE = "recycle"
+ROUTING_AUDIT_FAILED = "audit failed"
+ROUTING_DECISION_LEVELS = {
+    ROUTING_HIGH_CONFIDENCE_REUSE,
+    ROUTING_CONDITIONAL_REUSE,
+    ROUTING_FURTHER_TEST,
+    ROUTING_RECYCLE,
+    ROUTING_AUDIT_FAILED,
+}
+
+
+def _derive_safety_assessment(evidence_package: dict[str, object]) -> dict[str, object]:
+    """Evaluate the safety gate before reuse/recycle routing.
+
+    Safety is deliberately upstream of SOH: any recognized safety event blocks
+    reuse; critical events route to recycling, while unresolved safety events
+    route to further testing.
+    """
+    events: list[dict[str, object]] = []
+    critical = False
+
+    def add_event(
+        *,
+        event_type: str,
+        severity: str = "MEDIUM",
+        evidence_ref: str,
+        description: str,
+        event_count: int = 1,
+        observed_value: object | None = None,
+        threshold: object | None = None,
+    ) -> None:
+        nonlocal critical
+        normalized = _normalize_safety_flag(event_type)
+        severity_norm = str(severity or "MEDIUM").upper()
+        count = max(int(event_count or 1), 1)
+        is_critical = (
+            normalized in _CRITICAL_SAFETY_FLAGS
+            or "runaway" in normalized
+            or (normalized in {"overheat", "high_temperature", "thermal_overload"} and count >= 2)
+            or (normalized in {"overcurrent", "over_current", "high_current"} and severity_norm == "HIGH" and count >= 2)
+            or severity_norm == "CRITICAL"
+        )
+        if is_critical:
+            critical = True
+        events.append(
+            {
+                "event_type": normalized,
+                "severity": "HIGH" if is_critical else severity_norm,
+                "event_count": count,
+                "evidence_ref": evidence_ref,
+                "description": description,
+                "observed_value": observed_value,
+                "threshold": threshold,
+                "routing_effect": ROUTING_RECYCLE if is_critical else ROUTING_FURTHER_TEST,
+            }
+        )
+
+    for idx, event in enumerate(list(evidence_package.get("safety_events", []) or [])):
+        if isinstance(event, dict):
+            event_type = str(event.get("event_type") or event.get("flag") or event.get("type") or "")
+            if not _is_safety_flag(event_type):
+                continue
+            add_event(
+                event_type=event_type,
+                severity=str(event.get("severity", "MEDIUM")),
+                event_count=int(event.get("event_count", event.get("count", 1)) or 1),
+                evidence_ref=str(event.get("evidence_ref", "safety_events")),
+                description=str(event.get("description") or f"Safety event `{event_type}` recorded."),
+                observed_value=event.get("observed_value"),
+                threshold=event.get("threshold"),
+            )
+        elif _is_safety_flag(str(event)):
+            add_event(
+                event_type=str(event),
+                evidence_ref="safety_events",
+                description=f"Safety event `{event}` recorded.",
+            )
+
+    for idx, threshold_event in enumerate(list(evidence_package.get("triggered_thresholds", []) or [])):
+        if not isinstance(threshold_event, dict):
+            continue
+        flag = str(threshold_event.get("flag") or "")
+        if not _is_safety_flag(flag):
+            continue
+        observed = threshold_event.get("observed_value")
+        threshold = threshold_event.get("threshold")
+        severity = str(threshold_event.get("severity", "MEDIUM"))
+        if _threshold_is_severe(flag, observed, threshold):
+            severity = "HIGH"
+        add_event(
+            event_type=flag,
+            severity=severity,
+            evidence_ref="triggered_thresholds",
+            description=(
+                f"Safety threshold `{flag}` triggered: observed `{observed}` "
+                f"against threshold `{threshold}`."
+            ),
+            observed_value=observed,
+            threshold=threshold,
+        )
+
+    for flag in list(evidence_package.get("quality_flags", []) or []):
+        if _is_safety_flag(str(flag)):
+            add_event(
+                event_type=str(flag),
+                evidence_ref="quality_flags",
+                description=f"Safety-related quality flag `{flag}` is active.",
+            )
+
+    proto = dict(evidence_package.get("protocol_binding", {}) or {})
+    peak_temp = _first_number(proto.get("observed_peak_temperature"))
+    if peak_temp is not None and peak_temp >= 45.0:
+        add_event(
+            event_type="overheat",
+            severity="HIGH" if peak_temp >= 60.0 else "MEDIUM",
+            evidence_ref="protocol_binding.observed_peak_temperature",
+            description=f"Observed peak temperature `{peak_temp}` C exceeds the safety review threshold.",
+            observed_value=peak_temp,
+            threshold=45.0,
+        )
+
+    voltage_values = _numbers(proto.get("voltage_window"))
+    if voltage_values:
+        max_cell_voltage = max(voltage_values)
+        if max_cell_voltage >= 4.25:
+            add_event(
+                event_type="overvoltage",
+                severity="HIGH",
+                evidence_ref="protocol_binding.voltage_window",
+                description=f"Voltage window maximum `{max_cell_voltage}` V exceeds the overvoltage threshold.",
+                observed_value=max_cell_voltage,
+                threshold=4.25,
+            )
+
+    if not events:
+        return {
+            "status": "pass",
+            "routing_override": None,
+            "risk_level": "LOW",
+            "events": [],
+            "reasons": ["No safety blockers were detected before reuse routing."],
+            "evidence_refs": [],
+        }
+
+    status = "critical" if critical else "intercept"
+    routing_override = ROUTING_RECYCLE if critical else ROUTING_FURTHER_TEST
+    return {
+        "status": status,
+        "routing_override": routing_override,
+        "risk_level": "HIGH" if critical else "REVIEW_REQUIRED",
+        "events": events,
+        "reasons": [str(event["description"]) for event in events[:4]],
+        "evidence_refs": list(dict.fromkeys(str(event["evidence_ref"]) for event in events)),
+    }
+
+
+def _normalize_safety_flag(value: str) -> str:
+    return str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+
+
+def _is_safety_flag(value: str) -> bool:
+    normalized = _normalize_safety_flag(value)
+    if not normalized:
+        return False
+    return (
+        normalized in _CRITICAL_SAFETY_FLAGS
+        or normalized in _INTERCEPT_SAFETY_FLAGS
+        or any(token in normalized for token in ("overheat", "overcharge", "overvoltage", "overcurrent", "runaway"))
+    )
+
+
+def _numbers(value: object) -> list[float]:
+    return [float(match) for match in re.findall(r"[-+]?\d+(?:\.\d+)?", str(value or ""))]
+
+
+def _first_number(value: object) -> float | None:
+    values = _numbers(value)
+    return values[0] if values else None
+
+
+def _threshold_is_severe(flag: str, observed: object, threshold: object) -> bool:
+    normalized = _normalize_safety_flag(flag)
+    if normalized in _CRITICAL_SAFETY_FLAGS or "runaway" in normalized:
+        return True
+    observed_value = _first_number(observed)
+    threshold_value = _first_number(threshold)
+    if observed_value is None or threshold_value is None:
+        return False
+    if normalized in {"overheat", "high_temperature", "thermal_overload"}:
+        return observed_value >= max(45.0, threshold_value + 10.0)
+    if normalized in {"overcurrent", "over_current", "high_current"}:
+        return observed_value >= threshold_value * 1.5
+    return False
+
+
+def _derive_routing_decision(
+    evidence_package: dict[str, object],
+    *,
+    decision_use: str,
+    process_credibility: dict[str, object] | None = None,
+    safety_assessment: dict[str, object] | None = None,
+    audit_status: str = "ok",
+) -> str:
+    """Return the canonical five-level retired-battery routing decision."""
+    proto = dict(evidence_package.get("protocol_binding", {}) or {})
+    ma = dict(evidence_package.get("metadata_availability", {}) or {})
+    summary = dict((process_credibility or {}).get("summary", {}) or {})
+    audit_admissibility = dict(evidence_package.get("audit_admissibility", {}) or {})
+    applicability = str(proto.get("applicability_status", "IN_PROTOCOL") or "IN_PROTOCOL")
+    grade = str(evidence_package.get("health_grade", "D") or "D").upper()
+    risk = str(evidence_package.get("risk_label", "HIGH") or "HIGH").upper()
+    psc = str(
+        evidence_package.get(
+            "present_state_confidence",
+            evidence_package.get("overall_confidence", "MEDIUM"),
+        )
+        or "MEDIUM"
+    ).upper()
+    admissibility_status = str(
+        audit_admissibility.get("status", summary.get("gating_status", "restricted")) or "restricted"
+    ).lower()
+    overall_level = str(summary.get("overall_level", "MEDIUM") or "MEDIUM").upper()
+    has_missing_metadata = any(str(v or "").strip().lower() == "unavailable" for v in ma.values())
+    has_blocking_gaps = bool(list(evidence_package.get("compliance_gaps", []) or []))
+    in_protocol = applicability in ("IN_PROTOCOL", "In Protocol")
+    safety = dict(safety_assessment or evidence_package.get("safety_gate", {}) or {})
+    safety_override = safety.get("routing_override")
+
+    if safety_override in {ROUTING_RECYCLE, ROUTING_FURTHER_TEST}:
+        return str(safety_override)
+
+    if (
+        audit_status != "ok"
+        or admissibility_status == "block"
+        or str(summary.get("gating_status", "")).lower() == "block"
+        or overall_level == "NOT_EVALUABLE"
+    ):
+        return ROUTING_AUDIT_FAILED
+
+    if grade == "D":
+        return ROUTING_RECYCLE
+    if admissibility_status == "block":
+        if risk == "HIGH" and grade in {"C", "D"} and psc == "HIGH" and not has_missing_metadata and not has_blocking_gaps:
+            return ROUTING_RECYCLE
+        return ROUTING_AUDIT_FAILED
+    if (
+        not in_protocol
+        or decision_use != "operational"
+        or psc != "HIGH"
+        or admissibility_status != "pass"
+        or overall_level == "LOW"
+        or has_missing_metadata
+        or has_blocking_gaps
+    ):
+        return ROUTING_FURTHER_TEST
+    if risk == "HIGH":
+        return ROUTING_RECYCLE
+    if (
+        grade in {"A", "B"}
+        and risk == "LOW"
+        and admissibility_status == "pass"
+        and overall_level == "HIGH"
+    ):
+        return ROUTING_HIGH_CONFIDENCE_REUSE
+    if grade in {"A", "B", "C"} and risk in {"LOW", "MEDIUM"} and overall_level in {"HIGH", "MEDIUM"}:
+        return ROUTING_CONDITIONAL_REUSE
+    return ROUTING_FURTHER_TEST
+
+
+def _derive_recommended_pathway(
+    evidence_package: dict[str, object],
+    *,
+    routing_decision: str,
+) -> str:
+    grade = str(evidence_package.get("health_grade", "D") or "D").upper()
+    risk = str(evidence_package.get("risk_label", "HIGH") or "HIGH").upper()
+
+    if routing_decision == ROUTING_HIGH_CONFIDENCE_REUSE:
+        if grade == "A" and risk == "LOW":
+            return "stationary_storage"
+        if grade in {"A", "B"}:
+            return "backup_power"
+        return "low_duty_reuse"
+    if routing_decision == ROUTING_CONDITIONAL_REUSE:
+        return "conditional_low_duty_reuse"
+    if routing_decision == ROUTING_RECYCLE:
+        return "recycling_intake"
+    if routing_decision == ROUTING_AUDIT_FAILED:
+        return "audit_rebuild_required"
+    return "controlled_testing_queue"
+
+
+def _derive_primary_rationale(
+    evidence_package: dict[str, object],
+    *,
+    routing_decision: str,
+    decision_use: str,
+    process_credibility: dict[str, object] | None = None,
+) -> list[str]:
+    proto = dict(evidence_package.get("protocol_binding", {}) or {})
+    summary = dict((process_credibility or {}).get("summary", {}) or {})
+    audit_admissibility = dict(evidence_package.get("audit_admissibility", {}) or {})
+    grade = str(evidence_package.get("health_grade", "D") or "D").upper()
+    risk = str(evidence_package.get("risk_label", "HIGH") or "HIGH").upper()
+    psc = str(
+        evidence_package.get(
+            "present_state_confidence",
+            evidence_package.get("overall_confidence", "MEDIUM"),
+        )
+        or "MEDIUM"
+    ).upper()
+    admissibility_status = str(
+        audit_admissibility.get("status", summary.get("gating_status", "restricted")) or "restricted"
+    ).lower()
+    overall_level = str(summary.get("overall_level", "N/A") or "N/A").upper()
+    applicability = str(proto.get("applicability_status", "IN_PROTOCOL") or "IN_PROTOCOL").replace("_", " ").title()
+
+    if routing_decision == ROUTING_HIGH_CONFIDENCE_REUSE:
+        return [
+            f"Health grade `{grade}` with risk label `{risk}` supports high-confidence reuse.",
+            f"Evidence admissibility is `{admissibility_status}` and process credibility is high enough for direct sorting release.",
+            f"Present-state confidence is `{psc}` under `{applicability}` operating conditions.",
+        ]
+    if routing_decision == ROUTING_CONDITIONAL_REUSE:
+        return [
+            f"Health grade `{grade}` with risk label `{risk}` supports reuse only under constrained duty and governance conditions.",
+            f"Evidence admissibility is `{admissibility_status}` and decision use remains `{decision_use}`.",
+            "The battery should not be treated as a high-confidence direct-release case.",
+        ]
+    if routing_decision == ROUTING_RECYCLE:
+        return [
+            f"Health grade `{grade}` and risk label `{risk}` indicate limited safe reuse value.",
+            f"Governance status is `{admissibility_status}`, which does not support reuse release.",
+            "Routing to recycling is preferred when the risk evidence is strong enough that further deployment is not justified.",
+        ]
+    if routing_decision == ROUTING_FURTHER_TEST:
+        return [
+            f"Current governance status is `{admissibility_status}` with decision use `{decision_use}`.",
+            f"Health grade `{grade}` and risk label `{risk}` are not sufficient to release the battery for reuse.",
+            "Additional controlled evidence is required before a final reuse or recycling decision can be made.",
+        ]
+    if routing_decision == ROUTING_AUDIT_FAILED:
+        return [
+            f"Audit admissibility is `{admissibility_status}` and process level is `{overall_level}`.",
+            "The evidence package cannot support a valid sorting decision card in its current state.",
+            "Rebuild or reacquire the evidence package before assigning reuse, further-test, or recycling responsibility.",
+        ]
+    return [
+        f"Current governance status is `{admissibility_status}` with decision use `{decision_use}`.",
+        f"Health grade `{grade}` and risk label `{risk}` do not yet justify direct routing.",
+        "Additional controlled evidence is required before a retired-battery routing decision can be finalized.",
+    ]
+
+
+def _derive_missing_evidence_and_blockers(
+    evidence_package: dict[str, object],
+    *,
+    process_credibility: dict[str, object] | None = None,
+) -> list[str]:
+    proto = dict(evidence_package.get("protocol_binding", {}) or {})
+    ma = dict(evidence_package.get("metadata_availability", {}) or {})
+    gaps = list(evidence_package.get("compliance_gaps", []) or [])
+    audit_admissibility = dict(evidence_package.get("audit_admissibility", {}) or {})
+    summary = dict((process_credibility or {}).get("summary", {}) or {})
+
+    blockers: list[str] = []
+    for field, value in ma.items():
+        if str(value or "").strip().lower() == "unavailable":
+            blockers.append(f"Missing metadata: `{field}` is unavailable.")
+    for gap in gaps:
+        blockers.append(
+            f"Compliance blocker: `{gap.get('required_field', 'unknown')}` blocks `{gap.get('blocks_decision_type', 'unknown')}`."
+        )
+    applicability = str(proto.get("applicability_status", "IN_PROTOCOL") or "IN_PROTOCOL")
+    if applicability not in ("IN_PROTOCOL", "In Protocol"):
+        blockers.append(
+            f"Scope boundary: current segment is `{applicability}` and therefore not fully in protocol."
+        )
+    for reason in list(audit_admissibility.get("reasons", []) or []):
+        blockers.append(f"Admissibility reason: `{reason}`.")
+    for reason in list(summary.get("top_reasons", []) or [])[:2]:
+        blockers.append(f"Credibility constraint: `{reason}`.")
+
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for item in blockers:
+        if item not in seen:
+            seen.add(item)
+            deduped.append(item)
+    return deduped[:5]
+
+
+def _derive_required_additional_tests(
+    evidence_package: dict[str, object],
+    *,
+    routing_decision: str,
+    safety_assessment: dict[str, object] | None = None,
+) -> list[str]:
+    proto = dict(evidence_package.get("protocol_binding", {}) or {})
+    ma = dict(evidence_package.get("metadata_availability", {}) or {})
+    psc = str(
+        evidence_package.get(
+            "present_state_confidence",
+            evidence_package.get("overall_confidence", "MEDIUM"),
+        )
+        or "MEDIUM"
+    ).upper()
+    risk = str(evidence_package.get("risk_label", "HIGH") or "HIGH").upper()
+
+    required: list[str] = []
+    safety = dict(safety_assessment or evidence_package.get("safety_gate", {}) or {})
+    safety_status = str(safety.get("status", "pass"))
+    if safety_status == "critical":
+        required.append(
+            "Do not run reuse qualification; isolate the battery and confirm recycling intake safety requirements before handling."
+        )
+    elif safety_status == "intercept":
+        required.append(
+            "Run targeted safety validation for the recorded overheat, overcharge, overvoltage, overcurrent, or thermal-runaway indicators before any reuse review."
+        )
+    applicability = str(proto.get("applicability_status", "IN_PROTOCOL") or "IN_PROTOCOL")
+    if applicability not in ("IN_PROTOCOL", "In Protocol"):
+        required.append(
+            "Acquire at least one in-protocol charging segment because the current segment does not fully match the reference operating window."
+        )
+    if str(ma.get("bms_software_version", "available")).strip().lower() == "unavailable":
+        required.append(
+            "Recover BMS software-version metadata because traceability and responsibility-boundary assessment remain blocked without firmware context."
+        )
+    if str(ma.get("balancing_state", "available")).strip().lower() == "unavailable":
+        required.append(
+            "Capture balancing-state or equivalent pack-balance diagnostics because cell-balance uncertainty still constrains routing."
+        )
+    if routing_decision == ROUTING_AUDIT_FAILED:
+        required.append(
+            "Rebuild the audit evidence package and rerun triage before assigning a sorting route."
+        )
+    if psc == "LOW" or routing_decision == ROUTING_FURTHER_TEST:
+        required.append(
+            "Repeat a controlled characterization run to strengthen present-state confidence before making a routing decision."
+        )
+    if risk == "HIGH" and routing_decision != ROUTING_RECYCLE:
+        required.append(
+            "Run targeted resistance and thermal validation because the current risk label is HIGH relative to the proposed reuse path."
+        )
+    return required[:4]
 
 
 def _build_policy_eval_gold(
@@ -485,7 +981,7 @@ def _get_llm_client():
 
 def _llm_generate(system_prompt: str, user_prompt: str) -> str:
     backend, client = _get_llm_client()
-    model = os.environ.get("BATTERYCLAW_LLM_MODEL", "claude-sonnet-4-20250514")
+    model = os.environ.get("BATTERYCLAW_LLM_MODEL", "phi4-mini")
     max_tokens = int(os.environ.get("BATTERYCLAW_LLM_MAX_TOKENS", "8192"))
     if backend == "anthropic":
         response = client.messages.create(
@@ -648,6 +1144,7 @@ _FEATURE_LABELS = {
 
 _FEATURE_TYPE_LABELS = {
     "direct_measurement": "direct measurement",
+    "derived_proxy": "derived proxy",
     "derived_physical_proxy": "derived physical proxy",
     "fleet_level_statistical_proxy": "fleet-level statistical proxy",
 }
@@ -783,6 +1280,8 @@ def _human_evidence_basis(resolved: dict[str, object], claim: dict[str, object])
         return f"Forward-looking uncertainty band recorded as `{display}`."
     if ref_path.startswith("metadata_availability."):
         return f"Metadata availability check shows `{display}`."
+    if ref_path.startswith("safety_gate."):
+        return f"Safety gate evidence records `{display}`."
     if "compliance_gaps" in ref_path and isinstance(value, dict):
         req = value.get("required_field", "required field")
         status = value.get("current_status", "unavailable")
@@ -1118,6 +1617,12 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     else:
         threshold_lines = "  - No thresholds triggered.\n"
 
+    safety_assessment = _derive_safety_assessment(ep)
+    ep["safety_gate"] = safety_assessment
+    safety_status = str(safety_assessment.get("status", "pass"))
+    safety_reasons = list(safety_assessment.get("reasons", []) or [])
+    safety_refs = list(safety_assessment.get("evidence_refs", []) or []) or ["safety_gate.status"]
+
     # ═══════════════════════════════════════════════════════════════════════
     # BUILD ATOMIC CLAIMS (P2: one fact per claim, P6: strict inference, P7: all fields)
     # ═══════════════════════════════════════════════════════════════════════
@@ -1146,6 +1651,17 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     add("direct_observation",
         f"Voltage window: `{vw}`.",
         ["protocol_binding.voltage_window"], "HIGH")
+
+    if safety_status == "pass":
+        add("safety_gate",
+            "Safety gate status is `pass`; no overheat, overcharge, thermal-runaway, overvoltage, or overcurrent blocker is recorded.",
+            ["safety_gate.status", "safety_gate.reasons"], "HIGH")
+    else:
+        add("safety_gate",
+            f"Safety gate status is `{safety_status}`; {' '.join(str(reason) for reason in safety_reasons[:2])}",
+            safety_refs, "HIGH",
+            app="safety_blocker",
+            oos=safety_status == "critical")
 
     if mmo and mmo.get("internal_resistance_mohm"):
         add("direct_observation",
@@ -1329,14 +1845,73 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     # If compliance gaps block warranty → standard_case at best
     if _has_warranty_blocking_gaps and case_type == "best_case":
         case_type = "standard_case"
-
     decision_use = _apply_process_credibility_decision_use(
         _derive_decision_use(ep, comp_gaps),
         process_credibility,
     )
+    admissibility_status = str(audit_admissibility.get("status", process_summary.get("gating_status", "N/A")) or "N/A")
+    admissibility_reasons = list(audit_admissibility.get("reasons", []) or [])
+    overall_process_level = str(process_summary.get("overall_level", "N/A") or "N/A")
+    routing_decision = _derive_routing_decision(
+        ep,
+        decision_use=decision_use,
+        process_credibility=process_credibility,
+        safety_assessment=safety_assessment,
+        audit_status=status,
+    )
+    if routing_decision == ROUTING_AUDIT_FAILED:
+        case_type = "audit_failed"
+    elif safety_status != "pass":
+        case_type = "safety_intercept"
+    recommended_pathway = _derive_recommended_pathway(
+        ep,
+        routing_decision=routing_decision,
+    )
+    primary_rationale = _derive_primary_rationale(
+        ep,
+        routing_decision=routing_decision,
+        decision_use=decision_use,
+        process_credibility=process_credibility,
+    )
+    missing_blockers = _derive_missing_evidence_and_blockers(
+        ep,
+        process_credibility=process_credibility,
+    )
+    required_additional_tests = _derive_required_additional_tests(
+        ep,
+        routing_decision=routing_decision,
+        safety_assessment=safety_assessment,
+    )
+    ep["decision_card"] = {
+        "routing_decision": routing_decision,
+        "recommended_pathway": recommended_pathway,
+        "output_contract": "result + evidence + risk + responsibility boundary",
+        "decision_policy": "conservative_gate",
+        "safety_gate": safety_assessment,
+        "evidence_refs": [
+            "capacity_soh",
+            "energy_soh",
+            "prediction_interval",
+            "risk_label",
+            "present_state_confidence",
+            "protocol_binding.applicability_status",
+            "safety_gate.status",
+            "audit_admissibility.status",
+            "process_credibility.summary.overall_level",
+        ],
+        "evidence_type_bindings": [
+            {"field": "protocol_binding.observed_peak_temperature", "evidence_type": "direct_measurement"},
+            {"field": "capacity_soh", "evidence_type": "derived_proxy"},
+            {"field": "energy_soh", "evidence_type": "derived_proxy"},
+            {"field": "risk_label", "evidence_type": "derived_proxy"},
+            {"field": "safety_gate.status", "evidence_type": "derived_proxy"},
+            {"field": "dominant_attributed_feature.dominant_drivers", "evidence_type": dom_feat_type},
+            {"field": "process_credibility.summary.overall_level", "evidence_type": "derived_proxy"},
+        ],
+    }
 
     # ── Claim groupings ──
-    obs_claims = [c for c in claims if c["claim_type"] == "direct_observation"]
+    obs_claims = [c for c in claims if c["claim_type"] in {"direct_observation", "safety_gate"}]
     inf_claims = [c for c in claims if c["claim_type"] == "model_inference"]
     cav_claims = [c for c in claims if c["claim_type"] == "inferential_caveat"]
     hyp_claims = [c for c in claims if c["claim_type"] == "unresolved_hypothesis"]
@@ -1362,14 +1937,71 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     L.append(f"- Report Completeness: `{completeness}`")
     L.append(f"- Protocol Status: `{app_display}`")
     L.append(f"- Decision Use Level: `{decision_use}`")
+    L.append(f"- Safety Gate: `{safety_status}`")
+    L.append(f"- Routing Decision: `{routing_decision}`")
     L.append("")
 
-    # ── 3. Interpretation Summary (deterministic, no LLM) ──
-    L.append("## 3. Interpretation Summary")
+    # ── 3. Sorting Decision Card ──
+    L.append("## 3. Sorting Decision Card")
+    L.append(f"- Routing Decision: `{routing_decision}`")
+    L.append(f"- Recommended Pathway: `{recommended_pathway}`")
+    L.append(f"- Safety Gate: `{safety_status}`")
+    L.append("- Output Contract: `result + evidence + risk + responsibility boundary`")
+    L.append("- Safety Priority: `safety gate is evaluated before SOH, confidence, or reuse scoring`")
+    L.append("- Conservative Gate: `uncertainty, missing evidence, or safety blockers prevent direct high-confidence reuse`")
+    L.append(
+        f"- Governance Status: admissibility=`{admissibility_status}`; "
+        f"credibility=`{overall_process_level}`; scope boundary=`{app_display}`"
+    )
+    L.append("")
+    L.append("**Safety Gate Rationale**")
+    if safety_status == "pass":
+        L.append("- No safety blockers were detected before reuse routing.")
+    else:
+        L.append("- Safety gate has priority over SOH and reuse scoring.")
+        for event in list(safety_assessment.get("events", []) or [])[:4]:
+            if isinstance(event, dict):
+                L.append(f"- Safety event `{event.get('event_type', 'unknown')}`: {event.get('description', 'no description')}")
+        for reason in safety_reasons[:4]:
+            if not any(str(reason) in line for line in L[-6:]):
+                L.append(f"- {reason}")
+    L.append("")
+    L.append("**Evidence Package Binding**")
+    for ref in ep["decision_card"]["evidence_refs"]:
+        L.append(f"- `decision_card.routing_decision` depends on `{ref}`")
+    L.append("")
+    L.append("**Evidence Type Labels**")
+    for binding in ep["decision_card"]["evidence_type_bindings"]:
+        label = _FEATURE_TYPE_LABELS.get(str(binding["evidence_type"]), str(binding["evidence_type"]))
+        L.append(f"- `{binding['field']}`: `{label}`")
+    L.append("")
+    L.append("**Primary Rationale**")
+    for reason in primary_rationale:
+        L.append(f"- {reason}")
+    L.append("")
+    L.append("**Missing Evidence / Blocking Factors**")
+    if missing_blockers:
+        for item in missing_blockers:
+            L.append(f"- {item}")
+    else:
+        L.append("- No blocking evidence gaps recorded for the current routing path.")
+    L.append("")
+    L.append("**Required Additional Tests**")
+    if required_additional_tests:
+        for item in required_additional_tests:
+            L.append(f"- {item}")
+    else:
+        L.append("- No additional tests are required before the current routing action.")
+    L.append("")
+
+    # ── 4. Interpretation Summary (deterministic, no LLM) ──
+    L.append("## 4. Interpretation Summary")
     cap_pct = f"{cap_soh * 100:.1f}" if isinstance(cap_soh, (int, float)) else str(cap_soh)
     interp = (
         f"The battery is currently assessed at {cap_pct}% capacity SOH, "
-        f"which corresponds to Grade {grade} under the report grading scheme."
+        f"which corresponds to Grade {grade} under the report grading scheme. "
+        "SOH is treated as evidence, not as the final audit output. "
+        f"The current conservative routing decision is `{routing_decision}`."
     )
     L.append(interp)
     L.append("")
@@ -1400,12 +2032,12 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         L.append(f"Confidence is LOW because {'; '.join(reasons)}.")
     L.append("")
 
-    # Warranty sentence
+    # Responsibility-boundary sentence
     if decision_use == "operational":
-        L.append("This report should be used for warranty decisions: all required metadata is present "
+        L.append("This report may be used as operational screening support because required metadata is present "
                  "and present-state confidence is HIGH.")
     elif decision_use == "advisory only":
-        L.append("This report should not be used for warranty decisions because present-state confidence "
+        L.append("This report should not be used for final deployment or liability decisions because present-state confidence "
                  f"is `{psc}` (required: HIGH). It is suitable for advisory purposes only.")
     else:
         missing = []
@@ -1413,7 +2045,7 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
             missing.append("BMS software version")
         if bal_state == "unavailable":
             missing.append("balancing state")
-        L.append(f"This report should not be used for warranty decisions because "
+        L.append(f"This report should not be used for final deployment or liability decisions because "
                  f"{' and '.join(missing)} {'is' if len(missing) == 1 else 'are'} unavailable.")
     L.append("")
 
@@ -1443,8 +2075,8 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
             L.append(f"- {reason}")
         L.append("")
 
-    # ── 4. SOH Summary ──
-    L.append("## 4. SOH Summary")
+    # ── 5. SOH Summary ──
+    L.append("## 5. SOH Summary")
     L.append(f"- Capacity SOH: **`{cap_soh}`** (prediction interval: `[{pi_lo}, {pi_hi}]`)")
     L.append(f"- Energy SOH: `{eng_display}`")
     L.append(f"- Health Grade: **`{grade}`** (A\u22650.95, B\u22650.85, C\u22650.70, D<0.70)")
@@ -1464,8 +2096,8 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     L.append(f"- Present-State Confidence: `{psc}` | Attribution: `{atc}` | Prognosis: `{prc}`")
     L.append("")
 
-    # ── 5. Key Conclusions ──
-    L.append("## 5. Key Conclusions")
+    # ── 6. Key Conclusions ──
+    L.append("## 6. Key Conclusions")
     L.append("")
 
     proxy_caution_emitted = False
@@ -1563,8 +2195,8 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     _render_conclusion_group("Policy Constraint Evidence", ext_claims + hyp_claims)
     L.append("")
 
-    # ── 6. Evidence and Technical Basis ──
-    L.append("## 6. Evidence and Technical Basis")
+    # ── 7. Evidence and Technical Basis ──
+    L.append("## 7. Evidence and Technical Basis")
     L.append("")
     # Prediction Basis
     L.append("**Prediction Basis**")
@@ -1622,28 +2254,39 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     L.append(f"- Prognosis: `{prc}` (projected SOH band; limited trajectory data)")
     L.append("")
 
-    # ── 7. Recommended Actions ──
-    L.append("## 7. Recommended Actions")
+    # ── 8. Recommended Actions ──
+    L.append("## 8. Recommended Actions")
     L.append("")
-    L.append("**For reassessment:**")
-    L.append("- Re-assess within the next 10 charging events under matched protocol conditions.")
+    L.append("**Routing Action**")
+    if routing_decision == ROUTING_HIGH_CONFIDENCE_REUSE:
+        L.append(f"- Proceed only to the `{recommended_pathway}` reuse pathway under standard governance controls.")
+    elif routing_decision == ROUTING_CONDITIONAL_REUSE:
+        L.append(f"- Release only to the `{recommended_pathway}` pathway with explicit operating limits and review conditions.")
+    elif routing_decision == ROUTING_RECYCLE:
+        L.append("- Hold from second-life deployment and route to recycling intake after confirmation checks.")
+    elif routing_decision == ROUTING_AUDIT_FAILED:
+        L.append("- Do not assign a sorting destination; rebuild the audit package and rerun triage.")
+    else:
+        L.append("- Hold from direct reuse and keep the battery in a further-testing queue.")
     L.append("")
-    L.append("**For data collection:**")
-    L.append("- Track cell-imbalance trend; obtain balancing-state and BMS-version metadata.")
+    L.append("**Additional Tests / Evidence Actions**")
+    if required_additional_tests:
+        for item in required_additional_tests:
+            L.append(f"- {item}")
+    else:
+        L.append("- No additional tests are required before the current routing action.")
     L.append("")
-    L.append("**For restricted use:**")
-    L.append("- Treat prognosis as advisory until another in-protocol segment is observed.")
+    L.append("**Governance Actions**")
     if decision_use != "operational":
-        L.append(f"- Decision use is `{decision_use}`; do not use for warranty decisions in current state.")
-    L.append("")
-    L.append("**For human review:**")
-    L.append("- Do not use attribution for warranty decisions until balancing metadata become available.")
+        L.append(f"- Decision use remains `{decision_use}`; do not treat the current report as deployment-grade or liability-grade evidence.")
+    if admissibility_status != "pass":
+        L.append(f"- Maintain `{admissibility_status}` handling until the blocking conditions are resolved.")
     if hyp_claims:
         L.append("- Unresolved hypotheses require expert review before enforcement-facing conclusions.")
     L.append("")
 
-    # ── 8. Audit Confidence and Boundaries ──
-    L.append("## 8. Audit Confidence and Boundaries")
+    # ── 9. Audit Confidence and Boundaries ──
+    L.append("## 9. Audit Confidence and Boundaries")
     app_decl = "In distribution" if applicability in ("IN_PROTOCOL", "In Protocol") else applicability.replace("_", " ").lower()
     L.append(f"- Protocol applicability: `{app_decl}`")
     L.append(f"- Case type: `{case_type}` | Completeness: `{completeness}` | Decision use: `{decision_use}`")
@@ -1665,9 +2308,7 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         L.append(f"- Active quality flags: {', '.join(f'`{f}`' for f in quality_flags)}")
     L.append("")
 
-    # ── 8a. Audit Admissibility ──
-    admissibility_status = str(audit_admissibility.get("status", process_summary.get("gating_status", "N/A")) or "N/A")
-    admissibility_reasons = list(audit_admissibility.get("reasons", []) or [])
+    # ── 9a. Audit Admissibility ──
     L.append("### Audit Admissibility")
     L.append(f"- Status: `{admissibility_status}`")
     if admissibility_status == "block":
@@ -1682,7 +2323,7 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
     )
     L.append("")
 
-    # ── 8b. Process Credibility Summary ──
+    # ── 9b. Process Credibility Summary ──
     if bool(process_summary.get("evaluable")):
         L.append("### Process Credibility Summary")
         L.append(f"- Overall Process Credibility: `{process_summary.get('overall_score', 'N/A')}`")
@@ -1695,8 +2336,8 @@ def _llm_constrained_report(evidence_package: dict[str, object], status: str) ->
         )
         L.append("")
 
-    # ── 9. Detailed Claim Trace (auditable core) ──
-    L.append("## 9. Detailed Claim Trace")
+    # ── 10. Detailed Claim Trace (auditable core) ──
+    L.append("## 10. Detailed Claim Trace")
     L.append("")
     L.append("| claim_id | claim_type | text | evidence_refs | confidence | applicability | out_of_scope | support_status |")
     L.append("|----------|------------|------|---------------|------------|---------------|--------------|----------------|")

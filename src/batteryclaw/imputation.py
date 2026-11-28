@@ -75,7 +75,7 @@ def llm_impute_features(
     missing_mask: np.ndarray,
     feature_names: List[str],
     X_train_stats: Dict[str, Any],
-    model: str = "qwen2.5:7b",
+    model: str = "phi4-mini",
     request_timeout_s: float = 60.0,
 ) -> tuple[np.ndarray, List[Dict[str, Any]]]:
     """Use an LLM to recover missing **numeric feature** values.
@@ -279,7 +279,7 @@ def llm_impute_features(
 def llm_impute_metadata(
     X: np.ndarray,
     evidence_package: dict,
-    model: str = "qwen3:8b",
+    model: str = "phi4-mini",
     metadata_fields: Optional[List[str]] = None,
 ) -> tuple[np.ndarray, List[Dict[str, Any]]]:
     """Alias: delegates to ``llm_impute`` (metadata recovery for audit)."""
@@ -289,7 +289,7 @@ def llm_impute_metadata(
 def llm_impute(
     X: np.ndarray,
     evidence_package: dict,
-    model: str = "qwen3:8b",
+    model: str = "phi4-mini",
     metadata_fields: Optional[List[str]] = None,
 ) -> tuple[np.ndarray, List[Dict[str, Any]]]:
     """Use an LLM to impute missing structured *metadata* values.

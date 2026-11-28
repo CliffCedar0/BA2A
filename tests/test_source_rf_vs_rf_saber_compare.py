@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from batteryclaw import audit_agent
+from batteryclaw.audit_agent import AuditAgentOutput
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -91,28 +92,33 @@ def test_run_audit_agent_path_a_only_skips_constrained(monkeypatch: pytest.Monke
 def test_run_comparison_arm_exports_arm_specific_reports_and_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     module = load_runner_module()
 
-    def fake_run_audit_agent(ep, vid, **kwargs):
-        return {
-            "vehicle_id": vid,
-            "algorithm": ep.get("algorithm_family", "random_forest"),
-            "audit_mode": kwargs.get("audit_mode"),
-            "policy_routing_mode": kwargs.get("policy_routing_mode", "jurisdiction_routed"),
-            "path_a_input_mode": kwargs.get("path_a_input_mode", "saber_evidence"),
-            "unconstrained_report": f"PATHA::{vid}",
-            "constrained_report": f"PATHB::{vid}",
-            "path_a": {
+    def fake_run_audit_agent_runtime(ep, *, vehicle_id, **kwargs):
+        return AuditAgentOutput(
+            status="ok",
+            unconstrained_report=f"PATHA::{vehicle_id}",
+            constrained_report=f"PATHB::{vehicle_id}",
+            unconstrained_assessment={
                 "hallucination_rate": 0.6,
                 "evidence_traceability": 0.2,
                 "meta_cognitive_declaration_coverage": 0.1,
             },
-            "path_b": {
+            constrained_assessment={
                 "hallucination_rate": 0.0,
                 "evidence_traceability": 1.0,
                 "meta_cognitive_declaration_coverage": 1.0,
             },
-        }
+            comparison={},
+            effective_evidence_package=ep,
+            audit_mode=kwargs.get("audit_mode", "path_b_full"),
+            path_a_input_mode=kwargs.get("path_a_input_mode", "saber_evidence"),
+            policy_routing_mode=kwargs.get("policy_routing_mode", "jurisdiction_routed"),
+        )
 
-    monkeypatch.setattr("batteryclaw.audit_agent.run_audit_agent", fake_run_audit_agent, raising=True)
+    monkeypatch.setattr(
+        "batteryclaw.audit_agent.run_audit_agent_runtime",
+        fake_run_audit_agent_runtime,
+        raising=True,
+    )
 
     export_dir = tmp_path / "rf_path_a"
     rows, manifest_rows, metric_rows = module.run_comparison_arm(

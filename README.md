@@ -1,11 +1,30 @@
-# Battery A2A Framework
+# SABER Retired-Battery Audit Framework
 
-Battery A2A Framework 是一套面向电池健康评估与审计的 A2A 工作流，核心由以下部分组成：
+SABER 当前定位为一个面向**退役电池快速筛查与智能审计**的 `agent-based audit framework`。它不是再做一个只输出 SOH 数值或简单健康等级的预测器，而是在碎片化证据条件下，把退役电池评估提升为**预测 + 证据 + 风险 + 责任边界**的审计决策卡。
+
+当前主链路由以下部分组成：
 
 - `Triage -> Perception -> Computation -> Audit(Path B)`
-- 结构化的 SABER 证据包
-- 通过 OpenAI-compatible 接口调用本地 LLM 的完整审计生成
-- 面向 `Lu source + vin93 + BatICM` 的跨域实验与治理评估
+- 结构化的 SABER evidence package
+- `high-confidence reuse / conditional reuse / further test / recycle / audit failed` 五级保守分选决策卡
+- 面向 `Lu source + vin93 + BatICM` 的跨域治理与泛化评估
+
+论文主轴对应为：
+
+- `RQ1`: fragmented-data, low-experiment-dependence retired-battery state assessment
+- `RQ2`: traceable evidence package for conservative audit decisions
+- `RQ3`: governed cross-domain transfer of reusable audit logic
+- `Implication`: workflow-level economic extrapolation only
+
+核心决策原则是保守优先：
+
+- 安全门控先于 SOH、置信度和 reuse 评分；过热、过充、热失控、过压、过流会先被拦截。
+- 安全通过、证据强、置信度高：`high-confidence reuse`
+- 安全通过但需要限定工况或复审条件：`conditional reuse`
+- 可信度低、证据不足或轻微异常：`further test`
+- 高安全风险或低健康价值：`recycle`
+- 输入/证据包不可审计或准入被阻断：`audit failed`
+- SOH 只是证据字段，不是最终输出；最终输出是带证据绑定、风险等级和适用边界的分选决策卡。
 
 当前仓库已经按“服务器可直接跑全量正式实验”的方式整理。
 

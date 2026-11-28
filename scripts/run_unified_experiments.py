@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Optional
 
 
-DEFAULT_LLM_MODEL = "qwen3.5:9b"
+DEFAULT_LLM_MODEL = "phi4-mini"
 DEFAULT_GROUPS = ("formal", "assemble")
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434/v1"
 DEFAULT_OPENAI_API_KEY = "ollama"

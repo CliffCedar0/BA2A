@@ -37,7 +37,7 @@ def test_choose_sample_indices_is_deterministic_for_subsample():
 def test_build_run_config_uses_full_dataset_by_default(tmp_path: Path):
     module = load_module(RUNNER_SCRIPT, "battery_a2a_unified_test_runner")
 
-    args = Namespace(n=None, llm_model="qwen2.5:7b", output_dir=None, include_baseline_robustness=False)
+    args = Namespace(n=None, llm_model="phi4-mini", output_dir=None, include_baseline_robustness=False)
     config = module.build_run_config(args, project_root=ROOT, timestamp="20260328_230000")
 
     assert config.sample_limit is None
@@ -52,7 +52,7 @@ def test_build_run_config_respects_explicit_sample_limit(tmp_path: Path):
 
     args = Namespace(
         n=1000,
-        llm_model="qwen2.5:7b",
+        llm_model="phi4-mini",
         output_dir=str(tmp_path / "custom-run"),
         include_baseline_robustness=False,
     )

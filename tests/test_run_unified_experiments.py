@@ -105,7 +105,7 @@ def test_run_formal_passes_full_llm_export_flags_and_paths(tmp_path: Path, monke
             "--output-dir",
             str(tmp_path / "run"),
             "--llm-model",
-            "qwen3.5:9b",
+            "phi4-mini",
             "--ollama-base-url",
             "http://server:11434/v1",
             "--openai-api-key",
@@ -131,7 +131,7 @@ def test_run_formal_passes_full_llm_export_flags_and_paths(tmp_path: Path, monke
 
     assert source_call["env"]["BATTERYCLAW_EXPORT_FULL_SOURCE_AUDITS"] == "1"
     assert source_call["env"]["BATTERYCLAW_N_SAMPLES"] == "123"
-    assert source_call["env"]["BATTERYCLAW_LLM_MODEL"] == "qwen3.5:9b"
+    assert source_call["env"]["BATTERYCLAW_LLM_MODEL"] == "phi4-mini"
     assert source_call["env"]["OPENAI_BASE_URL"] == "http://server:11434/v1"
     assert source_call["env"]["OPENAI_API_KEY"] == "server-key"
 
@@ -167,4 +167,4 @@ def test_base_env_omits_sample_limit_when_full_dataset(tmp_path: Path):
     env = module._base_env(config)
 
     assert "BATTERYCLAW_N_SAMPLES" not in env
-    assert env["BATTERYCLAW_LLM_MODEL"] == "qwen3.5:9b"
+    assert env["BATTERYCLAW_LLM_MODEL"] == "phi4-mini"

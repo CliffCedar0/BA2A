@@ -11,7 +11,7 @@ def _report_with_policy() -> str:
     return """
 # Traceable Battery Health Audit Report
 ## 2. Case Status
-- Decision Use Level: `not suitable for warranty decision`
+- Decision Use Level: `not suitable for deployment decision`
 
 ## 5. Key Conclusions
 ### Policy Constraint Evidence
@@ -33,7 +33,7 @@ def test_compute_policy_support_metrics_scores_policy_grounding_fields():
         "policy_eval_gold": {
             "requested_jurisdiction": "Australia",
             "expected_policy_claims": 2,
-            "decision_use_expected": "not suitable for warranty decision",
+            "decision_use_expected": "not suitable for deployment decision",
             "retrieved_hits": [
                 {
                     "title": "Australian Consumer Law Guidance",
@@ -66,7 +66,7 @@ def test_aggregate_policy_support_metrics_averages_valid_reports_only():
         "policy_eval_gold": {
             "requested_jurisdiction": "Australia",
             "expected_policy_claims": 2,
-            "decision_use_expected": "not suitable for warranty decision",
+            "decision_use_expected": "not suitable for deployment decision",
             "retrieved_hits": [
                 {
                     "title": "Australian Consumer Law Guidance",
@@ -93,7 +93,7 @@ def test_compute_policy_support_metrics_from_report_supports_unconstrained_path(
     gold = {
         "requested_jurisdiction": "Australia",
         "expected_policy_claims": 2,
-        "decision_use_expected": "not suitable for warranty decision",
+        "decision_use_expected": "not suitable for deployment decision",
         "retrieved_hits": [
             {
                 "title": "Australian Consumer Law Guidance",

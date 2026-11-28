@@ -666,23 +666,82 @@ def _build_future_band(
 
 def _build_triggered_thresholds(point_features: dict[str, float], quality_flags: list[str]) -> list[dict[str, object]]:
     thresholds: list[dict[str, object]] = []
+
+    def add_threshold(
+        *,
+        flag: str,
+        observed_value: float,
+        threshold: float,
+        unit: str,
+        source: str = "BMS",
+        severity: str = "MEDIUM",
+    ) -> None:
+        thresholds.append(
+            {
+                "flag": flag,
+                "observed_value": round(float(observed_value), 4),
+                "threshold": float(threshold),
+                "unit": unit,
+                "source": source,
+                "severity": severity,
+            }
+        )
+
+    mean_temp = float(point_features.get("mean_probe_temp_c", 0.0) or 0.0)
+    max_current = float(point_features.get("max_totalcurrent_a", 0.0) or 0.0)
+    max_cell_voltage = float(point_features.get("mean_cell_voltage_v", 0.0) or 0.0) + float(
+        point_features.get("voltage_span_v", 0.0) or 0.0
+    )
+    soc_end = float(point_features.get("soc_end", 0.0) or 0.0)
+
+    if mean_temp >= 45.0:
+        add_threshold(
+            flag="overheat",
+            observed_value=mean_temp,
+            threshold=45.0,
+            unit="C",
+            severity="HIGH" if mean_temp >= 60.0 else "MEDIUM",
+        )
+    if max_current >= 80.0:
+        add_threshold(
+            flag="overcurrent",
+            observed_value=max_current,
+            threshold=80.0,
+            unit="A",
+            severity="HIGH" if max_current >= 120.0 else "MEDIUM",
+        )
+    if max_cell_voltage >= 4.25:
+        add_threshold(
+            flag="overvoltage",
+            observed_value=max_cell_voltage,
+            threshold=4.25,
+            unit="V",
+            severity="HIGH",
+        )
+    if soc_end > 100.0:
+        add_threshold(
+            flag="overcharge",
+            observed_value=soc_end,
+            threshold=100.0,
+            unit="%",
+            severity="HIGH" if soc_end >= 105.0 else "MEDIUM",
+        )
+
     for flag in quality_flags:
         if flag == "high_temperature":
-            thresholds.append(
-                {
-                    "flag": flag,
-                    "observed_value": round(point_features.get("mean_probe_temp_c", 0.0), 4),
-                    "threshold": 35.0,
-                    "unit": "C",
-                }
+            add_threshold(
+                flag=flag,
+                observed_value=point_features.get("mean_probe_temp_c", 0.0),
+                threshold=35.0,
+                unit="C",
+                source="quality_flags",
             )
         elif flag == "high_cell_imbalance":
-            thresholds.append(
-                {
-                    "flag": flag,
-                    "observed_value": round(point_features.get("max_cell_imbalance_v", 0.0), 4),
-                    "threshold": 0.05,
-                    "unit": "V",
-                }
+            add_threshold(
+                flag=flag,
+                observed_value=point_features.get("max_cell_imbalance_v", 0.0),
+                threshold=0.05,
+                unit="V",
+                source="quality_flags",
             )
     return thresholds

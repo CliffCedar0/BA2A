@@ -5,7 +5,7 @@ def render_markdown_report(evidence: dict[str, object]) -> str:
     if evidence["status"] != "ok":
         reasons = "\n".join(f"- {reason}" for reason in evidence["insufficiency_reasons"])
         return (
-            "# Battery Audit Report\n\n"
+            "# Retired Battery Audit Decision Card\n\n"
             "## Status\n\n"
             "insufficient evidence\n\n"
             "## Agent Chain\n\n"
@@ -30,13 +30,21 @@ def render_markdown_report(evidence: dict[str, object]) -> str:
     reliability = metrics["reliability_proxy"]
     perception = evidence["agent_chain"]["perception_agent"]
     computation = evidence["agent_chain"]["computation_agent"]["evidence_package"]
+    decision_card = computation.get("decision_card", {})
+    routing_decision = decision_card.get("routing_decision", "further test")
+    recommended_pathway = decision_card.get("recommended_pathway", "controlled_testing_queue")
 
     return (
-        "# Battery Audit Report\n\n"
+        "# Retired Battery Audit Decision Card\n\n"
         "## Agent Chain\n\n"
         "- Perception Agent: standardized protocol-bound SOH, capacity/energy split, uncertainty output\n"
         "- Computation Agent: structured evidence package for downstream audit consumption\n"
         "- Audit Agent: constrained report with evidence traceability and meta-cognitive declarations\n\n"
+        "## Sorting Decision Card\n\n"
+        f"- Routing Decision: `{routing_decision}`\n"
+        f"- Recommended Pathway: `{recommended_pathway}`\n"
+        "- Output Contract: `result + evidence + risk + responsibility boundary`\n"
+        "- Decision Rule: SOH is evidence, not the final audit output\n\n"
         "## Summary\n\n"
         f"- Vehicle ID: `{evidence['vehicle_id']}`\n"
         f"- Segment ID: `{evidence['segment_id']}`\n"

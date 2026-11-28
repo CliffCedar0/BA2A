@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
@@ -14,10 +15,22 @@ A2A_SCRIPT = ROOT / "scripts" / "a2a_vs_standalone.py"
 
 
 def load_a2a_module():
+    env_keys = (
+        "BATTERYCLAW_LLM_BACKEND",
+        "BATTERYCLAW_LLM_MODEL",
+        "OPENAI_API_KEY",
+        "OPENAI_BASE_URL",
+    )
+    previous_env = {key: os.environ.get(key) for key in env_keys}
     spec = spec_from_file_location("a2a_vs_standalone_source_audit_restore", A2A_SCRIPT)
     module = module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
+    for key, value in previous_env.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
     return module
 
 
@@ -245,6 +258,58 @@ def _sample_evidence() -> dict:
     }
 
 
+def _good_reuse_evidence() -> dict:
+    evidence = _sample_evidence()
+    evidence.update(
+        {
+            "capacity_soh": 0.9625,
+            "energy_soh": 0.971,
+            "prediction_interval": [0.941, 0.984],
+            "health_grade": "A",
+            "risk_label": "LOW",
+            "present_state_confidence": "HIGH",
+            "attribution_confidence": "MEDIUM",
+            "prognosis_confidence": "MEDIUM",
+            "aleatoric_uncertainty": 0.006,
+            "epistemic_uncertainty": 0.008,
+            "quality_flags": [],
+            "triggered_thresholds": [],
+            "compliance_gaps": [],
+            "metadata_availability": {
+                "bms_software_version": "v2.1.0",
+                "balancing_state": "available",
+            },
+            "protocol_binding": {
+                "voltage_window": "[3.96, 4.02] V",
+                "reference_temperature_band": "[15, 35] C",
+                "observed_peak_temperature": "26.0 C",
+                "applicability_status": "IN_PROTOCOL",
+            },
+            "audit_admissibility": {
+                "status": "pass",
+                "reasons": [],
+                "evidence_refs": [],
+            },
+        }
+    )
+    evidence["process_credibility"] = {
+        "summary": {
+            "evaluable": True,
+            "overall_score": 0.91,
+            "overall_level": "HIGH",
+            "gating_status": "pass",
+            "bottleneck_stage": "audit",
+            "top_reasons": [],
+            "profile_version": "unit-test-profile",
+        },
+        "triage": {"score": 0.95, "level": "HIGH", "status": "pass", "subscores": {}, "reasons": [], "evidence_refs": []},
+        "perception": {"score": 0.95, "level": "HIGH", "status": "pass", "subscores": {}, "reasons": [], "evidence_refs": []},
+        "computation": {"score": 0.95, "level": "HIGH", "status": "pass", "subscores": {}, "reasons": [], "evidence_refs": []},
+        "audit": {"score": 0.95, "level": "HIGH", "status": "pass", "subscores": {}, "reasons": [], "evidence_refs": []},
+    }
+    return evidence
+
+
 def test_constrained_report_contract_contains_required_sections_and_policy_fields():
     report = _llm_constrained_report(_sample_evidence(), "ok")
 
@@ -252,13 +317,14 @@ def test_constrained_report_contract_contains_required_sections_and_policy_field
         "# Traceable Battery Health Audit Report",
         "## 1. Vehicle and Scope",
         "## 2. Case Status",
-        "## 3. Interpretation Summary",
-        "## 4. SOH Summary",
-        "## 5. Key Conclusions",
-        "## 6. Evidence and Technical Basis",
-        "## 7. Recommended Actions",
-        "## 8. Audit Confidence and Boundaries",
-        "## 9. Detailed Claim Trace",
+        "## 3. Sorting Decision Card",
+        "## 4. Interpretation Summary",
+        "## 5. SOH Summary",
+        "## 6. Key Conclusions",
+        "## 7. Evidence and Technical Basis",
+        "## 8. Recommended Actions",
+        "## 9. Audit Confidence and Boundaries",
+        "## 10. Detailed Claim Trace",
         "## Appendix A: Machine-Readable Evidence Links",
         "## Appendix B: Mechanism-Model Details",
         "## Appendix C: Historical Evidence Window",
@@ -275,6 +341,14 @@ def test_constrained_report_contract_contains_required_sections_and_policy_field
         last_idx = idx
 
     for needle in [
+        "- Routing Decision: `further test`",
+        "- Recommended Pathway: `controlled_testing_queue`",
+        "- Output Contract: `result + evidence + risk + responsibility boundary`",
+        "**Evidence Package Binding**",
+        "- Governance Status: admissibility=`restricted`; credibility=`LOW`; scope boundary=`Partially Out Of Protocol`",
+        "**Primary Rationale**",
+        "**Missing Evidence / Blocking Factors**",
+        "**Required Additional Tests**",
         "### Policy Constraint Evidence",
         "- Policy Source:",
         "- Citation:",
@@ -316,6 +390,114 @@ def test_constrained_report_contract_contains_required_sections_and_policy_field
     assert "Manual review required due to low audit-process credibility." in report
     assert report.count("  - Proxy caution:") == 1
     assert report.count("Policy retrieval metadata is summarized in Appendix E.") == 0
+
+
+def test_constrained_report_uses_retired_battery_decision_card_vocabulary():
+    report = _llm_constrained_report(_sample_evidence(), "ok")
+
+    assert "## 3. Sorting Decision Card" in report
+    assert "- Routing Decision: `further test`" in report
+    assert "- Output Contract: `result + evidence + risk + responsibility boundary`" in report
+    assert "**Evidence Package Binding**" in report
+    assert "**Evidence Type Labels**" in report
+    assert "`decision_card.routing_decision`" in report
+    assert "`capacity_soh`: `derived proxy`" in report
+    assert "SOH is treated as evidence, not as the final audit output." in report
+    assert "Qualification Decision:" not in report
+    assert "Direct Second-Life Use" not in report
+
+
+def test_reuse_requires_safety_pass_and_high_confidence_evidence():
+    report = _llm_constrained_report(_good_reuse_evidence(), "ok")
+
+    assert "- Safety Gate: `pass`" in report
+    assert "- Routing Decision: `high-confidence reuse`" in report
+    assert "No safety blockers were detected before reuse routing." in report
+
+
+def test_medium_risk_reuse_is_routed_as_conditional_reuse():
+    evidence = _good_reuse_evidence()
+    evidence.update(
+        {
+            "health_grade": "B",
+            "risk_label": "MEDIUM",
+            "capacity_soh": 0.883,
+            "energy_soh": 0.891,
+            "prediction_interval": [0.861, 0.905],
+        }
+    )
+
+    report = _llm_constrained_report(evidence, "ok")
+
+    assert "- Safety Gate: `pass`" in report
+    assert "- Routing Decision: `conditional reuse`" in report
+    assert "- Routing Decision: `high-confidence reuse`" not in report
+
+
+def test_safety_gate_intercepts_before_reuse_and_routes_critical_events_to_recycle():
+    evidence = _good_reuse_evidence()
+    evidence["safety_events"] = [
+        {
+            "event_type": "thermal_runaway",
+            "severity": "HIGH",
+            "event_count": 1,
+            "evidence_ref": "safety_events[0]",
+            "description": "Thermal runaway marker observed in BMS history.",
+        }
+    ]
+
+    report = _llm_constrained_report(evidence, "ok")
+
+    assert "- Safety Gate: `critical`" in report
+    assert "- Routing Decision: `recycle`" in report
+    assert "Safety gate has priority over SOH and reuse scoring." in report
+    assert "thermal_runaway" in report
+    assert "- Routing Decision: `high-confidence reuse`" not in report
+    assert "- Routing Decision: `conditional reuse`" not in report
+
+
+def test_safety_gate_blocks_reuse_for_overcurrent_pending_further_test():
+    evidence = _good_reuse_evidence()
+    evidence["triggered_thresholds"] = [
+        {
+            "flag": "overcurrent",
+            "observed_value": 92.0,
+            "threshold": 80.0,
+            "unit": "A",
+            "source": "BMS",
+        }
+    ]
+
+    report = _llm_constrained_report(evidence, "ok")
+
+    assert "- Safety Gate: `intercept`" in report
+    assert "- Routing Decision: `further test`" in report
+    assert "overcurrent" in report
+    assert "- Routing Decision: `high-confidence reuse`" not in report
+    assert "- Routing Decision: `conditional reuse`" not in report
+
+
+def test_blocked_audit_routes_to_audit_failed_not_further_testing():
+    evidence = _good_reuse_evidence()
+    evidence["audit_admissibility"] = {
+        "status": "block",
+        "reasons": ["triage_gate_blocked"],
+        "evidence_refs": ["triage_gate.details"],
+    }
+    evidence["process_credibility"]["summary"] = {
+        **evidence["process_credibility"]["summary"],
+        "evaluable": False,
+        "overall_score": None,
+        "overall_level": "NOT_EVALUABLE",
+        "gating_status": "block",
+        "top_reasons": ["triage_gate_blocked"],
+    }
+
+    report = _llm_constrained_report(evidence, "insufficient_evidence")
+
+    assert "- Routing Decision: `audit failed`" in report
+    assert "Audit blocked due to inadmissible evidence." in report
+    assert "- Routing Decision: `further test`" not in report
 
 
 def test_constrained_report_falls_back_to_non_empty_policy_accessed_and_flags_proxy_caution():

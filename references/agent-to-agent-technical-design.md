@@ -1,8 +1,8 @@
-# Agent-to-Agent 电池 SOH 审计系统技术文档
+# SABER 退役电池智能审计系统技术文档
 
 ## 1. 文档目的
 
-本文档定义一个面向生命周期披露的电池健康状态（SOH）评估与审计系统。系统采用 `Agent-to-Agent (A2A)` 串联架构，而不是让一个单体模型从原始遥测数据直接生成最终结论。整个链路由三个专职 Agent 组成：
+本文档定义一个面向**碎片化证据条件下退役电池快速筛查与智能审计**的 `Agent-to-Agent (A2A)` 审计系统。系统不是让一个单体模型从原始遥测数据直接生成 SOH 数值或简单分类，而是把退役电池审计流程拆解为三个专职 Agent：
 
 1. `Perception Agent`
 2. `Computation Agent`
@@ -12,17 +12,17 @@
 
 - 可比较的标准化 SOH
 - 可被下游流程消费的结构化证据包
-- 可披露、可追溯、可声明边界的审计报告
+- 可追溯、可声明边界、面向行动的五级分选决策卡（`high-confidence reuse` / `conditional reuse` / `further test` / `recycle` / `audit failed`）
 
 ## 2. 问题定义
 
-当前车载或模型驱动的 SOH 工作流主要存在三类断层。
+当前退役电池评估研究主要存在三类断层。
 
-- `RQ1`：BMS 输出通常是单维度、无协议绑定、无不确定性量化的 SOH 点估计，因此跨车辆、跨工况的结果不可直接比较。
-- `RQ2`：现有诊断模型虽然能输出残差、风险指标和机制相关特征，但这些结果通常停留在模型内部，缺乏标准字段、分解不确定性和数据质量信息，因此无法被审计流程稳定消费。
-- `RQ3`：现有方法通常止步于预测值和误差指标，缺乏带证据溯源、元认知声明和拒答机制的披露级报告；如果直接让 LLM 自由生成，又会引入 fabricated reasoning 和 hallucination 风险。
+- `RQ1`：BMS 输出通常是单维度、无协议绑定、无不确定性量化的 SOH 点估计，因此跨车辆、跨工况的结果不可直接比较，快速筛查风险高。
+- `RQ2`：现有诊断模型虽然能输出残差、风险指标和机制相关特征，但这些结果通常停留在模型内部，缺乏标准字段、分解不确定性和数据质量信息，因此无法被审计流程稳定消费，也难以形成面向行动的分选判断。
+- `RQ3`：现有方法通常止步于预测值和误差指标，缺乏带证据溯源、元认知声明、拒答机制和后续动作建议的审计级报告；如果直接让 LLM 自由生成，又会引入 fabricated reasoning 和 hallucination 风险。
 
-在澳大利亚 EV 信息共享与第三方访问逐步扩大的政策背景下，SOH 系统不能只追求预测精度，还必须满足可比较、可审计、可解释和可操作使用四个要求。
+在退役电池筛查与再利用决策场景下，系统不能只追求预测精度，还必须满足可比较、可审计、可行动和可操作防御四个要求。
 
 ## 3. 设计原则
 
@@ -32,10 +32,12 @@
 - `契约优先`：阶段之间传递 schema 约束的 JSON 或 Markdown，而不是松散 prompt 文本。
 - `先证据后叙事`：报告层不能绕过证据层直接讲故事。
 - `能力边界显式化`：证据不足时必须降级为受约束拒答，而不是生成模糊但看似合理的结论。
+- `安全优先`：安全门控先于 SOH、置信度和 reuse 评分；过热、过充、热失控、过压、过流必须先拦截，未通过安全门不允许直接 reuse。
 - `算法可插拔`：底层模型可以替换，但上层 evidence schema 必须保持稳定。
 - `追溯内生化`：证据引用、适用边界和元认知声明是产物结构的一部分，不是事后补注。
+- `先判断再处置`：审计输出必须落到分流建议、缺失项披露和补测动作，而不是停留在解释型 prose。
 
-因此，本系统的核心约束不只是 prompt engineering，而是嵌入在整个 Agent-to-Agent 数据流中的结构性约束：感知层解决不可比，计算层解决不透明，审计层解决不可披露。
+因此，本系统的核心约束不只是 prompt engineering，而是嵌入在整个 Agent-to-Agent 数据流中的结构性约束：感知层解决不可比，计算层解决不透明，审计层解决分选决策可审计性。
 
 ## 4. 参考对齐
 
@@ -103,7 +105,7 @@ flowchart LR
     P --> S["standardized_soh.json"]
     S --> C["Computation Agent<br/>RQ2: 结构化证据包"]
     C --> E["evidence_package.json"]
-    E --> D["Audit Decision Agent<br/>RQ3: 披露级受约束报告"]
+    E --> D["Audit Decision Agent<br/>RQ3: qualification + risk-to-action 审计"]
     D --> R["audit_report.md / audit_metrics.json"]
 ```
 
@@ -334,7 +336,7 @@ Computation Agent 输出 `evidence_package.json`。
 
 ### 目标
 
-Audit Decision Agent 直接回答 `RQ3`。它把 schema 约束的证据包转化为面向披露的审计报告，同时抑制 unsupported reasoning，强制要求证据绑定、置信声明和超出能力范围声明。
+Audit Decision Agent 直接回答 `RQ3`。它把 schema 约束的证据包转化为一个面向资格审查、面向行动的审计报告，同时抑制 unsupported reasoning，强制要求证据绑定、置信声明、超出能力范围声明和确定性的分流输出。
 
 ### 输入
 
@@ -344,11 +346,12 @@ Audit Decision Agent 直接回答 `RQ3`。它把 schema 约束的证据包转化
 
 ### 核心功能
 
-1. 受约束报告生成
+1. 受约束资格审查报告生成
 2. claim-to-evidence 绑定
 3. 元认知声明
 4. 证据不足时拒答
 5. constrained vs unconstrained 对比
+6. 确定性的分流与补测动作生成
 
 ### 输出工件
 
@@ -358,13 +361,14 @@ Audit Decision Agent 直接回答 `RQ3`。它把 schema 约束的证据包转化
 
 ### 报告约束
 
-最终报告中的每条结论都应包含：
+最终资格审查报告中的每条结论都应包含：
 
 - 结论句
 - 至少一个 evidence reference
 - 置信标签
 - 适用边界说明
 - 在无法判断时输出 `out_of_scope` 声明
+- 明确的分流结果或补测动作
 
 ### Claim Trace 示例
 
@@ -384,7 +388,7 @@ Audit Decision Agent 直接回答 `RQ3`。它把 schema 约束的证据包转化
 
 ### 设计意义
 
-生产路径中，Audit Agent 不允许直接读取原始时间序列。它只能消费证据包，而不能绕过中间层重新解释原始数据。这样可以从架构层防止报告层脱离证据自由发挥。
+生产路径中，Audit Agent 不允许直接读取原始时间序列。它只能消费证据包，而不能绕过中间层重新解释原始数据。这样可以从架构层防止报告层脱离证据自由发挥，并把最终资格审查判断绑定到可追溯证据。
 
 ## 10. 研究问题映射
 
@@ -392,7 +396,7 @@ Audit Decision Agent 直接回答 `RQ3`。它把 schema 约束的证据包转化
 | --- | --- | --- | --- | --- |
 | `RQ1` | 无协议绑定、单维度、无不确定性的 SOH | Perception Agent | `standardized_soh.json` | 可比较、完整、可信的 SOH |
 | `RQ2` | 模型输出不透明、下游流程无法消费 | Computation Agent | `evidence_package.json` | 字段完整、可解释、可审计的证据 |
-| `RQ3` | 没有披露级报告且 LLM 自由生成会幻觉 | Audit Decision Agent | 受约束审计报告 | 可追溯、带置信声明的报告 |
+| `RQ3` | 没有资格审查级报告且 LLM 自由生成会幻觉 | Audit Decision Agent | 受约束资格审查报告 | 可追溯、面向行动、受治理的报告 |
 
 ## 11. 实验设计
 
@@ -672,19 +676,19 @@ Audit Decision Agent 直接回答 `RQ3`。它把 schema 约束的证据包转化
 
 本系统的贡献可以分为三层。
 
-- `方法贡献`：把单点 SOH 输出升级为协议绑定、双维度、带不确定性的 SOH 表征。
-- `系统贡献`：提出一个 contract-first 的 Agent-to-Agent 电池审计链。
-- `报告贡献`：证明 evidence-grounded constrained reporting 在审计任务中优于 unconstrained LLM generation。
+- `Contribution 1`：提出一个面向退役电池快速筛查与智能审计的 agent-based audit framework，在有限测试与碎片化证据条件下整合状态评估、证据组织与治理输出。
+- `Contribution 2`：提出一个 `result + evidence + risk + responsibility boundary` 的结构化审计层，使输出从“SOH 数值/简单分类”提升为“可执行的五级分选决策卡”，包括 `high-confidence reuse` / `conditional reuse` / `further test` / `recycle` / `audit failed`、风险点、缺失项和补测动作。
+- `Contribution 3`：证明该框架在跨域偏移与证据不完整条件下仍可通过 admissibility 与 credibility 实现保守治理，并进一步讨论其 workflow-level 经济意义。
 
 ## 17. 总结
 
-本设计的创新点，不是简单地把一个 LLM 接在电池诊断模型后面，而是把生命周期披露问题拆成三个技术责任清晰、契约明确的 Agent：
+本设计的创新点，不是简单地把一个 LLM 接在电池诊断模型后面，而是把退役电池审计分选问题拆成三个技术责任清晰、契约明确的 Agent：
 
 - `Perception Agent` 负责把“测到了什么”标准化
 - `Computation Agent` 负责把“证据是什么”标准化
-- `Audit Decision Agent` 负责把“最终能说什么”标准化
+- `Audit Decision Agent` 负责把“最终能说什么、下一步该做什么”标准化
 
-因此，这个系统应被理解为一个 `A2A evidence pipeline`，而不是“一个 SOH 模型外加一个报告包装器”。
+因此，这个系统应被理解为一个 `SABER retired-battery audit framework`，而不是“一个 SOH 模型外加一个报告包装器”。
 
 ## 18. 参考链接
 

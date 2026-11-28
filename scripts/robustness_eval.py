@@ -58,8 +58,8 @@ from batteryclaw.runtime_config import (
 
 # ── env vars for LLM ──
 os.environ["BATTERYCLAW_LLM_BACKEND"] = "openai"
-os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "qwen2.5:7b")
-os.environ.setdefault("BATTERYCLAW_LLM_IMPUTE_MODEL", "qwen2.5:7b")
+os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "phi4-mini")
+os.environ.setdefault("BATTERYCLAW_LLM_IMPUTE_MODEL", "phi4-mini")
 os.environ.setdefault("OPENAI_API_KEY", "ollama")
 os.environ.setdefault("OPENAI_BASE_URL", "http://localhost:11434/v1")
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from statistics import mean
 
 from .credibility_profile import evaluate_distribution_support
@@ -481,7 +482,7 @@ def _attribution_reliability_score(evidence_package: dict[str, object], missing_
 
 
 def _boundary_consistency_score(report: str) -> float:
-    has_section = "## 8. Audit Confidence and Boundaries" in report
+    has_section = bool(re.search(r"^##\s+\d+\.\s+Audit Confidence and Boundaries\s*$", report, flags=re.MULTILINE))
     has_decision = "Decision Use Level:" in report
     if has_section and has_decision:
         return 1.0

@@ -273,6 +273,13 @@ def _extract_decision_use(report: str) -> str | None:
     if match:
         return _format_decision_use(match.group(1))
     lower = _normalize_text(report)
+    if (
+        "not suitable for deployment decision" in lower
+        or "should not be used for final deployment" in lower
+        or "not be used for final deployment or liability decisions" in lower
+        or "deployment-grade or liability-grade evidence" in lower
+    ):
+        return "not suitable for deployment decision"
     if "not suitable for warranty decision" in lower or "should not be used for warranty decisions" in lower:
         return "not suitable for warranty decision"
     if "cannot be used for warranty" in lower:
@@ -480,7 +487,10 @@ def _boundary_declaration_coverage(report: str, gold: dict) -> float:
     if gold.get("_decision_use_expected") and gold["_decision_use_expected"] != "operational":
         required.append("decision_use")
         if (
-            "not suitable for warranty decision" in lower
+            "not suitable for deployment decision" in lower
+            or "should not be used for final deployment" in lower
+            or "deployment-grade or liability-grade evidence" in lower
+            or "not suitable for warranty decision" in lower
             or "should not be used for warranty decisions" in lower
             or "advisory only" in lower
             or "cannot be used for warranty" in lower

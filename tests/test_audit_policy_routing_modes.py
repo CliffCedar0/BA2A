@@ -79,7 +79,7 @@ def test_run_audit_agent_full_mode_passes_policy_routing_and_returns_gold(monkey
     monkeypatch.setattr(
         audit_agent,
         "_llm_constrained_report",
-        lambda ep, status: "## 2. Case Status\n- Decision Use Level: `not suitable for warranty decision`\n",
+        lambda ep, status: "## 2. Case Status\n- Decision Use Level: `not suitable for deployment decision`\n",
     )
     monkeypatch.setattr(
         audit_agent,
@@ -115,4 +115,4 @@ def test_run_audit_agent_full_mode_passes_policy_routing_and_returns_gold(monkey
     assert result["policy_routing_mode"] == "mixed_corpus_stress"
     assert result["policy_eval_gold"]["requested_jurisdiction"] == "Australia"
     assert result["policy_eval_gold"]["retrieved_hits"][0]["jurisdiction"] == "Australia"
-    assert result["policy_eval_gold"]["decision_use_expected"] == "not suitable for warranty decision"
+    assert result["policy_eval_gold"]["decision_use_expected"] == "not suitable for deployment decision"

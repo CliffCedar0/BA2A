@@ -54,7 +54,7 @@ from batteryclaw.robustness import inject_missingness
 
 
 os.environ["BATTERYCLAW_LLM_BACKEND"] = "openai"
-os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "qwen2.5:7b")
+os.environ.setdefault("BATTERYCLAW_LLM_MODEL", "phi4-mini")
 os.environ.setdefault("OPENAI_API_KEY", "ollama")
 os.environ.setdefault("OPENAI_BASE_URL", "http://localhost:11434/v1")
 
@@ -80,7 +80,7 @@ def parse_args() -> argparse.Namespace:
         "--output-dir",
         default=str(RESULTS_ROOT / f"{time.strftime('%Y%m%d')}_policy_multijurisdiction_rerun"),
     )
-    parser.add_argument("--llm-model", default=os.environ.get("BATTERYCLAW_LLM_MODEL", "qwen2.5:7b"))
+    parser.add_argument("--llm-model", default=os.environ.get("BATTERYCLAW_LLM_MODEL", "phi4-mini"))
     parser.add_argument("--n", type=int, default=1000)
     parser.add_argument("--source-policy-audits", type=int, default=3)
     parser.add_argument("--robust-policy-audits", type=int, default=1)

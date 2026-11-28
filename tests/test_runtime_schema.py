@@ -38,6 +38,7 @@ def test_runtime_effective_evidence_package_keeps_formal_schema_fields(tmp_path:
         "compliance_gaps",
         "audit_admissibility",
         "process_credibility",
+        "decision_card",
     ):
         assert key in effective
 
@@ -54,6 +55,18 @@ def test_runtime_effective_evidence_package_keeps_formal_schema_fields(tmp_path:
     assert "perception" in effective["process_credibility"]
     assert "computation" in effective["process_credibility"]
     assert "audit" in effective["process_credibility"]
+    assert effective["decision_card"]["routing_decision"] in {
+        "high-confidence reuse",
+        "conditional reuse",
+        "further test",
+        "recycle",
+        "audit failed",
+    }
+    assert effective["decision_card"]["safety_gate"]["status"] in {"pass", "intercept", "critical"}
+    assert effective["decision_card"]["output_contract"] == "result + evidence + risk + responsibility boundary"
+    assert {
+        binding["evidence_type"] for binding in effective["decision_card"]["evidence_type_bindings"]
+    } >= {"direct_measurement", "derived_proxy"}
 
 
 def test_runtime_manifest_row_keeps_core_export_fields(tmp_path: Path):

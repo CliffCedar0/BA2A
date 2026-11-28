@@ -1,8 +1,8 @@
-# Agent-to-Agent Battery SOH Audit System Technical Design
+# SABER Retired-Battery Audit System Technical Design
 
 ## 1. Purpose
 
-This document defines a disclosure-oriented battery state-of-health (SOH) assessment and audit system based on an `Agent-to-Agent (A2A)` pipeline. The system is not designed as a monolithic model that takes raw telemetry and directly outputs a final report. Instead, it decomposes the workflow into three specialized agents:
+This document defines an `Agent-to-Agent (A2A)` audit system for **retired-battery screening and intelligent audit under fragmented evidence**. The system is not designed as a monolithic model that takes raw telemetry and directly outputs a SOH number or a simple health class. Instead, it decomposes the audit workflow into three specialized agents:
 
 1. `Perception Agent`
 2. `Computation Agent`
@@ -12,17 +12,17 @@ The output of agent `N` is the only formal input of agent `N+1`. The goal is to 
 
 - standardized and comparable SOH estimates
 - structured evidence packages consumable by downstream processes
-- disclosure-ready, evidence-traceable audit reports
+- evidence-traceable, action-oriented five-tier sorting decision cards (`high-confidence reuse` / `conditional reuse` / `further test` / `recycle` / `audit failed`)
 
 ## 2. Problem Statement
 
-Current battery-health workflows break at three distinct layers.
+Current retired-battery evaluation workflows break at three distinct layers.
 
-- `RQ1`: BMS-reported SOH is typically a single-dimensional point estimate without protocol binding or uncertainty quantification, making cross-vehicle comparison weak and operational decisions risky.
-- `RQ2`: Existing diagnostic models may produce residuals, risk indicators, and mechanism-related features, but these outputs usually remain opaque and are not exposed through a structured evidence interface with standard fields, decomposed uncertainty, and data-quality indicators.
-- `RQ3`: Existing methods rarely produce disclosure-ready reports with provenance, confidence labeling, explicit applicability boundaries, and refusal behavior; unconstrained LLM generation further introduces fabricated reasoning and hallucination risk.
+- `RQ1`: BMS-reported SOH is typically a single-dimensional point estimate without protocol binding or uncertainty quantification, making cross-vehicle comparison weak and rapid retired-battery screening risky.
+- `RQ2`: Existing diagnostic models may produce residuals, risk indicators, and mechanism-related features, but these outputs usually remain opaque and are not exposed through a structured evidence interface with standard fields, decomposed uncertainty, and data-quality indicators that support actionable sorting decisions.
+- `RQ3`: Existing methods rarely produce audit-ready outputs with provenance, confidence labeling, explicit applicability boundaries, conservative refusal behavior, and follow-up actions; unconstrained LLM generation further introduces fabricated reasoning and hallucination risk.
 
-In the Australian EV information-sharing context, a disclosure-grade SOH system must be not only accurate, but also comparable, auditable, interpretable, and operationally defensible.
+In a second-life screening context, the system must be not only accurate, but also comparable, auditable, action-oriented, and operationally defensible.
 
 ## 3. Design Principles
 
@@ -32,10 +32,12 @@ The system follows the principles below.
 - `Contract-first exchange`: inter-agent communication uses schema-bound JSON or Markdown rather than informal prompt text.
 - `Evidence before narrative`: the reporting layer is not allowed to bypass the evidence layer.
 - `Explicit capability boundaries`: insufficient evidence must trigger constrained downgrade or refusal rather than soft speculation.
+- `Safety first`: safety gating precedes SOH, confidence, and reuse scoring; overheat, overcharge, thermal-runaway, overvoltage, and overcurrent indicators must intercept the battery before any reuse decision.
 - `Algorithm pluggability`: the evidence schema remains stable even if the underlying SOH estimator changes.
 - `Traceability by construction`: provenance, applicability boundaries, and meta-cognitive declarations are part of the artifact design.
+- `Action after judgment`: the audit layer should terminate in routing and next-step recommendations rather than explanation-only prose.
 
-The key constraint is therefore embedded in the dataflow itself, not merely in prompts. The Perception Agent solves incomparability, the Computation Agent solves opacity, and the Audit Decision Agent solves reportability.
+The key constraint is therefore embedded in the dataflow itself, not merely in prompts. The Perception Agent solves incomparability, the Computation Agent solves opacity, and the Audit Decision Agent solves auditable sorting.
 
 ## 4. Reference Alignment
 
@@ -103,7 +105,7 @@ flowchart LR
     P --> S["standardized_soh.json"]
     S --> C["Computation Agent<br/>RQ2: structured evidence package"]
     C --> E["evidence_package.json"]
-    E --> D["Audit Decision Agent<br/>RQ3: disclosure-ready constrained report"]
+    E --> D["Audit Decision Agent<br/>RQ3: qualification + risk-to-action audit"]
     D --> R["audit_report.md / audit_metrics.json"]
 ```
 
@@ -334,7 +336,7 @@ This layer solves the downstream-consumption problem. The Audit Agent should not
 
 ### Objective
 
-The Audit Decision Agent answers `RQ3`. It converts schema-bound evidence into a disclosure-oriented report while suppressing unsupported reasoning and enforcing provenance, confidence labels, and explicit out-of-scope declarations.
+The Audit Decision Agent answers `RQ3`. It converts schema-bound evidence into a qualification-centered, action-oriented report while suppressing unsupported reasoning and enforcing provenance, confidence labels, explicit out-of-scope declarations, and deterministic routing outputs.
 
 ### Input
 
@@ -344,11 +346,12 @@ The Audit Decision Agent answers `RQ3`. It converts schema-bound evidence into a
 
 ### Core Functions
 
-1. constrained report generation
+1. constrained qualification report generation
 2. claim-to-evidence binding
 3. meta-cognitive declaration
 4. refusal under insufficient evidence
 5. constrained vs unconstrained comparison
+6. deterministic qualification and next-step routing
 
 ### Output Artifacts
 
@@ -358,13 +361,14 @@ The Audit Decision Agent answers `RQ3`. It converts schema-bound evidence into a
 
 ### Report Constraints
 
-Every report claim should include:
+Every qualification report should include:
 
 - a conclusion sentence
 - at least one evidence reference
 - a confidence label
 - an applicability-boundary statement when relevant
 - an explicit `out_of_scope` declaration when evidence is insufficient
+- a deterministic routing output or further-testing action
 
 ### Example Claim Trace
 
@@ -384,7 +388,7 @@ Every report claim should include:
 
 ### Why This Matters
 
-In the production path, the Audit Agent must not read raw time-series data directly. It is only allowed to consume structured evidence. This prevents the reporting layer from drifting away from the evidence layer.
+In the production path, the Audit Agent must not read raw time-series data directly. It is only allowed to consume structured evidence. This prevents the reporting layer from drifting away from the evidence layer, and it keeps qualification decisions tied to auditable evidence rather than free-form narrative.
 
 ## 10. Research Question Mapping
 
@@ -392,7 +396,7 @@ In the production path, the Audit Agent must not read raw time-series data direc
 | --- | --- | --- | --- | --- |
 | `RQ1` | protocol-free, single-dimensional, uncertainty-free SOH | Perception Agent | `standardized_soh.json` | comparable, complete, trustworthy SOH |
 | `RQ2` | opaque outputs that downstream audit workflows cannot consume | Computation Agent | `evidence_package.json` | complete, explainable, auditable evidence |
-| `RQ3` | no disclosure-ready reports and hallucination-prone unconstrained generation | Audit Decision Agent | constrained audit report | traceable, confidence-aware reporting |
+| `RQ3` | no qualification-ready reports and hallucination-prone unconstrained generation | Audit Decision Agent | constrained qualification report | traceable, action-oriented, conservatively governed reporting |
 
 ## 11. Experimental Design
 
@@ -670,21 +674,22 @@ To preserve the research logic, the runtime should enforce the following constra
 
 ## 16. Expected Contributions
 
-The system should now be framed around two linked contributions rather than three disconnected layers.
+The system should now be framed around three linked contributions.
 
-- `Contribution 1`: an evidence-traceable A2A LLM audit workflow for battery health assessment, in which the audit stage consumes structured evidence rather than raw telemetry.
-- `Contribution 2`: a transferable audit framework that reuses the same evidence interface and audit core across battery domains, while degrading conservatively through admissibility screening and conditional process credibility under distribution shift.
+- `Contribution 1`: an agent-based audit framework for retired-battery rapid screening and intelligent audit, in which the audit stage consumes structured evidence rather than raw telemetry.
+- `Contribution 2`: a `result + evidence + risk + responsibility boundary` audit layer that upgrades the output from SOH-only prediction or simple classification to actionable five-tier decision cards (`high-confidence reuse` / `conditional reuse` / `further test` / `recycle` / `audit failed`), missing-evidence disclosure, and required follow-up actions.
+- `Contribution 3`: a transferable audit framework that reuses the same evidence interface and audit core across battery domains, while degrading conservatively through admissibility screening and conditional process credibility under distribution shift; workflow-level economic implications are discussed as a downstream systems implication.
 
 ## 17. Summary
 
-The novelty of this design is not simply attaching an LLM to a battery diagnostic model. The novelty lies in turning battery-health reporting into a reusable audit workflow with explicit handoff contracts and shift-aware governance:
+The novelty of this design is not simply attaching an LLM to a battery diagnostic model. The novelty lies in turning retired-battery sorting into a reusable audit workflow with explicit handoff contracts, deterministic routing logic, and shift-aware governance:
 
 - the `Perception Agent` standardizes what is measured
 - the `Computation Agent` standardizes what counts as evidence
-- the `Audit Decision Agent` standardizes what can ultimately be claimed
+- the `Audit Decision Agent` standardizes what can ultimately be claimed and what action should follow
 - the admissibility and conditional-credibility layers prevent distribution-shifted or incomplete evidence from being misrepresented as trustworthy audit output
 
-The system should therefore be understood as a `transferable A2A audit framework`, not as a single SOH model with a reporting wrapper.
+The system should therefore be understood as a `transferable SABER retired-battery audit framework`, not as a single SOH model with a reporting wrapper.
 
 ## 18. References
 
