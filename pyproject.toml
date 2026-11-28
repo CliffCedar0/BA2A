@@ -11,8 +11,20 @@ requires-python = ">=3.10"
 dependencies = ["pandas>=2.0", "scikit-learn>=1.3", "streamlit>=1.37.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.4"]
+dev = ["pytest>=7.4", "jsonschema>=4.18"]
 dl = ["torch>=2.0"]
+qlora = [
+    "transformers>=4.51",
+    "peft",
+    "accelerate",
+    "bitsandbytes",
+    "safetensors",
+    "jsonschema",
+    "fastapi",
+    "uvicorn",
+    "openai",
+    "joblib",
+]
 
 [project.scripts]
 batteryclaw = "batteryclaw.cli:main"

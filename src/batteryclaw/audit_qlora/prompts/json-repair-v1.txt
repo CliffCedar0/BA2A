@@ -1,0 +1,10 @@
+json-repair-v1
+
+Your previous response was not valid JSON.
+Parser error:
+{parser_error}
+
+Invalid candidate:
+{invalid_candidate}
+
+Return only a corrected JSON object using the unchanged teacher request.

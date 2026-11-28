@@ -91,6 +91,7 @@ def test_run_audit_agent_path_a_only_skips_constrained(monkeypatch: pytest.Monke
 
 def test_run_comparison_arm_exports_arm_specific_reports_and_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     module = load_runner_module()
+    monkeypatch.setenv("BATTERYCLAW_LLM_BACKEND", "openai")
 
     def fake_run_audit_agent_runtime(ep, *, vehicle_id, **kwargs):
         return AuditAgentOutput(

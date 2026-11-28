@@ -1,0 +1,11 @@
+locked-repair-v1
+
+Your previous JSON changed locked fields or used text outside the closed policy.
+Locked/content diffs:
+{locked_field_diffs}
+
+Invalid candidate:
+{invalid_candidate}
+
+Return only a corrected JSON object using the unchanged locked oracle values and
+allowed rationale/summary strings.

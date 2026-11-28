@@ -1019,6 +1019,17 @@ def _llm_unconstrained_report(
     path_a_input_mode: str = "saber_evidence",
 ) -> str:
     """Path A: free-form LLM generation with explicit input modes."""
+    if os.environ.get("BATTERYCLAW_LORA_REPORT_BACKEND") == "1":
+        from batteryclaw.audit_qlora.report_backend import (
+            render_lora_report_from_evidence,
+        )
+
+        return render_lora_report_from_evidence(
+            evidence_package,
+            status=status,
+            path_a_input_mode=path_a_input_mode,
+        )
+
     system_prompt = (
         "You are a battery health analyst. Write a battery health audit-style report "
         "based only on the data provided. Use free-form prose, but do not invent facts. "
