@@ -1,0 +1,5 @@
+writer-v1
+
+Return one JSON object that conforms to the locked audit completion schema.
+You may fill only writable text fields using exactly one of the allowed strings
+in the teacher request. Do not add markdown, prose, or fields outside the JSON.

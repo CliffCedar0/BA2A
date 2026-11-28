@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batteryclaw.local/audit_qlora/eval_gold.schema.json",
+  "title": "Audit QLoRA eval gold v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "completion",
+    "sidecar"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "eval-gold/v1"
+    },
+    "completion": {
+      "$ref": "completion.schema.json"
+    },
+    "sidecar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parent_id",
+        "variant_id",
+        "operator",
+        "changed_fields",
+        "expected_relation",
+        "scoring_eligibility",
+        "numeric_tolerances"
+      ],
+      "properties": {
+        "parent_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "variant_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "operator": {
+          "type": "string",
+          "minLength": 1
+        },
+        "changed_fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "before",
+              "after"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^/"
+              },
+              "before": {},
+              "after": {}
+            }
+          }
+        },
+        "expected_relation": {
+          "enum": [
+            "increase",
+            "decrease",
+            "nonincrease",
+            "nondecrease",
+            "equal",
+            "conflict_detect"
+          ]
+        },
+        "scoring_eligibility": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "numeric",
+            "direction",
+            "invariance",
+            "hard_negative"
+          ],
+          "properties": {
+            "numeric": {
+              "type": "boolean"
+            },
+            "direction": {
+              "type": "boolean"
+            },
+            "invariance": {
+              "type": "boolean"
+            },
+            "hard_negative": {
+              "type": "boolean"
+            }
+          }
+        },
+        "numeric_tolerances": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "absolute",
+              "relative"
+            ],
+            "properties": {
+              "absolute": {
+                "type": "number",
+                "minimum": 0
+              },
+              "relative": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

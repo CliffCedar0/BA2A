@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batteryclaw.local/audit_qlora/teacher_request.schema.json",
+  "title": "Audit QLoRA teacher request v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "student_input",
+    "locked_oracle",
+    "writable_json_pointers",
+    "teacher_prompt_version",
+    "teacher_language_version",
+    "allowed_rationales",
+    "allowed_summaries",
+    "repair_state"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "teacher-request/v1"
+    },
+    "student_input": {
+      "$ref": "student_input.schema.json"
+    },
+    "locked_oracle": {
+      "$ref": "completion.schema.json"
+    },
+    "writable_json_pointers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(/([^/~]|~0|~1)*)*$"
+      },
+      "uniqueItems": true
+    },
+    "teacher_prompt_version": {
+      "enum": [
+        "writer-v1",
+        "json-repair-v1",
+        "locked-repair-v1"
+      ]
+    },
+    "teacher_language_version": {
+      "const": "teacher-language/v1"
+    },
+    "allowed_rationales": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^(Evidence .+ supports claim .+\\.|Evidence .+ does not support claim .+\\.|Evidence .+ conflicts with claim .+\\.|Available evidence .+ does not resolve claim .+\\.|Recorded /.+ is .+\\.)$"
+        },
+        "minItems": 1,
+        "uniqueItems": true
+      }
+    },
+    "allowed_summaries": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^Audit risk: (low|medium|high|critical)\\. Supported: .+\\. Other findings: .+\\. Missing evidence: .+\\.$"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "repair_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "attempt",
+        "parser_error",
+        "invalid_candidate",
+        "locked_field_diffs"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "initial",
+            "json_syntax",
+            "locked_fields"
+          ]
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "parser_error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "invalid_candidate": {
+          "type": [
+            "object",
+            "string",
+            "null"
+          ]
+        },
+        "locked_field_diffs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

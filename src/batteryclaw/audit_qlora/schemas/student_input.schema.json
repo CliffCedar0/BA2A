@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batteryclaw.local/audit_qlora/student_input.schema.json",
+  "title": "Audit QLoRA student input v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "case_id",
+    "case_metadata",
+    "visible_evidence",
+    "visible_claims",
+    "derived_flags",
+    "raw_presence_bitmap",
+    "audit_instruction"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "student-input/v1"
+    },
+    "case_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "case_metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parent_id",
+        "variant_id",
+        "vehicle_id",
+        "split"
+      ],
+      "properties": {
+        "parent_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "variant_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "vehicle_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "split": {
+          "enum": [
+            "train",
+            "validation",
+            "test",
+            "liu_vin93"
+          ]
+        }
+      }
+    },
+    "visible_evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "evidence_id",
+          "field_path",
+          "label",
+          "value",
+          "unit"
+        ],
+        "properties": {
+          "evidence_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "field_path": {
+            "type": "string",
+            "pattern": "^/"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "type": [
+              "number",
+              "string",
+              "boolean",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "visible_claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "claim_id",
+          "text"
+        ],
+        "properties": {
+          "claim_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "derived_flags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "flag_id",
+          "name",
+          "value",
+          "provenance"
+        ],
+        "properties": {
+          "flag_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "type": [
+              "boolean",
+              "number",
+              "string",
+              "null"
+            ]
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^/"
+            },
+            "uniqueItems": true
+          }
+        }
+      }
+    },
+    "raw_presence_bitmap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "present",
+          "is_null"
+        ],
+        "properties": {
+          "present": {
+            "type": "boolean"
+          },
+          "is_null": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "audit_instruction": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

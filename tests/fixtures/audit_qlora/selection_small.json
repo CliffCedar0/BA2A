@@ -1,0 +1,92 @@
+{
+  "filename_inventory_sha256": "91c700da66b7e85a43bbb34b7a08332ee098faa7d1f63eb0b170f5073f111dde",
+  "label_csv_sha256": "1aca80e8b55c802f7b43740da2990e1b5735bbb323d93eb5ebda8395b04025e2",
+  "sample_limit": 10,
+  "seed": 42,
+  "selected": [
+    {
+      "filename": "0.pkl",
+      "index": 0,
+      "sample_index": 0,
+      "sha256": "1bbcad29320f20847a515cc854063cda0ddaea20cdcff45eb6b5e0e9ee15fbd4",
+      "vehicle_id": "car_10"
+    },
+    {
+      "filename": "1.pkl",
+      "index": 1,
+      "sample_index": 1,
+      "sha256": "042896dc1966b8a6214e5383aba5b8b931cfa049d17aafa37eb8a77c859b95da",
+      "vehicle_id": "car_2"
+    },
+    {
+      "filename": "2.pkl",
+      "index": 2,
+      "sample_index": 2,
+      "sha256": "dba0082ec68e72d47fa926dcc91fb9b00961ceb4342554a0c2aa567144a5a6d3",
+      "vehicle_id": "car_1"
+    },
+    {
+      "filename": "3.pkl",
+      "index": 3,
+      "sample_index": 3,
+      "sha256": "dfd5922f5aa9441e95d21ed58bb9f2209a004912a1232e89f75f725bd37f3d4a",
+      "vehicle_id": "car_11"
+    },
+    {
+      "filename": "4.pkl",
+      "index": 4,
+      "sample_index": 4,
+      "sha256": "8c09b37123eb0d9dcec63788149e576b1614ed481ad002512d0a47a09cbf59fc",
+      "vehicle_id": "car_3"
+    },
+    {
+      "filename": "5.pkl",
+      "index": 5,
+      "sample_index": 5,
+      "sha256": "c1db13ab836db24060490c83b83c089adb1ce9e6e1899d81e02d398cec22e6b1",
+      "vehicle_id": "car_4"
+    },
+    {
+      "filename": "6.pkl",
+      "index": 6,
+      "sample_index": 6,
+      "sha256": "01dc6054f16adcd6557fd9261016d679b2b3ad2b4b1da6d19449e8ebe02697bf",
+      "vehicle_id": "car_5"
+    },
+    {
+      "filename": "7.pkl",
+      "index": 7,
+      "sample_index": 7,
+      "sha256": "bf7be128c7d4dc05da04c62f93c864bf00620d58d53613b228ba8085440cf858",
+      "vehicle_id": "car_6"
+    },
+    {
+      "filename": "8.pkl",
+      "index": 8,
+      "sample_index": 8,
+      "sha256": "f3bc822097333cae6697b15854e917ef62e98a4a6a6be0ca0cc616912f3dea9a",
+      "vehicle_id": "car_7"
+    },
+    {
+      "filename": "9.pkl",
+      "index": 9,
+      "sample_index": 9,
+      "sha256": "4dc776a81b9ac9c85a9364a5050815faf826211393fae0b7fbce9b93f45a4cdf",
+      "vehicle_id": "car_8"
+    }
+  ],
+  "selected_content_sha256": "b1710a3ea938b988da37819848db9ab2759241046348756676b257374431602c",
+  "selected_indices": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "total_count": 10
+}

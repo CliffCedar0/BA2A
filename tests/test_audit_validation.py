@@ -270,6 +270,11 @@ def test_aggregate_battery_audit_metrics_returns_four_tables():
             "Physical-Evidence Mention Rate": 0.0,
             "Uncertainty Mention Rate": 0.2,
             "Data-Quality Mention Rate": 0.1,
+            "Audit Credibility Score": 0.1,
+            "Claim Verifiability": 0.1,
+            "Grounding Completeness": 0.1,
+            "Governance Alignment": 0.1,
+            "Policy Support Strength": 0.1,
         },
         {
             "arm": "rf_saber_path_b",
@@ -289,12 +294,18 @@ def test_aggregate_battery_audit_metrics_returns_four_tables():
             "Physical-Evidence Mention Rate": 1.0,
             "Uncertainty Mention Rate": 1.0,
             "Data-Quality Mention Rate": 1.0,
+            "Audit Credibility Score": 1.0,
+            "Claim Verifiability": 1.0,
+            "Grounding Completeness": 1.0,
+            "Governance Alignment": 1.0,
+            "Policy Support Strength": 1.0,
         },
     ]
 
     tables = aggregate_battery_audit_metrics(rows)
 
     assert sorted(tables.keys()) == [
+        "battery_audit_credibility",
         "battery_audit_factuality",
         "battery_audit_governance",
         "battery_audit_grounding",
